@@ -1,0 +1,39 @@
+# Local tooling (pre-existing)
+.mcp.json
+.claude
+
+# Dependencies
+node_modules/
+
+# Next.js / build output
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Testing
+coverage/
+
+# Environment — never commit real secrets; .env.example is the documented template
+.env*
+!.env.example
+
+# Deploy / local services
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Knowledge graph cache (regenerated locally by the graphify hook)
+graphify-out/cache/

@@ -1,0 +1,312 @@
+import { randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LEAVE_TYPE_IDS, leaveRequests, USER_IDS } from '@/lib/mock/fixtures';
+
+/**
+ * TASK-010 — schema & migrations, verified against real Postgres.
+ * Each run creates a fresh database, applies every migration in order, asserts
+ * the acceptance criteria and guard rails, then drops the database.
+ *
+ * Run: npm run db:test:up && TEST_DATABASE_URL=… npm run test:db  (see README)
+ */
+
+const ADMIN_URL = process.env.TEST_DATABASE_URL;
+if (!ADMIN_URL) {
+  throw new Error(
+    'TEST_DATABASE_URL is not set. Start a throwaway Postgres with `npm run db:test:up`, then run ' +
+      '`TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:db`.',
+  );
+}
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const MIGRATIONS_DIR = join(ROOT, 'supabase/migrations');
+const SEED_PATH = join(ROOT, 'supabase/seed.sql');
+
+const migrationFiles = readdirSync(MIGRATIONS_DIR)
+  .filter((name) => name.endsWith('.sql'))
+  .sort();
+
+const DB_NAME = `lt_test_${randomBytes(4).toString('hex')}`;
+const quiet = { onnotice: () => undefined };
+
+let admin: postgres.Sql;
+let sql: postgres.Sql;
+
+async function connectWithRetry(url: string, attempts = 30): Promise<postgres.Sql> {
+  for (let attempt = 1; ; attempt += 1) {
+    const client = postgres(url, { max: 1, ...quiet });
+    try {
+      await client`select 1`;
+      return client;
+    } catch (error) {
+      await client.end({ timeout: 1 });
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
+function withDatabase(url: string, database: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
+}
+
+const applySeed = () => sql.unsafe(readFileSync(SEED_PATH, 'utf8'));
+
+async function rowCounts(): Promise<Record<string, number>> {
+  const [counts] = await sql<[Record<string, string>]>`
+    select
+      (select count(*) from users)          as users,
+      (select count(*) from leave_types)    as leave_types,
+      (select count(*) from leave_policies) as leave_policies,
+      (select count(*) from leave_balances) as leave_balances,
+      (select count(*) from leave_requests) as leave_requests,
+      (select count(*) from audit_log)      as audit_log`;
+  return Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, Number(value)]));
+}
+
+beforeAll(async () => {
+  admin = await connectWithRetry(ADMIN_URL);
+  await admin.unsafe(`create database ${DB_NAME}`);
+  sql = await connectWithRetry(withDatabase(ADMIN_URL, DB_NAME));
+  for (const file of migrationFiles) {
+    await sql.unsafe(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+  }
+}, 60_000);
+
+afterAll(async () => {
+  await sql?.end({ timeout: 5 });
+  await admin?.unsafe(`drop database if exists ${DB_NAME} with (force)`);
+  await admin?.end({ timeout: 5 });
+});
+
+describe('AC1 — migrations run clean on an empty database', () => {
+  it('applies every migration file in order', async () => {
+    expect(migrationFiles.length).toBeGreaterThan(0);
+    const [{ count }] = await sql<[{ count: string }]>`
+      select count(*) from information_schema.tables where table_schema = 'public'`;
+    expect(Number(count)).toBeGreaterThan(0);
+  });
+
+  it('seed applies cleanly and is idempotent (second run changes nothing)', async () => {
+    await applySeed();
+    const first = await rowCounts();
+    await applySeed();
+    expect(await rowCounts()).toEqual(first);
+    expect(first.users).toBe(10);
+    expect(first.leave_requests).toBe(leaveRequests.length);
+  });
+});
+
+describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
+  it('creates exactly the 6 arch-doc tables', async () => {
+    const tables = await sql<{ table_name: string }[]>`
+      select table_name from information_schema.tables
+       where table_schema = 'public' and table_type = 'BASE TABLE'
+       order by table_name`;
+    expect(tables.map((row) => row.table_name)).toEqual([
+      'audit_log',
+      'leave_balances',
+      'leave_policies',
+      'leave_requests',
+      'leave_types',
+      'users',
+    ]);
+  });
+
+  it('has the arch-doc columns (plus documented additions [A1])', async () => {
+    const expected: Record<string, string[]> = {
+      users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at'],
+      leave_types: ['id', 'name', 'tracks_balance'],
+      leave_policies: ['id', 'user_id', 'leave_type_id', 'accrual_per_month'],
+      leave_balances: ['id', 'user_id', 'leave_type_id', 'balance', 'updated_at'],
+      leave_requests: [
+        'id',
+        'user_id',
+        'leave_type_id',
+        'start_date',
+        'end_date',
+        'reason',
+        'status',
+        'decided_by',
+        'decided_at',
+        'decision_reason',
+        'is_deleted',
+        'created_at',
+      ],
+      audit_log: ['id', 'leave_request_id', 'actor_id', 'action', 'occurred_at'],
+    };
+    const columns = await sql<{ table_name: string; column_name: string }[]>`
+      select table_name, column_name from information_schema.columns
+       where table_schema = 'public' order by table_name, ordinal_position`;
+    const actual: Record<string, string[]> = {};
+    for (const { table_name, column_name } of columns) {
+      (actual[table_name] ??= []).push(column_name);
+    }
+    expect(actual).toEqual(expected);
+  });
+
+  it('declares exactly the foreign keys in the arch doc', async () => {
+    const fks = await sql<{ fk: string }[]>`
+      select kcu.table_name || '.' || kcu.column_name || ' -> ' ||
+             ccu.table_name || '.' || ccu.column_name as fk
+        from information_schema.table_constraints tc
+        join information_schema.key_column_usage kcu
+          on kcu.constraint_name = tc.constraint_name and kcu.table_schema = tc.table_schema
+        join information_schema.constraint_column_usage ccu
+          on ccu.constraint_name = tc.constraint_name and ccu.table_schema = tc.table_schema
+       where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public'
+       order by fk`;
+    expect(fks.map((row) => row.fk)).toEqual([
+      'audit_log.actor_id -> users.id',
+      'audit_log.leave_request_id -> leave_requests.id',
+      'leave_balances.leave_type_id -> leave_types.id',
+      'leave_balances.user_id -> users.id',
+      'leave_policies.leave_type_id -> leave_types.id',
+      'leave_policies.user_id -> users.id',
+      'leave_requests.decided_by -> users.id',
+      'leave_requests.leave_type_id -> leave_types.id',
+      'leave_requests.user_id -> users.id',
+      'users.manager_id -> users.id',
+    ]);
+  });
+
+  it('creates the access-path indexes [A3]', async () => {
+    const indexes = await sql<{ indexname: string }[]>`
+      select indexname from pg_indexes where schemaname = 'public'`;
+    expect(indexes.map((row) => row.indexname)).toEqual(
+      expect.arrayContaining([
+        'users_manager_id_idx',
+        'leave_requests_user_id_idx',
+        'leave_requests_active_user_status_idx',
+        'leave_requests_decided_by_idx',
+        'audit_log_leave_request_id_idx',
+        'audit_log_actor_occurred_idx',
+      ]),
+    );
+  });
+});
+
+describe('AC3 — leave_types seeded with exactly 3 rows', () => {
+  it('contains Vacation, Sick and Unpaid only, with Unpaid untracked', async () => {
+    const types = await sql<{ id: string; name: string; tracks_balance: boolean }[]>`
+      select id, name, tracks_balance from leave_types order by name`;
+    expect(types).toEqual([
+      { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracks_balance: true },
+      { id: LEAVE_TYPE_IDS.unpaid, name: 'Unpaid', tracks_balance: false },
+      { id: LEAVE_TYPE_IDS.vacation, name: 'Vacation', tracks_balance: true },
+    ]);
+  });
+
+  it('stays at 3 when the reference insert runs again', async () => {
+    const migration = readFileSync(join(MIGRATIONS_DIR, migrationFiles[0]!), 'utf8');
+    const insert = migration.match(/insert into public\.leave_types[\s\S]*?do nothing;/)?.[0];
+    expect(insert).toBeDefined();
+    await sql.unsafe(insert!);
+    const [{ count }] = await sql<[{ count: string }]>`select count(*) from leave_types`;
+    expect(Number(count)).toBe(3);
+  });
+});
+
+describe('AC4 — soft delete only; no hard-delete path', () => {
+  const requestId = leaveRequests[0]!.id;
+
+  it('is_deleted is NOT NULL and defaults to false', async () => {
+    const [column] = await sql<[{ column_default: string; is_nullable: string }]>`
+      select column_default, is_nullable from information_schema.columns
+       where table_name = 'leave_requests' and column_name = 'is_deleted'`;
+    expect(column).toEqual({ column_default: 'false', is_nullable: 'NO' });
+
+    const [inserted] = await sql<[{ is_deleted: boolean }]>`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${USER_IDS.maya}, ${LEAVE_TYPE_IDS.vacation}, '2027-02-01', '2027-02-02', 'Default check')
+      returning is_deleted`;
+    expect(inserted.is_deleted).toBe(false);
+  });
+
+  it('rejects DELETE on leave_requests', async () => {
+    await expect(sql`delete from leave_requests where id = ${requestId}`).rejects.toThrow(
+      /Hard delete is not allowed/,
+    );
+  });
+
+  it('rejects TRUNCATE on leave_requests and audit_log', async () => {
+    await expect(sql`truncate leave_requests cascade`).rejects.toThrow(
+      /Hard delete is not allowed/,
+    );
+    await expect(sql`truncate audit_log`).rejects.toThrow(/Hard delete is not allowed/);
+  });
+
+  it('keeps audit_log append-only (no UPDATE or DELETE)', async () => {
+    await expect(sql`update audit_log set action = 'approved'`).rejects.toThrow(/append-only/);
+    await expect(sql`delete from audit_log`).rejects.toThrow(/Hard delete is not allowed/);
+  });
+
+  it('allows soft delete and keeps the row', async () => {
+    await sql`update leave_requests set is_deleted = true where id = ${requestId}`;
+    const [row] = await sql<[{ is_deleted: boolean }]>`
+      select is_deleted from leave_requests where id = ${requestId}`;
+    expect(row.is_deleted).toBe(true);
+    await sql`update leave_requests set is_deleted = false where id = ${requestId}`;
+  });
+});
+
+describe('guard rails', () => {
+  it('enables RLS on every table with no policies [A5]', async () => {
+    const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
+      select relname, relrowsecurity from pg_class
+       where relnamespace = 'public'::regnamespace and relkind = 'r'`;
+    expect(tables).toHaveLength(6);
+    expect(tables.every((table) => table.relrowsecurity)).toBe(true);
+    const [{ count }] = await sql<[{ count: string }]>`
+      select count(*) from pg_policies where schemaname = 'public'`;
+    expect(Number(count)).toBe(0);
+  });
+
+  it('rejects an end date before the start date (US-01 AC2 backstop)', async () => {
+    await expect(
+      sql`insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+          values (${USER_IDS.maya}, ${LEAVE_TYPE_IDS.vacation}, '2027-03-10', '2027-03-01', 'Bad range')`,
+    ).rejects.toThrow(/leave_requests_date_order/);
+  });
+
+  it('requires a reason to reject and decision fields to decide', async () => {
+    const pendingId = leaveRequests.find((request) => request.status === 'pending')!.id;
+    await expect(
+      sql`update leave_requests
+             set status = 'rejected', decided_by = ${USER_IDS.daniel}, decided_at = now()
+           where id = ${pendingId}`,
+    ).rejects.toThrow(/leave_requests_rejection_reason/);
+    await expect(
+      sql`update leave_requests set status = 'approved' where id = ${pendingId}`,
+    ).rejects.toThrow(/leave_requests_decision_consistency/);
+  });
+
+  it('rejects self-management and non-lowercase emails', async () => {
+    await expect(sql`update users set manager_id = id where id = ${USER_IDS.maya}`).rejects.toThrow(
+      /users_not_own_manager/,
+    );
+    await expect(
+      sql`insert into users (name, email) values ('Case Test', 'Case@Example.com')`,
+    ).rejects.toThrow(/users_email_lowercase/);
+  });
+
+  it('scopes a manager query to direct reports only (US-04 AC1)', async () => {
+    const requesters = await sql<{ id: string }[]>`
+      select distinct r.user_id as id
+        from leave_requests r
+        join users u on u.id = r.user_id
+       where u.manager_id = ${USER_IDS.daniel}
+         and not r.is_deleted`;
+    const ids = requesters.map((row) => row.id).sort();
+    expect(ids).toEqual(
+      [USER_IDS.maya, USER_IDS.liam, USER_IDS.aisha, USER_IDS.tomas, USER_IDS.hannah].sort(),
+    );
+    expect(ids).not.toContain(USER_IDS.noah);
+  });
+});

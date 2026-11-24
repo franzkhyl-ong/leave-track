@@ -1,0 +1,171 @@
+'use client';
+
+import { Check, X } from 'lucide-react';
+import { useState } from 'react';
+import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
+import { StatusBadge } from '@/components/leave/status-badge';
+import { Alert } from '@/components/ui/alert';
+import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/form-controls';
+import { FormField } from '@/components/ui/form-field';
+import { type LeaveRequestView } from '@/lib/types/domain';
+import { formatDate, formatDateRange } from '@/lib/utils/dates';
+import { formatDays } from '@/lib/utils/format';
+
+export type DecisionResult = { ok: true } | { ok: false; error: string };
+
+export interface ApprovalCardProps {
+  request: LeaveRequestView;
+  /** Wired on Day 1 (TASK-014) to POST /api/leave-requests/:id/decision. */
+  onApprove?: (requestId: string) => Promise<DecisionResult>;
+  onReject?: (requestId: string, reason: string) => Promise<DecisionResult>;
+}
+
+type CardStatus =
+  | { kind: 'idle' }
+  | { kind: 'approving' }
+  | { kind: 'rejecting' }
+  | { kind: 'error'; message: string }
+  | { kind: 'not-connected' };
+
+export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps) {
+  const [status, setStatus] = useState<CardStatus>({ kind: 'idle' });
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectError, setRejectError] = useState<string>();
+  const isPending = request.status === 'pending';
+  const busy = status.kind === 'approving' || status.kind === 'rejecting';
+
+  async function approve() {
+    if (!onApprove) return setStatus({ kind: 'not-connected' });
+    setStatus({ kind: 'approving' });
+    const result = await onApprove(request.id);
+    setStatus(result.ok ? { kind: 'idle' } : { kind: 'error', message: result.error });
+  }
+
+  async function reject() {
+    const reason = rejectReason.trim();
+    if (!reason) return setRejectError('Add a reason so the employee knows why');
+    setRejectOpen(false);
+    if (!onReject) return setStatus({ kind: 'not-connected' });
+    setStatus({ kind: 'rejecting' });
+    const result = await onReject(request.id, reason);
+    setStatus(result.ok ? { kind: 'idle' } : { kind: 'error', message: result.error });
+  }
+
+  const titleId = `request-${request.id}-title`;
+
+  return (
+    <Card className="p-4 md:p-5">
+      <article aria-labelledby={titleId}>
+        <div className="flex items-start gap-3">
+          <Avatar name={request.requester.name} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h3 id={titleId} className="font-semibold text-fg">
+                {request.requester.name}
+              </h3>
+              <StatusBadge status={request.status} />
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <LeaveTypeTag name={request.leaveType.name} />
+              <span className="text-fg">{formatDateRange(request.startDate, request.endDate)}</span>
+              <span className="text-fg-muted tabular-nums">{formatDays(request.days)}</span>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm text-fg">
+          <span className="sr-only">Reason: </span>“{request.reason}”
+        </p>
+
+        {!isPending && request.decider && request.decidedAt ? (
+          <p className="mt-3 text-sm text-fg-muted">
+            {request.status === 'approved' ? 'Approved' : 'Rejected'} by {request.decider.name} on{' '}
+            {formatDate(request.decidedAt)}
+            {request.decisionReason ? ` — “${request.decisionReason}”` : null}
+          </p>
+        ) : null}
+
+        <p className="mt-3 text-xs text-fg-muted">Submitted {formatDate(request.createdAt)}</p>
+
+        {status.kind === 'error' ? (
+          <Alert variant="error" className="mt-4">
+            {status.message}
+          </Alert>
+        ) : null}
+        {status.kind === 'not-connected' ? (
+          <Alert variant="info" className="mt-4">
+            Decisions aren’t connected yet — this scaffold doesn’t save approvals.
+          </Alert>
+        ) : null}
+
+        {isPending ? (
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+            <Button
+              variant="secondary"
+              leftIcon={<X aria-hidden />}
+              disabled={busy}
+              isLoading={status.kind === 'rejecting'}
+              onClick={() => {
+                setRejectError(undefined);
+                setRejectOpen(true);
+              }}
+            >
+              Reject
+            </Button>
+            <Button
+              leftIcon={<Check aria-hidden />}
+              disabled={busy}
+              isLoading={status.kind === 'approving'}
+              onClick={approve}
+            >
+              Approve
+            </Button>
+          </div>
+        ) : null}
+      </article>
+
+      <Dialog
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        title={`Reject ${request.requester.name}’s request?`}
+        description={`${request.leaveType.name} · ${formatDateRange(request.startDate, request.endDate)}. No balance will change.`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRejectOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={reject}>
+              Reject request
+            </Button>
+          </>
+        }
+      >
+        <FormField
+          id={`reject-reason-${request.id}`}
+          label="Reason for rejection"
+          required
+          hint="Shared with the employee and recorded in the audit log."
+          error={rejectError}
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              rows={3}
+              maxLength={500}
+              value={rejectReason}
+              onChange={(event) => {
+                setRejectReason(event.target.value);
+                if (rejectError) setRejectError(undefined);
+              }}
+            />
+          )}
+        </FormField>
+      </Dialog>
+    </Card>
+  );
+}

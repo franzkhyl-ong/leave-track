@@ -1,0 +1,123 @@
+/**
+ * Domain types — mirror supabase/migrations/20261124000000_init.sql 1:1.
+ * Row types use camelCase; the Day 1 data layer maps snake_case columns onto these.
+ */
+
+export const ROLES = ['employee', 'manager', 'hr_admin'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const LEAVE_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
+
+export const AUDIT_ACTIONS = ['submitted', 'approved', 'rejected'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** ISO calendar date, `YYYY-MM-DD` (Postgres `date`). */
+export type ISODate = string;
+/** ISO 8601 timestamp with offset (Postgres `timestamptz`). */
+export type ISODateTime = string;
+
+// ── Table rows ───────────────────────────────────────────────────────────────
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  managerId: string | null;
+}
+
+export interface LeaveType {
+  id: string;
+  name: string;
+  tracksBalance: boolean;
+}
+
+export interface LeavePolicy {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  accrualPerMonth: number;
+}
+
+export interface LeaveBalance {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  balance: number;
+  updatedAt: ISODateTime;
+}
+
+export interface LeaveRequest {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  startDate: ISODate;
+  endDate: ISODate;
+  reason: string;
+  status: LeaveStatus;
+  decidedBy: string | null;
+  decidedAt: ISODateTime | null;
+  decisionReason: string | null;
+  isDeleted: boolean;
+  createdAt: ISODateTime;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  leaveRequestId: string;
+  actorId: string;
+  action: AuditAction;
+  occurredAt: ISODateTime;
+}
+
+// ── View models (what components receive) ───────────────────────────────────
+
+export interface LeaveBalanceSummary {
+  leaveType: LeaveType;
+  /** Confirmed balance in days; `null` when the leave type does not track a balance. */
+  confirmed: number | null;
+  /** Days requested in still-pending requests — shown separately, never deducted (US-02 AC2). */
+  pending: number;
+  /** When the balance last changed through accrual; `null` when untracked. */
+  asOf: ISODateTime | null;
+}
+
+export interface LeaveRequestView extends LeaveRequest {
+  requester: Pick<User, 'id' | 'name' | 'email'>;
+  leaveType: LeaveType;
+  /** Working days covered by the request. */
+  days: number;
+  decider: Pick<User, 'id' | 'name'> | null;
+}
+
+export interface AuditEntryView extends AuditLogEntry {
+  actor: Pick<User, 'id' | 'name' | 'role'>;
+  employee: Pick<User, 'id' | 'name'>;
+  request: Pick<LeaveRequest, 'startDate' | 'endDate' | 'status'> & { leaveType: LeaveType };
+}
+
+export interface PolicyRow {
+  user: Pick<User, 'id' | 'name' | 'email' | 'role'>;
+  managerName: string | null;
+  /** Monthly accrual keyed by leave type id; `null` = no policy for that type. */
+  accruals: Record<string, number | null>;
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  employee: 'Employee',
+  manager: 'Manager',
+  hr_admin: 'HR Admin',
+};
+
+export const STATUS_LABELS: Record<LeaveStatus, string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  submitted: 'Submitted',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};

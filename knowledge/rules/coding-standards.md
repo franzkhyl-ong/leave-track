@@ -1,0 +1,132 @@
+# Coding Standards — LeaveTrack
+
+Expands on `AGENTS.md`. When in doubt, follow the existing code in the same folder.
+
+## TypeScript
+
+- `strict` + `noUncheckedIndexedAccess`. No `any`; use `unknown` and narrow.
+- `import { type X }` for type-only imports (lint-enforced).
+- Domain types live in `lib/types/domain.ts` and mirror the schema 1:1 (camelCase).
+  View models (`*View`, `*Summary`, `*Row`) are what components receive.
+- Constants that define a union are `as const` arrays (`ROLES`, `LEAVE_STATUSES`) — derive the type from them.
+
+## API route handlers
+
+```ts
+// app/api/leave-requests/route.ts
+import { withErrorHandling } from '@/lib/api/handler';
+import { AppError } from '@/lib/api/errors';
+import { ok } from '@/lib/api/response';
+import { getSession } from '@/lib/auth/session';
+import { getDb } from '@/lib/db/client';
+import { leaveRequestSchema } from '@/lib/validation/leave-request';
+
+export const POST = withErrorHandling(async (request) => {
+  const session = await getSession();
+  if (!session) throw new AppError('UNAUTHORIZED', 'Authentication required');
+
+  const input = leaveRequestSchema.parse(await request.json()); // ZodError → 400
+
+  const sql = getDb();
+  const [created] = await sql.begin(async (tx) => {
+    const rows = await tx`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${session.user.id}, ${input.leaveTypeId}, ${input.startDate}, ${input.endDate}, ${input.reason})
+      returning id, status`;
+    await tx`
+      insert into audit_log (leave_request_id, actor_id, action)
+      values (${rows[0]!.id}, ${session.user.id}, 'submitted')`;
+    return rows;
+  });
+
+  return ok(created, { status: 201 });
+});
+```
+
+Rules:
+
+- Session check → validate → authorize/scope **in SQL** → write (transaction) → audit → respond.
+- Error codes: `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 ·
+  `CONFLICT` 409 · `INTERNAL` 500 · `SERVICE_UNAVAILABLE` 503. Add new codes in `lib/api/errors.ts` only.
+- `AppError` messages are client-visible — never include SQL, stack traces, IDs of other users, or secrets.
+
+## Scoped queries (security-critical)
+
+```ts
+// ✅ Scope in the query — a non-report's request simply doesn't exist for this manager.
+const rows = await sql`
+  select r.*
+    from leave_requests r
+    join users u on u.id = r.user_id
+   where u.manager_id = ${session.user.id}
+     and r.id = ${requestId}
+     and not r.is_deleted`;
+if (rows.length === 0)
+  throw new AppError('FORBIDDEN', 'You can only act on your direct reports’ requests');
+
+// ❌ Never: fetch by id, then compare manager_id in JS.
+```
+
+- Every read of `leave_requests` for active views includes `not is_deleted`.
+- Audit reports read soft-deleted-excluded rows; nothing ever purges.
+
+## Database & migrations
+
+- New migration: `npx supabase migration new <name>` → edit the generated SQL file.
+- Forward-only. Never edit an applied migration.
+- Every FK gets an index if it is filtered or joined on. Name constraints explicitly.
+- Keep `supabase/seed.sql` idempotent (`on conflict do nothing`) and in sync with `lib/mock/fixtures.ts`
+  until the mocks are retired.
+- Money-like quantities (days) are `numeric`, never `float`.
+
+## Server vs client
+
+- Server Components by default. `'use client'` only for state, effects, or event handlers.
+- Client components never import `lib/env.ts`, `lib/db/*`, `lib/logger.ts`, or `lib/mock/*`.
+- Mutations from the UI go through server actions or API routes; components receive handlers via props
+  (`onSubmit`, `onApprove`, `onReject`) and render `loading / success / error` from the returned result.
+
+## Components
+
+- File per component, named export, kebab-case filename (`balance-card.tsx` → `BalanceCard`).
+- Variants via `cva`; merge classes with `cn()`.
+- Props: data in, callbacks out. Collections accept `isLoading` and `error`. No fetching inside components.
+- Use primitives from `components/ui` before writing new markup. Extend a primitive's variants
+  rather than overriding with ad-hoc classes.
+- Tokens only — see `knowledge/design-system.md`.
+
+## Logging
+
+```ts
+import { logger } from '@/lib/logger';
+const log = logger.child({ module: 'accrual' });
+log.info({ period, updated: count }, 'Accrual completed');
+log.error({ err }, 'Accrual failed');
+```
+
+- Structured fields first, message second. Use `err` for errors (pino serializes the stack).
+- Levels: `error` (needs attention), `warn` (unexpected but handled), `info` (business events), `debug` (dev only).
+
+## Testing
+
+- Vitest. Unit-test pure logic (`lib/`), the proxy, and route handlers; Testing Library for
+  component behaviour (query by role/label, not class names).
+- Each acceptance criterion in `docs/dev-tasks/*.csv` maps to at least one test, named after it
+  (e.g. `rejects an end date before the start date (US-01 AC2)`).
+- Security ACs test the negative path (403 for non-direct-report, no double accrual, no hard delete).
+- Files: `tests/**/*.test.ts(x)`. Node-only tests start with `// @vitest-environment node`.
+
+## Lessons from Day 0 VALIDATE
+
+These came out of the browser audit; follow them so the same issues don't come back.
+
+- **Balance arithmetic can go negative.** Over-balance submissions are allowed (US-01 AC3), so
+  `confirmed − pending` may be < 0. Clamp for display (`0 days` + an "exceeds by" note), and only
+  evaluate the over-balance warning once a valid date range is chosen (`days > 0`).
+- **Heading outline must not skip levels.** When a component renders an `h3` (cards, empty states)
+  directly under the page `h1`, add an `sr-only` `h2` for the section.
+- **Figures use `tabular-nums`, not a monospace font.** Mono spacing made `9.13` read as `9 . 13`.
+- **Filter rows with date inputs need room.** Native date inputs truncate below ~150px; stack filters
+  in two columns until `xl` when the sidebar is visible.
+- **Selectors in tests/automation must be scoped** (`main form …`). The sidebar's Sign out form is
+  hidden on mobile but still in the DOM, and an unscoped `form button[type=submit]` matches it first.

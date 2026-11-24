@@ -1,0 +1,27 @@
+# Supabase CLI config for local development (`npm run db:start`, `npm run db:reset`).
+# Requires Docker. The app itself never needs this — Day 0 runs on mock data.
+project_id = "leave-track"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.pooler]
+# Mirrors production: the app connects through the transaction-mode pooler.
+enabled = true
+port = 54329
+pool_mode = "transaction"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323

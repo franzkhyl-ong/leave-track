@@ -1,0 +1,161 @@
+@import 'tailwindcss';
+
+/*
+ * Tideline — LeaveTrack design system tokens.
+ * Spec: knowledge/design-system.md. All colors are hsl(); contrast verified (WCAG AA).
+ *
+ * Rule: every hand-written selector lives in @layer base. Unlayered rules beat
+ * Tailwind's layered utilities regardless of specificity.
+ */
+
+@theme {
+  /* Remove Tailwind's default palette — components may only use semantic tokens. */
+  --color-*: initial;
+
+  --color-canvas: hsl(210 33% 98%);
+  --color-surface: hsl(0 0% 100%);
+  --color-surface-muted: hsl(210 25% 96%);
+  --color-border: hsl(214 24% 89%);
+  --color-border-strong: hsl(214 14% 58%);
+  --color-fg: hsl(215 28% 14%);
+  --color-fg-muted: hsl(215 14% 40%);
+  --color-overlay: hsl(216 28% 8% / 0.5);
+
+  --color-primary: hsl(172 66% 28%);
+  --color-primary-hover: hsl(172 68% 23%);
+  --color-primary-fg: hsl(0 0% 100%);
+  --color-primary-subtle: hsl(168 50% 94%);
+  --color-ring: hsl(172 66% 32%);
+
+  --color-pending: hsl(32 81% 29%);
+  --color-pending-subtle: hsl(45 90% 92%);
+  --color-approved: hsl(142 64% 24%);
+  --color-approved-subtle: hsl(140 50% 92%);
+  --color-rejected: hsl(0 70% 40%);
+  --color-rejected-subtle: hsl(0 80% 95%);
+  --color-info: hsl(212 72% 38%);
+  --color-info-subtle: hsl(212 80% 95%);
+
+  --color-danger: hsl(0 70% 42%);
+  --color-danger-hover: hsl(0 72% 36%);
+  --color-danger-fg: hsl(0 0% 100%);
+
+  --color-type-vacation: hsl(204 80% 38%);
+  --color-type-sick: hsl(262 48% 50%);
+  --color-type-unpaid: hsl(215 16% 45%);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-xs: 0 1px 2px hsl(215 28% 14% / 0.06);
+  --shadow-sm: 0 1px 3px hsl(215 28% 14% / 0.08), 0 1px 2px hsl(215 28% 14% / 0.04);
+  --shadow-md: 0 6px 16px -4px hsl(215 28% 14% / 0.12), 0 2px 4px hsl(215 28% 14% / 0.06);
+  --shadow-lg: 0 16px 40px -8px hsl(215 28% 14% / 0.22), 0 4px 10px hsl(215 28% 14% / 0.08);
+
+  --spacing-sidebar: 248px;
+  --container-content: 1200px;
+  --container-form: 560px;
+
+  --animate-sheet-in: sheet-in 150ms ease-out;
+  --animate-fade-in: fade-in 150ms ease-out;
+
+  @keyframes sheet-in {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --color-canvas: hsl(216 28% 8%);
+      --color-surface: hsl(216 24% 12%);
+      --color-surface-muted: hsl(216 20% 16%);
+      --color-border: hsl(216 16% 24%);
+      --color-border-strong: hsl(216 12% 46%);
+      --color-fg: hsl(210 30% 95%);
+      --color-fg-muted: hsl(215 16% 70%);
+      --color-overlay: hsl(216 40% 3% / 0.7);
+
+      --color-primary: hsl(170 55% 52%);
+      --color-primary-hover: hsl(170 55% 60%);
+      --color-primary-fg: hsl(216 28% 8%);
+      --color-primary-subtle: hsl(172 40% 16%);
+      --color-ring: hsl(170 55% 52%);
+
+      --color-pending: hsl(40 90% 65%);
+      --color-pending-subtle: hsl(35 60% 14%);
+      --color-approved: hsl(142 50% 60%);
+      --color-approved-subtle: hsl(142 40% 13%);
+      --color-rejected: hsl(0 85% 72%);
+      --color-rejected-subtle: hsl(0 50% 15%);
+      --color-info: hsl(212 85% 72%);
+      --color-info-subtle: hsl(212 50% 15%);
+
+      --color-danger: hsl(0 72% 62%);
+      --color-danger-hover: hsl(0 72% 68%);
+      --color-danger-fg: hsl(216 28% 8%);
+
+      --color-type-vacation: hsl(204 80% 65%);
+      --color-type-sick: hsl(262 60% 72%);
+      --color-type-unpaid: hsl(215 16% 62%);
+    }
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background-color: var(--color-overlay);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

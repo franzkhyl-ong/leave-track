@@ -1,0 +1,149 @@
+import {
+  CalendarPlus,
+  ClipboardCheck,
+  FileClock,
+  Hourglass,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
+import { type Metadata } from 'next';
+import Link from 'next/link';
+import { BalanceGrid } from '@/components/leave/balance-grid';
+import { OnLeaveList } from '@/components/leave/on-leave-list';
+import { RequestList } from '@/components/leave/request-list';
+import { StatTile } from '@/components/leave/stat-tile';
+import { PageHeader } from '@/components/layout/page-header';
+import { ButtonLink } from '@/components/ui/button';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { requireSession } from '@/lib/auth/session';
+import {
+  getBalanceSummaries,
+  getDirectReports,
+  getMyRequests,
+  getOrgStats,
+  getTeamOnLeave,
+  getTeamRequests,
+} from '@/lib/mock';
+import { type ISODate } from '@/lib/types/domain';
+
+export const metadata: Metadata = { title: 'Home' };
+
+/** Monday–Sunday of the current week, as ISO dates (UTC). */
+function currentWeek(): { from: ISODate; to: ISODate } {
+  const now = new Date();
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
+}
+
+export default async function DashboardPage() {
+  const { user, role } = await requireSession();
+  const firstName = user.name.split(' ')[0];
+  const balances = getBalanceSummaries(user.id);
+  const recent = getMyRequests(user.id).slice(0, 4);
+
+  return (
+    <>
+      <PageHeader
+        title={`Hi, ${firstName}`}
+        description="Here’s your leave at a glance."
+        actions={
+          <ButtonLink href="/requests/new" leftIcon={<CalendarPlus aria-hidden />}>
+            Request leave
+          </ButtonLink>
+        }
+      />
+
+      {role === 'manager' ? <ManagerSummary managerId={user.id} /> : null}
+      {role === 'hr_admin' ? <HrSummary /> : null}
+
+      <section aria-labelledby="balances-heading" className="mt-8 first:mt-0">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <h2 id="balances-heading" className="text-lg font-semibold text-fg">
+            My balance
+          </h2>
+          <Link href="/balance" className="text-sm font-medium text-primary hover:underline">
+            View details
+          </Link>
+        </div>
+        <BalanceGrid balances={balances} />
+      </section>
+
+      <Card className="mt-8">
+        <CardHeader
+          title="Recent requests"
+          action={
+            <Link href="/requests" className="text-sm font-medium text-primary hover:underline">
+              View all
+            </Link>
+          }
+        />
+        <div className="mt-4 border-t border-border">
+          <RequestList requests={recent} caption="Recent leave requests" />
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function ManagerSummary({ managerId }: { managerId: string }) {
+  const pending = getTeamRequests(managerId, 'pending');
+  const reports = getDirectReports(managerId);
+  const { from, to } = currentWeek();
+  const onLeave = getTeamOnLeave(managerId, from, to);
+
+  return (
+    <section aria-labelledby="team-heading" className="mb-8">
+      <h2 id="team-heading" className="sr-only">
+        My team
+      </h2>
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+        <StatTile
+          label="Awaiting your decision"
+          value={pending.length}
+          hint="Open approvals"
+          href="/approvals"
+          icon={ClipboardCheck}
+        />
+        <StatTile label="Direct reports" value={reports.length} hint="On your team" icon={Users} />
+        <Card>
+          <CardHeader as="h3" title="Out this week" />
+          <CardBody className="pt-3 md:pt-4">
+            <OnLeaveList requests={onLeave} />
+          </CardBody>
+        </Card>
+      </div>
+    </section>
+  );
+}
+
+function HrSummary() {
+  const stats = getOrgStats();
+  return (
+    <section aria-labelledby="org-heading" className="mb-8">
+      <h2 id="org-heading" className="sr-only">
+        Organisation
+      </h2>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile label="Headcount" value={stats.headcount} icon={Users} />
+        <StatTile label="Pending requests" value={stats.pending} icon={Hourglass} />
+        <StatTile
+          label="Audit records"
+          value={stats.auditEntries}
+          hint="Run a report"
+          href="/audit"
+          icon={FileClock}
+        />
+        <StatTile
+          label="Decided this month"
+          value={stats.decidedThisMonth}
+          hint="Manage policies"
+          href="/policies"
+          icon={SlidersHorizontal}
+        />
+      </div>
+    </section>
+  );
+}

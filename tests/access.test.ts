@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canAccess,
+  HOME_PATH,
+  isPublicPath,
+  isRole,
+  requiredRolesFor,
+  safeRedirectPath,
+} from '@/lib/auth/access';
+import { NAV_ITEMS } from '@/components/layout/nav-items';
+
+describe('route access rules', () => {
+  it('treats only login and health as public', () => {
+    expect(isPublicPath('/login')).toBe(true);
+    expect(isPublicPath('/api/health')).toBe(true);
+    expect(isPublicPath('/dashboard')).toBe(false);
+    expect(isPublicPath('/loginx')).toBe(false);
+  });
+
+  it('restricts approvals to managers and admin pages to HR', () => {
+    expect(canAccess('/approvals', 'manager')).toBe(true);
+    expect(canAccess('/approvals', 'employee')).toBe(false);
+    expect(canAccess('/approvals', 'hr_admin')).toBe(false);
+    expect(canAccess('/audit', 'hr_admin')).toBe(true);
+    expect(canAccess('/audit', 'manager')).toBe(false);
+    expect(canAccess('/policies/123', 'employee')).toBe(false);
+    expect(canAccess('/api/audit/abc', 'manager')).toBe(false);
+  });
+
+  it('opens unlisted authenticated pages to every role', () => {
+    expect(requiredRolesFor('/dashboard')).toBeNull();
+    expect(canAccess('/requests/new', 'employee')).toBe(true);
+  });
+
+  it('only accepts known roles', () => {
+    expect(isRole('manager')).toBe(true);
+    expect(isRole('admin')).toBe(false);
+    expect(isRole(undefined)).toBe(false);
+  });
+
+  it('keeps navigation in sync with route rules', () => {
+    for (const item of NAV_ITEMS) {
+      for (const role of ['employee', 'manager', 'hr_admin'] as const) {
+        if (item.roles.includes(role)) expect(canAccess(item.href, role)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('safeRedirectPath', () => {
+  it('allows same-origin relative paths', () => {
+    expect(safeRedirectPath('/approvals?view=decided')).toBe('/approvals?view=decided');
+  });
+
+  it.each(['https://evil.example', '//evil.example', '/\\evil.example', '/login', undefined, 42])(
+    'rejects %s',
+    (value) => {
+      expect(safeRedirectPath(value)).toBe(HOME_PATH);
+    },
+  );
+});

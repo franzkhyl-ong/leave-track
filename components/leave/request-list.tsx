@@ -1,0 +1,120 @@
+import { CalendarPlus, ListChecks } from 'lucide-react';
+import { type ReactNode } from 'react';
+import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
+import { StatusBadge } from '@/components/leave/status-badge';
+import { Alert } from '@/components/ui/alert';
+import { ButtonLink } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ResponsiveTable, type Column } from '@/components/ui/responsive-table';
+import { Skeleton } from '@/components/ui/skeleton';
+import { type LeaveRequestView } from '@/lib/types/domain';
+import { formatDate, formatDateRange } from '@/lib/utils/dates';
+import { formatDays } from '@/lib/utils/format';
+
+const columns: Column<LeaveRequestView>[] = [
+  {
+    key: 'type',
+    header: 'Type',
+    primary: true,
+    cell: (row) => <LeaveTypeTag name={row.leaveType.name} className="font-medium" />,
+  },
+  {
+    key: 'dates',
+    header: 'Dates',
+    cell: (row) => formatDateRange(row.startDate, row.endDate),
+  },
+  {
+    key: 'days',
+    header: 'Days',
+    align: 'right',
+    cell: (row) => <span className="tabular-nums">{formatDays(row.days)}</span>,
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    cell: (row) => <StatusBadge status={row.status} />,
+  },
+  {
+    key: 'decision',
+    header: 'Note',
+    hideOnMobile: false,
+    className: 'max-w-xs',
+    cell: (row) =>
+      row.decisionReason ? (
+        <span className="text-fg-muted">{row.decisionReason}</span>
+      ) : row.decider ? (
+        <span className="text-fg-muted">by {row.decider.name}</span>
+      ) : (
+        <span className="text-fg-muted">Awaiting manager</span>
+      ),
+  },
+  {
+    key: 'submitted',
+    header: 'Submitted',
+    hideOnMobile: true,
+    cell: (row) => <span className="text-fg-muted">{formatDate(row.createdAt)}</span>,
+  },
+];
+
+interface RequestListProps {
+  requests: LeaveRequestView[];
+  isLoading?: boolean;
+  error?: string | null;
+  caption?: string;
+  /** Override the empty state (e.g. for a filtered view). */
+  empty?: ReactNode;
+}
+
+export function RequestList({
+  requests,
+  isLoading = false,
+  error = null,
+  caption = 'My leave requests',
+  empty,
+}: RequestListProps) {
+  if (error) {
+    return (
+      <div className="p-4 md:p-6">
+        <Alert variant="error" title="Couldn’t load requests">
+          {error}
+        </Alert>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-3 p-4 md:p-6" aria-busy="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-10 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (requests.length === 0) {
+    return (
+      empty ?? (
+        <EmptyState
+          icon={ListChecks}
+          title="No leave requests yet"
+          description="Requests you submit will show up here with their status."
+          action={
+            <ButtonLink href="/requests/new" leftIcon={<CalendarPlus aria-hidden />}>
+              Request leave
+            </ButtonLink>
+          }
+        />
+      )
+    );
+  }
+
+  return (
+    <ResponsiveTable
+      caption={caption}
+      columns={columns}
+      rows={requests}
+      getRowKey={(row) => row.id}
+    />
+  );
+}

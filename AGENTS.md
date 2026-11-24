@@ -1,0 +1,143 @@
+# AGENTS.md — LeaveTrack
+
+Rules for every contributor — human or AI agent — working in this repository.
+Read this before writing code. Deeper detail lives in `knowledge/`.
+
+## Project
+
+LeaveTrack replaces an email-and-spreadsheet leave process: employees submit requests and
+check balances, managers approve **only their direct reports' requests**, and HR gets an
+auditable, 3-year-retained decision record.
+
+| Doc                                       | Path                                            |
+| ----------------------------------------- | ----------------------------------------------- |
+| Business requirements                     | `docs/brd/BRD-LeaveTrack-v1.0.md`               |
+| Product requirements (user stories + ACs) | `docs/prd/PRD-LeaveTrack-v1.0.md`               |
+| Architecture                              | `docs/arch-docs/ARCH-LeaveTrack-v1.0.md`        |
+| ADRs                                      | `docs/arch-docs/ADR-LeaveTrack-*.md`            |
+| Dev tasks                                 | `docs/dev-tasks/epic-1-leave-request-tasks.csv` |
+| Design system ("Tideline")                | `knowledge/design-system.md`                    |
+| Coding standards (full)                   | `knowledge/rules/coding-standards.md`           |
+
+## Stack
+
+- **Next.js 16** (App Router, React 19, TypeScript strict) — UI and API in one app, deployed on **Vercel**.
+- **Postgres on Supabase**, reached only through the **pooled** connection (`DATABASE_URL`, port 6543) via `postgres` (postgres.js) in `lib/db/client.ts`.
+- **Tailwind CSS v4** with Tideline tokens in `app/globals.css`. Icons: `lucide-react`.
+- **zod** for validation, **pino** for logging, **Vitest** + Testing Library for tests.
+- Migrations: SQL files in `supabase/migrations/`, applied with the Supabase CLI.
+
+## ⚠ Mock authentication — Day 0 only
+
+> **`/login` accepts any input. It is NOT authentication.** (ADR-LeaveTrack-E001)
+>
+> - The `mock-role` httpOnly cookie (8h) holds `employee | manager | hr_admin`.
+> - `signIn` refuses when `APP_ENV=production`; this cannot be overridden by `ENABLE_MOCK_AUTH`.
+> - **Never ship past the scaffold stage with mock auth enabled.** Day 1 replaces how the
+>   cookie/session is issued in `app/(auth)/login/actions.ts` and `lib/auth/session.ts`.
+>   `proxy.ts`, `lib/auth/access.ts`, and every `requireSession()/requireRole()` caller stay unchanged.
+
+## Non-negotiable rules
+
+1. **Scoped visibility is enforced in SQL** (BR-02, US-03 AC3, US-04). Every manager-scoped
+   query contains `WHERE users.manager_id = $currentUserId` (or an equivalent join) in the
+   query itself. Never fetch broadly and filter in JS. Acting on a non-direct-report → `403`.
+2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
+   Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
+3. **Every decision writes an `audit_log` row** in the same transaction as the status change.
+4. **One error format**: every non-2xx API response is
+   `{ "success": false, "error": { "code": "<ErrorCode>", "message": "<safe text>" } }`;
+   success is `{ "success": true, "data": … }`. Use `ok()` / `fail()` from `lib/api/response.ts`.
+5. **Accrual is idempotent** (US-07 AC2): record the period in an `accrual_runs` ledger in the same
+   transaction as the balance updates (ADR-LeaveTrack-E002, Proposed). The table ships with
+   TASK-017's migration once the ADR is accepted — it is not in the initial schema.
+6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
+   balance; Unpaid (`tracks_balance = false`) is never balance-checked.
+
+## Backend standards
+
+- Wrap every route handler in `withErrorHandling()` (`lib/api/handler.ts`). Throw `AppError`
+  for expected failures; unexpected errors are logged and returned as `INTERNAL`.
+- Validate every input with zod at the boundary. Share schemas with the UI (`lib/validation/`).
+- Database access only through `getDb()` from `lib/db/client.ts`. Use tagged-template
+  parameters (`sql\`… ${value}\``) — never string-concatenate SQL.
+- Multi-statement writes run in `sql.begin(async (tx) => …)`.
+- Log with `logger` from `lib/logger.ts` (pino). **`console.*` is a lint error.** Never log
+  cookies, tokens, passwords, or email addresses (redaction is configured, don't rely on it).
+- Server-only modules (`lib/env.ts`, `lib/db`, `lib/logger.ts`) must never be imported by a
+  `'use client'` file.
+- Read env through `getEnv()` (zod-validated). New variables go in `lib/env.ts` **and** `.env.example`.
+
+## Frontend standards
+
+- Server Components by default; add `'use client'` only for interactivity.
+- **Components receive data via props** — no fetching inside presentational components. Pages
+  (or Day 1 server actions) load data and pass it down. Keep prop interfaces stable.
+- **Semantic tokens only** (`bg-surface`, `text-fg-muted`, `bg-primary`, …). The default Tailwind
+  palette is removed on purpose; never hard-code hex/rgb/hsl in components.
+- Every list/collection component handles **default, loading, empty, and error** states
+  (`isLoading`, `error` props). Every interactive control has **hover, focus-visible, disabled**
+  (and loading where async).
+- Hand-written CSS goes in `app/globals.css` inside `@layer base` only.
+- Center icons with flex or `mx-auto` — Tailwind preflight makes `<svg>` block-level.
+
+### Accessibility (WCAG 2.2 AA)
+
+- Semantic HTML first: `<main>`, `<nav aria-label>`, `<table>` with `<caption>`, headings in order.
+- Inputs use `FormField` so label, hint, and error are wired (`aria-describedby`, `aria-invalid`).
+- Icon-only buttons use `IconButton` (label required). Decorative icons get `aria-hidden`.
+- Status is never color-only — badges carry an icon and a text label.
+- Text contrast ≥ 4.5:1, UI/borders ≥ 3:1. Token pairs in `knowledge/design-system.md` are verified;
+  check any new pairing.
+
+### Responsive (BR-05, US-06)
+
+- Mobile-first. Must work from **320px**; verify at 320 / 375 / 768 / 1024 / 1440.
+- No horizontal page scroll. Tables use `ResponsiveTable` (stacked cards < 768px).
+- Inputs are 16px (prevents iOS zoom). Touch targets ≥ 40px.
+
+## Security
+
+- RLS is enabled with **no policies** on every table → Supabase's REST API (anon key) can read nothing.
+  The app connects server-side only. Do not add permissive policies without an ADR.
+- Never put secrets in `NEXT_PUBLIC_*`. `SUPABASE_SERVICE_ROLE_KEY` and `DIRECT_URL` are server/CI only.
+- API is **same-origin only** — no CORS headers are emitted. Don't add `Access-Control-Allow-Origin: *`.
+- Security headers (CSP, HSTS, frame-ancestors, nosniff, referrer, permissions) live in `next.config.ts`.
+- Post-login redirects go through `safeRedirectPath()` (no open redirects).
+- Route access rules live in one place: `ROUTE_ROLES` in `lib/auth/access.ts`. Pages re-check with
+  `requireRole()`; API handlers re-check the session and scope in the query.
+
+## Git conventions
+
+- Branches: `feat/TASK-011-submit-request`, `fix/…`, `chore/…`, `docs/…`.
+- Commits: **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), enforced by commitlint.
+- Reference the task ID in the PR title/body. One task per PR.
+- Pre-commit (husky + lint-staged) lints and formats staged files. Don't bypass with `--no-verify`.
+
+## Quality gates (CI must be green to merge)
+
+```bash
+npm run lint          # ESLint (no-console, a11y, next rules)
+npm run format:check  # Prettier
+npm run typecheck     # tsc --noEmit (strict, noUncheckedIndexedAccess)
+npm test              # Vitest (unit, no database)
+npm run test:db       # Vitest against real Postgres (needs TEST_DATABASE_URL)
+npm run build         # next build
+```
+
+- New logic ships with tests. Security-relevant paths (scoping, 403s, audit writes, accrual
+  idempotency) need tests that prove the negative case.
+- Migrations are forward-only; never edit a migration that has been applied — add a new one.
+- Every migration change ships with assertions in `tests/db/` (tables, columns, FKs, guards).
+- `supabase/seed.sql` is generated from `lib/mock/fixtures.ts` — run `npm run db:seed:generate`,
+  never edit it by hand (`tests/seed-sync.test.ts` fails on drift).
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

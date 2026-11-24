@@ -1,0 +1,107 @@
+# LeaveTrack
+
+Self-service leave management: employees request leave and check balances, managers approve
+their direct reports' requests, and HR gets an auditable decision record.
+
+> **Status: Day 0 scaffold.** The UI runs on sample data with a **mock sign-in** — pick any role
+> on `/login`. Real authentication and database wiring land in Day 1 (see `docs/dev-tasks/`).
+
+## Quick start
+
+Requires **Node 24** (`.nvmrc`).
+
+```bash
+npm install
+npm run dev
+```
+
+Open <http://localhost:3000>, choose **Employee**, **Manager** or **HR Admin**, and continue.
+No environment variables or external services are needed.
+
+| Sign in as              | You'll see                                     |
+| ----------------------- | ---------------------------------------------- |
+| Employee (Maya Santos)  | Dashboard, balance, request form, own requests |
+| Manager (Daniel Okafor) | + Approvals queue for his 5 direct reports     |
+| HR Admin (Priya Raman)  | + Audit report and leave policies              |
+
+## Scripts
+
+| Command                                   | What it does                                            |
+| ----------------------------------------- | ------------------------------------------------------- |
+| `npm run dev`                             | Start the dev server                                    |
+| `npm run build` / `npm start`             | Production build / serve it                             |
+| `npm run lint` / `npm run lint:fix`       | ESLint                                                  |
+| `npm run format` / `npm run format:check` | Prettier                                                |
+| `npm run typecheck`                       | TypeScript, no emit                                     |
+| `npm test` / `npm run test:watch`         | Vitest                                                  |
+| `npm run db:start`                        | Start local Supabase (Docker required)                  |
+| `npm run db:reset`                        | Recreate the local DB: migrations + `supabase/seed.sql` |
+| `npm run db:push`                         | Push migrations to the linked Supabase project          |
+
+## Configuration
+
+Copy `.env.example` to `.env.local` when you need to override defaults. Every variable is
+optional on Day 0 and documented in that file; `lib/env.ts` validates them at runtime.
+
+- `APP_ENV` — `development | staging | production`. Defaults from `VERCEL_ENV` on Vercel.
+  **Mock sign-in always refuses when `APP_ENV=production`.**
+- `DATABASE_URL` — Supabase **pooler** URL (port 6543). When set, `/api/health` pings the DB.
+- `DIRECT_URL` — direct connection for migrations only.
+
+## Local database (optional)
+
+The Day 0 UI does not read the database. To work on Day 1 tasks:
+
+```bash
+npm run db:start   # prints local credentials
+npm run db:reset   # applies supabase/migrations + supabase/seed.sql
+```
+
+Then set `DATABASE_URL` in `.env.local` to the local pooler URL printed by `db:start`
+(port 54329) and check <http://localhost:3000/api/health>.
+
+## Database tests
+
+`npm run test:db` creates a fresh database, applies every migration in `supabase/migrations/`,
+checks the schema (tables, columns, foreign keys, indexes, RLS, no-hard-delete triggers) and the
+seed, then drops it. It needs any Postgres 17 server — the scripts below start a throwaway one in
+Docker:
+
+```bash
+npm run db:test:up
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:db
+npm run db:test:down
+```
+
+CI runs the same suite against a Postgres service container before migrations can be pushed.
+
+`supabase/seed.sql` is generated from `lib/mock/fixtures.ts`. After changing fixtures, run
+`npm run db:seed:generate`; `npm test` fails if the two drift apart.
+
+## Project layout
+
+```
+app/(auth)/login     Mock sign-in (server action sets the mock-role cookie)
+app/(app)/…          Authenticated pages inside the app shell
+app/api/health       Liveness/readiness probe
+components/ui        Design-system primitives (Tideline)
+components/layout    App shell: sidebar, top bar, bottom nav, drawer
+components/leave     Domain components (balance card, request form, approval card, …)
+lib/auth             Route rules (proxy + pages) and session helpers
+lib/api              Error codes, response envelope, route wrapper
+lib/db               Pooled Postgres client (lazy)
+lib/mock             Day 0 fixtures + selectors (mirrors supabase/seed.sql)
+proxy.ts             Route guard (Next.js 16 proxy)
+supabase/            Migrations, seed, CLI config
+knowledge/           Standards, design system, prompt templates, patterns
+```
+
+## Contributing
+
+Read [`AGENTS.md`](./AGENTS.md) first. Commits follow Conventional Commits; the pre-commit hook
+lints and formats staged files. CI runs lint, format check, typecheck, tests, build and
+`npm audit`, then applies migrations on `main` once Supabase secrets are configured.
+
+## Health check
+
+`GET /api/health` → `{ "success": true, "data": { "status": "ok", "checks": { "database": "not_configured" }, … } }`
