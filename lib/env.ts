@@ -11,8 +11,9 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   ENABLE_MOCK_AUTH: z
     .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
+    .transform((value) => value === 'true')
+    .optional(),
+  NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   DATABASE_URL: z.url().optional(),
   DIRECT_URL: z.url().optional(),
   CRON_SECRET: z.string().min(16).optional(),
@@ -41,24 +42,30 @@ export function getEnv(): Env {
     const fields = parsed.error.issues.map((issue) => issue.path.join('.')).join(', ');
     throw new Error(`Invalid environment configuration: ${fields}`);
   }
-  const { APP_ENV, VERCEL_ENV, ...rest } = parsed.data;
-  // Fall back to Vercel's environment so a deployment can never default to "development".
-  const appEnv: AppEnv =
-    APP_ENV ??
-    (VERCEL_ENV === 'production'
-      ? 'production'
-      : VERCEL_ENV === 'preview'
-        ? 'staging'
-        : 'development');
-  cached = { ...rest, VERCEL_ENV, APP_ENV: appEnv };
+  const { APP_ENV, VERCEL_ENV, NODE_ENV, ...rest } = parsed.data;
+  cached = { ...rest, VERCEL_ENV, NODE_ENV, APP_ENV: APP_ENV ?? inferAppEnv(VERCEL_ENV, NODE_ENV) };
   return cached;
 }
 
 /**
+ * Fail closed: without an explicit APP_ENV, a Vercel production deploy or any
+ * production Node build (`next start`, Docker) is treated as production.
+ */
+function inferAppEnv(vercelEnv: Env['VERCEL_ENV'], nodeEnv: Env['NODE_ENV']): AppEnv {
+  if (vercelEnv === 'production') return 'production';
+  if (vercelEnv === 'preview') return 'staging';
+  if (vercelEnv === 'development') return 'development';
+  return nodeEnv === 'production' ? 'production' : 'development';
+}
+
+/**
  * Mock sign-in (ADR-LeaveTrack-E001) must never be reachable in production —
- * the APP_ENV check cannot be overridden by ENABLE_MOCK_AUTH.
+ * the APP_ENV check cannot be overridden by ENABLE_MOCK_AUTH. It is on by
+ * default only in development; staging must opt in with ENABLE_MOCK_AUTH=true.
+ * Gates both issuing the mock-role cookie and honouring it (session + proxy).
  */
 export function isMockAuthEnabled(): boolean {
   const env = getEnv();
-  return env.APP_ENV !== 'production' && env.ENABLE_MOCK_AUTH;
+  if (env.APP_ENV === 'production') return false;
+  return env.ENABLE_MOCK_AUTH ?? env.APP_ENV === 'development';
 }

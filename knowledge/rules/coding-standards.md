@@ -130,3 +130,9 @@ These came out of the browser audit; follow them so the same issues don't come b
   in two columns until `xl` when the sidebar is visible.
 - **Selectors in tests/automation must be scoped** (`main form …`). The sidebar's Sign out form is
   hidden on mobile but still in the DOM, and an unscoped `form button[type=submit]` matches it first.
+- **Session helpers must touch request data before any early return.** `getSession()` calls
+  `cookies()` first. If it returns early (for example when auth is disabled) without reading
+  cookies/headers, `next build` treats the authenticated pages as static and bakes the build
+  machine's result in. In our case that was a permanent redirect to /login. Check `next build`
+  output: authenticated routes must show `ƒ` (dynamic), never `○`.
+  Covered by `tests/auth-hardening.test.ts`.

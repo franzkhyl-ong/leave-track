@@ -52,3 +52,28 @@
     `db-push`. Confirm on the first push.
 12. **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`.
     Fine for macOS/Linux/CI; switch to `cross-env` or a node script if Windows contributors join.
+
+## Code review (2026-11-24) — after commit e774a5e
+
+Fixed (security):
+
+- **R1** A forged `mock-role` cookie was honoured in production. `getSession()` and `proxy.ts` now
+  ignore it unless `isMockAuthEnabled()`.
+- **R2** Open redirect via tab/newline in `?next=` (`/\t/evil.com` resolves to `//evil.com`).
+  `safeRedirectPath` now rejects whitespace/control chars and verifies the resolved origin.
+- **R3** Mock auth was on by default for unlabelled non-Vercel production builds. `APP_ENV` inference
+  now fails closed (`NODE_ENV=production` means production), and staging must opt in.
+
+Backlog:
+
+- **R4** No DB guard on status transitions (approved→rejected, reset to pending), `decided_by = user_id`,
+  or decider ≠ manager/HR. Fold into TASK-014 as a new migration (BEFORE UPDATE trigger).
+- **R5** Owner role can disable triggers / use `session_replication_role=replica`. Connect the app as a
+  dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log`. Fold into TASK-014 / Day 1 DB setup.
+- **R6** Seed uses `on conflict (id)` only; email or `(user_id, leave_type_id)` collisions abort a re-run.
+  Use bare `on conflict do nothing` and update the seed-sync regex.
+- **R7** The no-hard-delete scan misses dynamic table names and query-builder `.delete()`. DB guard tests
+  depend on seed rows from an earlier test (fail, not false-pass, if run alone with `-t`).
+- **R8** CI: `npm audit` in the required job can block all merges and deploys, so move it to a separate or
+  scheduled job. Add `supabase db push --dry-run` before the production push. The DB suite doesn't
+  exercise Supabase-specific roles or the auth schema.

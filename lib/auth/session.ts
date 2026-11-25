@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
 } from '@/lib/auth/access';
+import { isMockAuthEnabled } from '@/lib/env';
 import { getMockUserForRole } from '@/lib/mock';
 import { type Role, type User } from '@/lib/types/domain';
 
@@ -22,7 +23,13 @@ export interface Session {
 }
 
 export async function getSession(): Promise<Session | null> {
+  // Read cookies FIRST: it marks every caller as request-dependent. Returning
+  // before this let `next build` prerender authenticated pages as static — with
+  // the build machine's env baked in (a permanent redirect to /login).
   const store = await cookies();
+  // A mock-role cookie is only a session while mock auth is enabled — never in
+  // production, even if someone sends a forged cookie.
+  if (!isMockAuthEnabled()) return null;
   const role = store.get(SESSION_COOKIE)?.value;
   if (!isRole(role)) return null;
   return { role, user: getMockUserForRole(role), isMock: true };

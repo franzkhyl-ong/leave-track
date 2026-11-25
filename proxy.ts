@@ -9,6 +9,7 @@ import {
   SESSION_COOKIE,
 } from '@/lib/auth/access';
 import { fail } from '@/lib/api/response';
+import { isMockAuthEnabled } from '@/lib/env';
 
 /**
  * Route guard (Next.js 16 proxy). Day 0: reads the mock-role cookie
@@ -20,7 +21,8 @@ import { fail } from '@/lib/api/response';
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const rawRole = request.cookies.get(SESSION_COOKIE)?.value;
-  const role = isRole(rawRole) ? rawRole : null;
+  // Same rule as getSession(): the mock cookie means nothing when mock auth is off.
+  const role = isMockAuthEnabled() && isRole(rawRole) ? rawRole : null;
   const isApi = pathname.startsWith('/api/');
 
   if (isPublicPath(pathname)) {

@@ -32,7 +32,9 @@ auditable, 3-year-retained decision record.
 > **`/login` accepts any input. It is NOT authentication.** (ADR-LeaveTrack-E001)
 >
 > - The `mock-role` httpOnly cookie (8h) holds `employee | manager | hr_admin`.
-> - `signIn` refuses when `APP_ENV=production`; this cannot be overridden by `ENABLE_MOCK_AUTH`.
+> - Mock auth is never active in production: `signIn` refuses, and `getSession()` and `proxy.ts`
+>   ignore any `mock-role` cookie (a forged cookie grants nothing). `ENABLE_MOCK_AUTH` cannot override
+>   this. Unset `APP_ENV` fails closed: a production build counts as production. Staging must opt in.
 > - **Never ship past the scaffold stage with mock auth enabled.** Day 1 replaces how the
 >   cookie/session is issued in `app/(auth)/login/actions.ts` and `lib/auth/session.ts`.
 >   `proxy.ts`, `lib/auth/access.ts`, and every `requireSession()/requireRole()` caller stay unchanged.

@@ -43,8 +43,13 @@ No environment variables or external services are needed.
 Copy `.env.example` to `.env.local` when you need to override defaults. Every variable is
 optional on Day 0 and documented in that file; `lib/env.ts` validates them at runtime.
 
-- `APP_ENV` — `development | staging | production`. Defaults from `VERCEL_ENV` on Vercel.
-  **Mock sign-in always refuses when `APP_ENV=production`.**
+- `APP_ENV` — `development | staging | production`. When unset it is inferred and fails closed:
+  `VERCEL_ENV` on Vercel, otherwise **any production build (`next start`, Docker) counts as
+  production**. Mock sign-in is never available in production, and the `mock-role` cookie is
+  ignored there. To try a local production build with demo sign-in, run
+  `APP_ENV=development npm start` (or set it in `.env.local`).
+- `ENABLE_MOCK_AUTH` — demo sign-in is on by default only in development. Staging/preview
+  deployments must opt in with `ENABLE_MOCK_AUTH=true`.
 - `DATABASE_URL` — Supabase **pooler** URL (port 6543). When set, `/api/health` pings the DB.
 - `DIRECT_URL` — direct connection for migrations only.
 

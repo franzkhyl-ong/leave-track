@@ -52,10 +52,24 @@ describe('safeRedirectPath', () => {
     expect(safeRedirectPath('/approvals?view=decided')).toBe('/approvals?view=decided');
   });
 
-  it.each(['https://evil.example', '//evil.example', '/\\evil.example', '/login', undefined, 42])(
-    'rejects %s',
-    (value) => {
-      expect(safeRedirectPath(value)).toBe(HOME_PATH);
-    },
-  );
+  it('normalises the path it returns', () => {
+    expect(safeRedirectPath('/requests/../balance#top')).toBe('/balance#top');
+  });
+
+  it.each([
+    'https://evil.example',
+    '//evil.example',
+    '/\\evil.example',
+    // Review fix 2: URL parsers strip tabs/newlines, turning these into //evil.example.
+    '/\t/evil.example',
+    '/\n/evil.example',
+    '/\r/evil.example',
+    '/ /evil.example',
+    '/login',
+    '/login?next=/x',
+    undefined,
+    42,
+  ])('rejects %j', (value) => {
+    expect(safeRedirectPath(value)).toBe(HOME_PATH);
+  });
 });

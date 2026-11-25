@@ -44,11 +44,25 @@ export function canAccess(pathname: string, role: Role): boolean {
   return roles === null || roles.includes(role);
 }
 
-/** Only allow same-origin relative paths as post-login redirect targets (no open redirect). */
+const REDIRECT_BASE = 'http://leavetrack.invalid';
+/** Whitespace, control characters and backslashes — URL parsers strip or reinterpret these. */
+const UNSAFE_REDIRECT_CHARS = /[\s\u0000-\u001f\u007f\\]/;
+
+/**
+ * Only allow same-origin relative paths as post-login redirect targets (no open
+ * redirect). Resolves the value the way a browser would and checks the origin is
+ * unchanged, rather than pattern-matching prefixes like `//`.
+ */
 export function safeRedirectPath(value: unknown): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) {
+  if (typeof value !== 'string' || !value.startsWith('/') || UNSAFE_REDIRECT_CHARS.test(value)) {
     return HOME_PATH;
   }
-  if (value.startsWith('/\\') || isPublicPath(value.split('?')[0] ?? '')) return HOME_PATH;
-  return value;
+  let url: URL;
+  try {
+    url = new URL(value, REDIRECT_BASE);
+  } catch {
+    return HOME_PATH;
+  }
+  if (url.origin !== REDIRECT_BASE || isPublicPath(url.pathname)) return HOME_PATH;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
