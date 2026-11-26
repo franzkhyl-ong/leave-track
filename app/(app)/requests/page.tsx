@@ -7,7 +7,8 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireSession } from '@/lib/auth/session';
-import { getMyRequests } from '@/lib/mock';
+import { getMyRequests } from '@/lib/data/leave-requests';
+import { loadOrError } from '@/lib/data/load';
 import { LEAVE_STATUSES, STATUS_LABELS, type LeaveStatus } from '@/lib/types/domain';
 
 export const metadata: Metadata = { title: 'My requests' };
@@ -23,7 +24,9 @@ function parseStatus(value: unknown): LeaveStatus | undefined {
 export default async function RequestsPage({ searchParams }: RequestsPageProps) {
   const { user } = await requireSession();
   const status = parseStatus((await searchParams).status);
-  const all = getMyRequests(user.id);
+  // All of the user's requests: the tab counts need every status, and the list is per-user.
+  const loaded = await loadOrError(() => getMyRequests(user.id), 'requests');
+  const all = loaded.data ?? [];
   const requests = status ? all.filter((request) => request.status === status) : all;
 
   const tabs = [
@@ -56,6 +59,7 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
       <Card>
         <RequestList
           requests={requests}
+          error={loaded.error}
           empty={
             status ? (
               <EmptyState

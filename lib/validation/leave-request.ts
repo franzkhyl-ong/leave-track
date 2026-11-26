@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEAVE_STATUSES } from '@/lib/types/domain';
 import { countLeaveDays } from '@/lib/utils/dates';
 
 /** Longest single request, in calendar days — a sanity bound on input, not a leave policy. */
@@ -42,3 +43,11 @@ export type LeaveRequestPayload = z.input<typeof leaveRequestSchema>;
 /** What the schema returns (half-day flags resolved). */
 export type LeaveRequestInput = z.output<typeof leaveRequestSchema>;
 export type LeaveRequestField = keyof LeaveRequestInput;
+
+/** GET /api/leave-requests query (TASK-012). `scope=team` arrives with TASK-013. */
+export const leaveRequestsQuerySchema = z.object({
+  scope: z.literal('mine', { error: 'Unsupported scope. Use scope=mine.' }),
+  status: z
+    .enum(LEAVE_STATUSES, { error: 'status must be pending, approved or rejected' })
+    .optional(),
+});

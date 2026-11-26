@@ -5,19 +5,26 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
-import { getBalanceSummaries, getLastAccrualAt } from '@/lib/mock';
+import { getBalanceSummaries, latestAccrualAt } from '@/lib/data/leave-balances';
+import { loadOrError } from '@/lib/data/load';
 import { formatDate } from '@/lib/utils/dates';
 
 export const metadata: Metadata = { title: 'Balance' };
 
 export default async function BalancePage() {
   const { user } = await requireSession();
+  const balances = await loadOrError(() => getBalanceSummaries(user.id), 'balance');
+  const accruedAt = balances.data ? latestAccrualAt(balances.data) : null;
 
   return (
     <>
       <PageHeader
         title="My balance"
-        description={`Updated with the monthly accrual on ${formatDate(getLastAccrualAt())}.`}
+        description={
+          accruedAt
+            ? `Updated with the monthly accrual on ${formatDate(accruedAt)}.`
+            : 'Balances update with the monthly accrual on the 1st.'
+        }
         actions={
           <ButtonLink href="/requests/new" leftIcon={<CalendarPlus aria-hidden />}>
             Request leave
@@ -25,7 +32,7 @@ export default async function BalancePage() {
         }
       />
       <h2 className="sr-only">Balance by leave type</h2>
-      <BalanceGrid balances={getBalanceSummaries(user.id)} />
+      <BalanceGrid balances={balances.data ?? []} error={balances.error} />
 
       <Card className="mt-6">
         <CardBody className="flex gap-3">

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { LeaveRequestForm, type SubmitResult } from '@/components/leave/leave-request-form';
 import type { ApiResponse } from '@/lib/api/response';
 import {
@@ -42,7 +43,15 @@ interface SubmitRequestProps {
 
 /** Route-level container: the form stays presentational and receives its submit handler. */
 export function SubmitRequest({ leaveTypes, balances }: SubmitRequestProps) {
-  return (
-    <LeaveRequestForm leaveTypes={leaveTypes} balances={balances} onSubmit={postLeaveRequest} />
-  );
+  const router = useRouter();
+
+  async function submit(input: LeaveRequestInput): Promise<SubmitResult> {
+    const result = await postLeaveRequest(input);
+    // Re-render the server components so "Available to request" includes the new pending days.
+    // Client state (the form's success message) survives a refresh.
+    if (result.ok) router.refresh();
+    return result;
+  }
+
+  return <LeaveRequestForm leaveTypes={leaveTypes} balances={balances} onSubmit={submit} />;
 }

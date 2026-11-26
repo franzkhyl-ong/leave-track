@@ -5,8 +5,8 @@ import { AppError } from '@/lib/api/errors';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 
 /**
- * POST /api/leave-requests (TASK-011) — the HTTP boundary: session, content type,
- * validation and envelopes. The database behaviour is covered in
+ * /api/leave-requests — POST (TASK-011) and GET ?scope=mine (TASK-012) at the HTTP
+ * boundary: session, content type, validation and envelopes. The database behaviour is covered in
  * tests/db/leave-requests.db.test.ts; here the data service is a spy, so
  * "no row created" means "the service was never called".
  */
@@ -20,10 +20,13 @@ vi.mock('next/headers', () => ({
 }));
 
 const submitLeaveRequest = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/data/leave-requests', () => ({ submitLeaveRequest }));
+const getMyRequests = vi.hoisted(() => vi.fn());
+const getBalanceSummaries = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/data/leave-requests', () => ({ submitLeaveRequest, getMyRequests }));
+vi.mock('@/lib/data/leave-balances', () => ({ getBalanceSummaries }));
 
 vi.stubEnv('APP_ENV', 'development');
-const { POST } = await import('@/app/api/leave-requests/route');
+const { GET, POST } = await import('@/app/api/leave-requests/route');
 
 const valid = {
   leaveTypeId: LEAVE_TYPE_IDS.vacation,
@@ -118,5 +121,52 @@ describe('POST /api/leave-requests', () => {
       cookieJar.role = role;
       expect((await post(valid)).status).toBe(201);
     }
+  });
+});
+
+describe('GET /api/leave-requests?scope=mine', () => {
+  function get(query: string) {
+    const request = new NextRequest(`http://localhost:3000/api/leave-requests${query}`);
+    return GET(request, { params: Promise.resolve({}) });
+  }
+
+  beforeEach(() => {
+    getMyRequests.mockReset().mockResolvedValue([{ id: 'r1' }]);
+    getBalanceSummaries.mockReset().mockResolvedValue([{ leaveType: { name: 'Vacation' } }]);
+  });
+
+  it('returns 401 without a session and reads nothing', async () => {
+    cookieJar.role = undefined;
+    expect((await get('?scope=mine')).status).toBe(401);
+    expect(getMyRequests).not.toHaveBeenCalled();
+    expect(getBalanceSummaries).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '?scope=team', '?scope=all', '?scope=mine&status=deleted'])(
+    'rejects %j with 400 and reads nothing',
+    async (query) => {
+      const response = await get(query);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('VALIDATION_ERROR');
+      expect(getMyRequests).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns the session user’s requests and balances, uncached', async () => {
+    const response = await get('?scope=mine');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({
+      success: true,
+      data: { requests: [{ id: 'r1' }], balances: [{ leaveType: { name: 'Vacation' } }] },
+    });
+    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, { status: undefined });
+    expect(getBalanceSummaries).toHaveBeenCalledWith(USER_IDS.maya);
+  });
+
+  it('ignores a userId in the query string — always the session user', async () => {
+    await get(`?scope=mine&userId=${USER_IDS.grace}&status=pending`);
+    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, { status: 'pending' });
+    expect(getBalanceSummaries).toHaveBeenCalledWith(USER_IDS.maya);
   });
 });

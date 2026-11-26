@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBalanceSummaries, getTeamRequests } from '@/lib/mock';
+import { getTeamRequests } from '@/lib/mock';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { countLeaveDays, formatDateRange } from '@/lib/utils/dates';
 import { leaveRequestSchema, MAX_REQUEST_DAYS } from '@/lib/validation/leave-request';
@@ -108,16 +108,5 @@ describe('mock selectors mirror scope rules', () => {
     const requesters = new Set(queue.map((request) => request.requester.id));
     expect(requesters.has(USER_IDS.noah)).toBe(false);
     expect(queue.every((request) => request.status === 'pending')).toBe(true);
-  });
-
-  it('never includes soft-deleted requests in pending totals', () => {
-    const liam = getBalanceSummaries(USER_IDS.liam);
-    const vacation = liam.find((summary) => summary.leaveType.name === 'Vacation');
-    expect(vacation?.pending).toBe(3); // the soft-deleted 5-day request is excluded
-  });
-
-  it('reports Unpaid as untracked (US-08 AC2)', () => {
-    const unpaid = getBalanceSummaries(USER_IDS.maya).find((s) => s.leaveType.name === 'Unpaid');
-    expect(unpaid?.confirmed).toBeNull();
   });
 });

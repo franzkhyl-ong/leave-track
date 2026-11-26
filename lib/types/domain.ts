@@ -101,6 +101,12 @@ export interface SubmittedLeaveRequest {
   createdAt: ISODateTime;
 }
 
+/** `data` of a 200 from GET /api/leave-requests?scope=mine (US-02 balance context). */
+export interface MyLeaveResult {
+  requests: LeaveRequestView[];
+  balances: LeaveBalanceSummary[];
+}
+
 /** `data` of a 201 from POST /api/leave-requests. */
 export interface SubmitLeaveRequestResult {
   request: SubmittedLeaveRequest;

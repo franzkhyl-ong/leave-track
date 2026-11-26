@@ -55,8 +55,10 @@ optional on Day 0 and documented in that file; `lib/env.ts` validates them at ru
 
 ## Local database (optional)
 
-Pages still read mock data (TASK-012/013 switch them over), but **submitting a leave request
-writes to Postgres** (TASK-011). Without `DATABASE_URL` the form shows "Database is not configured".
+**Your own leave is real data:** the balance, My requests, Request leave and the dashboard's
+"My balance" / "Recent requests" read Postgres, and submitting writes to it (TASK-011/012).
+Without `DATABASE_URL` those pages show a "The database isn't configured" error state instead.
+The manager queue, team, audit and policy pages still read mock data until TASK-013/015.
 The mock users' IDs match the seed, so sign in with any role once the database is seeded.
 
 With the Supabase CLI:

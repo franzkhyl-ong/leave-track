@@ -5,6 +5,8 @@ import { logger } from '@/lib/logger';
 import {
   type Approver,
   type BalanceWarning,
+  type LeaveRequestView,
+  type LeaveStatus,
   type SubmitLeaveRequestResult,
   type SubmittedLeaveRequest,
 } from '@/lib/types/domain';
@@ -12,8 +14,8 @@ import { formatDateRange } from '@/lib/utils/dates';
 import { type LeaveRequestInput } from '@/lib/validation/leave-request';
 
 /**
- * Leave request writes (TASK-011, US-01). Server-only: route handlers call these;
- * components never do. The requester's ID always comes from the session.
+ * Leave request reads and writes (TASK-011 submit, TASK-012 "mine"). Server-only: pages and
+ * route handlers call these; components never do. The user's ID always comes from the session.
  */
 
 interface RequesterRow {
@@ -160,4 +162,94 @@ export async function submitLeaveRequest(
     'leave_request.submitted',
   );
   return result;
+}
+
+interface MyRequestRow {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  tracksBalance: boolean;
+  startDate: string;
+  endDate: string;
+  startHalfDay: boolean;
+  endHalfDay: boolean;
+  days: number;
+  reason: string;
+  status: LeaveStatus;
+  decidedBy: string | null;
+  deciderName: string | null;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+  createdAt: Date;
+  requesterName: string;
+  requesterEmail: string;
+}
+
+export interface MyRequestsQuery {
+  status?: LeaveStatus;
+  /** Newest N only (e.g. the dashboard's "Recent requests"). */
+  limit?: number;
+}
+
+/**
+ * The user's own requests, newest first (TASK-012, GET ?scope=mine). Ownership is in the
+ * WHERE clause; soft-deleted requests are excluded but never purged (BR-04).
+ */
+export async function getMyRequests(
+  userId: string,
+  { status, limit }: MyRequestsQuery = {},
+  sql: postgres.Sql = getDb(),
+): Promise<LeaveRequestView[]> {
+  const rows = await sql<MyRequestRow[]>`
+    select
+      r.id,
+      r.user_id as "userId",
+      r.leave_type_id as "leaveTypeId",
+      lt.name as "leaveTypeName",
+      lt.tracks_balance as "tracksBalance",
+      r.start_date::text as "startDate",
+      r.end_date::text as "endDate",
+      r.start_half_day as "startHalfDay",
+      r.end_half_day as "endHalfDay",
+      r.days::float8 as days,
+      r.reason,
+      r.status,
+      r.decided_by as "decidedBy",
+      d.name as "deciderName",
+      r.decided_at as "decidedAt",
+      r.decision_reason as "decisionReason",
+      r.created_at as "createdAt",
+      u.name as "requesterName",
+      u.email as "requesterEmail"
+    from leave_requests r
+    join users u on u.id = r.user_id
+    join leave_types lt on lt.id = r.leave_type_id
+    left join users d on d.id = r.decided_by
+    where r.user_id = ${userId}
+      and not r.is_deleted
+      ${status ? sql`and r.status = ${status}` : sql``}
+    order by r.created_at desc, r.id
+    ${limit ? sql`limit ${limit}` : sql``}`;
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    leaveTypeId: row.leaveTypeId,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    startHalfDay: row.startHalfDay,
+    endHalfDay: row.endHalfDay,
+    reason: row.reason,
+    status: row.status,
+    decidedBy: row.decidedBy,
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    decisionReason: row.decisionReason,
+    isDeleted: false,
+    createdAt: row.createdAt.toISOString(),
+    requester: { id: row.userId, name: row.requesterName, email: row.requesterEmail },
+    leaveType: { id: row.leaveTypeId, name: row.leaveTypeName, tracksBalance: row.tracksBalance },
+    days: row.days,
+    decider: row.decidedBy && row.deciderName ? { id: row.decidedBy, name: row.deciderName } : null,
+  }));
 }

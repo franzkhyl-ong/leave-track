@@ -103,7 +103,7 @@ Backlog:
     no per-user rate limit. Vercel caps bodies at 4.5 MB; add a size check + rate limit with real auth.
 18. **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`
     ("Something went wrong"). Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling`.
-19. **Pre-submit balance warning reads mock balances** until TASK-012, so it can disagree with the
+19. ~~**Pre-submit balance warning reads mock balances**~~ Resolved in TASK-012. Was: until TASK-012, so it can disagree with the
     server's warning (which is authoritative and shown after submitting). Retires with TASK-012.
 
 ## TASK-011 VALIDATE (2026-11-25)
@@ -126,3 +126,41 @@ No critical/high findings. Fixed (low):
 - **C3** The requester lock used `FOR UPDATE`, which also blocks concurrent FK inserts that reference
   the user (FOR KEY SHARE). Now `FOR NO KEY UPDATE`; a DB test proves an open FK insert no longer
   blocks a submission, and the race test still proves submissions serialise.
+
+## TASK-012 decisions (product owner, 2026-11-26)
+
+- **No database → error state**, never a fallback to mock numbers (`loadOrError`).
+- **"As of the last accrual"** = each balance row's `updated_at` (shown per card; the page header shows
+  the newest). TASK-017's ledger makes that the accrual time.
+- **All "my data" moved to Postgres:** balance, My requests, Request leave, and the dashboard's own
+  panels. `GET /api/leave-requests?scope=mine` returns `{ requests, balances }`; other scopes → 400.
+- **No balance row for a tracked type → 0 days** (no as-of date).
+
+## Backlog — TASK-012
+
+20. **Dashboard mixes real and mock data** for managers and HR: their own panels are real, the team/org
+    panels are mock until TASK-013 (approvals) and TASK-015 (audit/org stats).
+21. **"0 days" vs "no policy".** A tracked type with no balance row reads as a real 0. If HR needs to spot
+    unassigned policies, show "No policy assigned" on the HR policies page (TASK-015 or later).
+22. **My requests has no pagination.** `getMyRequests` returns every non-deleted request; fine for a
+    few years of one person's leave, but add `limit`/cursor paging before HR-scale lists reuse it.
+
+## TASK-012 VALIDATE (2026-11-26)
+
+- AC1/AC2 pass (DB tests, live API, browser). No BLOCKER/FIX NOW issues.
+- Browser audit: 120 loads across all pages on real data + 80 loads of the four "my data" pages with no
+  database (error alerts present everywhere) × 5 widths × light/dark — 0 issues.
+- Mutation check: removing the user filter (both reads), the soft-delete exclusion, the pending-only
+  rule, or "0 not null" each fails a specific DB test.
+
+## Code review — TASK-012 (2026-11-26)
+
+No findings. Minor notes, logged as backlog:
+
+23. **Leave-type display order relies on seeded IDs.** `getBalanceSummaries` orders by `leave_types.id`;
+    a type added later with a random UUID would sort arbitrarily. Add a `sort_order` column (or order by
+    name) when HR can create leave types.
+24. **My requests tab counts show 0 when the load fails.** The error alert is shown; hide the counts (or
+    the tabs) in the error state.
+25. **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is
+    ever exposed through the API.

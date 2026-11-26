@@ -94,6 +94,9 @@ if (rows.length === 0)
 - File per component, named export, kebab-case filename (`balance-card.tsx` → `BalanceCard`).
 - Variants via `cva`; merge classes with `cn()`.
 - Props: data in, callbacks out. Collections accept `isLoading` and `error`. No fetching inside components.
+- Pages load data with `loadOrError(() => getX(user.id), 'balance')` (`lib/data/load.ts`) AFTER
+  `requireSession()`, and pass `data ?? []` plus `error` to the component. A failed read renders the
+  component's error state instead of crashing the page; a missing database gets its own message.
 - Use primitives from `components/ui` before writing new markup. Extend a primitive's variants
   rather than overriding with ad-hoc classes.
 - Tokens only — see `knowledge/design-system.md`.

@@ -16,14 +16,11 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
-import {
-  getBalanceSummaries,
-  getDirectReports,
-  getMyRequests,
-  getOrgStats,
-  getTeamOnLeave,
-  getTeamRequests,
-} from '@/lib/mock';
+import { getBalanceSummaries } from '@/lib/data/leave-balances';
+import { getMyRequests } from '@/lib/data/leave-requests';
+import { loadOrError } from '@/lib/data/load';
+// Team and org panels stay on mock data until TASK-013 (approvals) and TASK-015 (audit).
+import { getDirectReports, getOrgStats, getTeamOnLeave, getTeamRequests } from '@/lib/mock';
 import { type ISODate } from '@/lib/types/domain';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -41,8 +38,10 @@ function currentWeek(): { from: ISODate; to: ISODate } {
 export default async function DashboardPage() {
   const { user, role } = await requireSession();
   const firstName = user.name.split(' ')[0];
-  const balances = getBalanceSummaries(user.id);
-  const recent = getMyRequests(user.id).slice(0, 4);
+  const [balances, recent] = await Promise.all([
+    loadOrError(() => getBalanceSummaries(user.id), 'balance'),
+    loadOrError(() => getMyRequests(user.id, { limit: 4 }), 'requests'),
+  ]);
 
   return (
     <>
@@ -68,7 +67,7 @@ export default async function DashboardPage() {
             View details
           </Link>
         </div>
-        <BalanceGrid balances={balances} />
+        <BalanceGrid balances={balances.data ?? []} error={balances.error} />
       </section>
 
       <Card className="mt-8">
@@ -81,7 +80,11 @@ export default async function DashboardPage() {
           }
         />
         <div className="mt-4 border-t border-border">
-          <RequestList requests={recent} caption="Recent leave requests" />
+          <RequestList
+            requests={recent.data ?? []}
+            error={recent.error}
+            caption="Recent leave requests"
+          />
         </div>
       </Card>
     </>

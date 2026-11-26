@@ -1,7 +1,5 @@
 import {
   auditLog,
-  LAST_ACCRUAL_AT,
-  leaveBalances,
   leavePolicies,
   leaveRequests,
   leaveTypes,
@@ -10,10 +8,8 @@ import {
 } from '@/lib/mock/fixtures';
 import {
   type AuditEntryView,
-  type LeaveBalanceSummary,
   type LeaveRequest,
   type LeaveRequestView,
-  type LeaveStatus,
   type LeaveType,
   type PolicyRow,
   type Role,
@@ -68,34 +64,6 @@ export function getLeaveTypes(): LeaveType[] {
 
 export function getUsers(): User[] {
   return users;
-}
-
-export function getBalanceSummaries(userId: string): LeaveBalanceSummary[] {
-  const pendingByType = new Map<string, number>();
-  for (const request of activeRequests()) {
-    if (request.userId !== userId || request.status !== 'pending') continue;
-    const days = countLeaveDays(request.startDate, request.endDate, request);
-    pendingByType.set(request.leaveTypeId, (pendingByType.get(request.leaveTypeId) ?? 0) + days);
-  }
-
-  return leaveTypes.map((leaveType) => {
-    const balance = leaveBalances.find(
-      (row) => row.userId === userId && row.leaveTypeId === leaveType.id,
-    );
-    return {
-      leaveType,
-      confirmed: leaveType.tracksBalance ? (balance?.balance ?? 0) : null,
-      pending: pendingByType.get(leaveType.id) ?? 0,
-      asOf: leaveType.tracksBalance ? (balance?.updatedAt ?? null) : null,
-    };
-  });
-}
-
-export function getMyRequests(userId: string, status?: LeaveStatus): LeaveRequestView[] {
-  return activeRequests()
-    .filter((request) => request.userId === userId && (!status || request.status === status))
-    .sort(newestFirst)
-    .map(toView);
 }
 
 /** Mirrors `WHERE u.manager_id = :managerId` — direct reports only (US-04). */
@@ -180,10 +148,6 @@ export function getPolicyRows(): PolicyRow[] {
       accruals,
     };
   });
-}
-
-export function getLastAccrualAt(): string {
-  return LAST_ACCRUAL_AT;
 }
 
 export function getOrgStats() {

@@ -3,7 +3,9 @@ import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
-import { getBalanceSummaries, getLeaveTypes } from '@/lib/mock';
+import { Alert } from '@/components/ui/alert';
+import { getBalanceSummaries } from '@/lib/data/leave-balances';
+import { loadOrError } from '@/lib/data/load';
 import { formatDays } from '@/lib/utils/format';
 import { SubmitRequest } from './submit-request';
 
@@ -11,19 +13,36 @@ export const metadata: Metadata = { title: 'Request leave' };
 
 export default async function NewRequestPage() {
   const { user } = await requireSession();
-  const balances = getBalanceSummaries(user.id);
+  const loaded = await loadOrError(() => getBalanceSummaries(user.id), 'balance');
+  const header = (
+    <PageHeader
+      title="Request leave"
+      description="Your manager will be notified when you submit."
+    />
+  );
+
+  // The form needs the leave types and balances; without them it can't submit either.
+  if (!loaded.data) {
+    return (
+      <>
+        {header}
+        <Alert variant="error" title="You can’t request leave right now" className="max-w-form">
+          {loaded.error}
+        </Alert>
+      </>
+    );
+  }
+
+  const balances = loaded.data;
+  const leaveTypes = balances.map((balance) => balance.leaveType);
 
   return (
     <>
-      <PageHeader
-        title="Request leave"
-        description="Your manager will be notified when you submit."
-      />
+      {header}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <Card className="max-w-form lg:order-1">
           <CardBody>
-            {/* Balances are mock reads until TASK-012; submission writes to Postgres. */}
-            <SubmitRequest leaveTypes={getLeaveTypes()} balances={balances} />
+            <SubmitRequest leaveTypes={leaveTypes} balances={balances} />
           </CardBody>
         </Card>
 

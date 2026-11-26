@@ -28,7 +28,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    start the call, then commit — two "parallel" calls usually run one after the other and prove
    nothing (TASK-011's first version passed with the lock removed).
 8. **Validate** — `npm run lint && npm run typecheck && npm test && npm run build`; check the page at
-   320 / 768 / 1024 / 1440px; keyboard-only pass.
+   320 / 768 / 1024 / 1440px; keyboard-only pass. Also check the no-database state of every page you
+   moved to real data. Two local servers on different ports share `localhost` cookies, so run browser
+   audits against them one at a time. Audits that submit forms leave rows behind; rebuild the local
+   dev database from the seed afterwards.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

@@ -2,8 +2,31 @@ import { AppError } from '@/lib/api/errors';
 import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
-import { submitLeaveRequest } from '@/lib/data/leave-requests';
-import { leaveRequestSchema } from '@/lib/validation/leave-request';
+import { getBalanceSummaries } from '@/lib/data/leave-balances';
+import { getMyRequests, submitLeaveRequest } from '@/lib/data/leave-requests';
+import { type MyLeaveResult } from '@/lib/types/domain';
+import { leaveRequestSchema, leaveRequestsQuerySchema } from '@/lib/validation/leave-request';
+
+/**
+ * GET /api/leave-requests?scope=mine[&status=…] — the caller's own requests plus their
+ * balances (TASK-012, US-02). 200 → MyLeaveResult. 400 bad query · 401 no session.
+ * Only the session user's data is ever returned; a userId in the query is ignored.
+ */
+export const GET = withErrorHandling(async (request) => {
+  const session = await requireApiSession();
+  const query = leaveRequestsQuerySchema.parse(
+    Object.fromEntries(request.nextUrl.searchParams.entries()),
+  );
+  const [requests, balances] = await Promise.all([
+    getMyRequests(session.user.id, { status: query.status }),
+    getBalanceSummaries(session.user.id),
+  ]);
+  // Personal data: never cached by browsers' shared caches or CDNs.
+  return ok<MyLeaveResult>(
+    { requests, balances },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
+});
 
 /**
  * POST /api/leave-requests — submit a leave request (TASK-011, US-01).
