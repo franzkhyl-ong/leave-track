@@ -44,10 +44,26 @@ export type LeaveRequestPayload = z.input<typeof leaveRequestSchema>;
 export type LeaveRequestInput = z.output<typeof leaveRequestSchema>;
 export type LeaveRequestField = keyof LeaveRequestInput;
 
-/** GET /api/leave-requests query (TASK-012). `scope=team` arrives with TASK-013. */
-export const leaveRequestsQuerySchema = z.object({
-  scope: z.literal('mine', { error: 'Unsupported scope. Use scope=mine.' }),
-  status: z
-    .enum(LEAVE_STATUSES, { error: 'status must be pending, approved or rejected' })
-    .optional(),
-});
+/**
+ * GET /api/leave-requests query.
+ * - `scope=mine[&status=…]` — the caller's own requests and balances (TASK-012).
+ * - `scope=team[&view=pending|decided]` — the caller's approval queue (TASK-013).
+ */
+export const leaveRequestsQuerySchema = z.discriminatedUnion(
+  'scope',
+  [
+    z.object({
+      scope: z.literal('mine'),
+      status: z
+        .enum(LEAVE_STATUSES, { error: 'status must be pending, approved or rejected' })
+        .optional(),
+    }),
+    z.object({
+      scope: z.literal('team'),
+      view: z
+        .enum(['pending', 'decided'], { error: 'view must be pending or decided' })
+        .default('pending'),
+    }),
+  ],
+  { error: 'Unsupported scope. Use scope=mine or scope=team.' },
+);

@@ -44,6 +44,8 @@ auditable, 3-year-retained decision record.
 1. **Scoped visibility is enforced in SQL** (BR-02, US-03 AC3, US-04). Every manager-scoped
    query contains `WHERE users.manager_id = $currentUserId` (or an equivalent join) in the
    query itself. Never fetch broadly and filter in JS. Acting on a non-direct-report → `403`.
+   People with no manager (including managers) are reviewed by HR: the HR queue is
+   `users.manager_id IS NULL AND r.user_id <> $currentUserId` — never your own request.
 2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
 3. **Every decision writes an `audit_log` row** in the same transaction as the status change.

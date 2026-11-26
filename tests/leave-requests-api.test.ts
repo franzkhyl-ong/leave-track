@@ -24,6 +24,8 @@ const getMyRequests = vi.hoisted(() => vi.fn());
 const getBalanceSummaries = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/leave-requests', () => ({ submitLeaveRequest, getMyRequests }));
 vi.mock('@/lib/data/leave-balances', () => ({ getBalanceSummaries }));
+const getTeamRequests = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/data/team', () => ({ getTeamRequests }));
 
 vi.stubEnv('APP_ENV', 'development');
 const { GET, POST } = await import('@/app/api/leave-requests/route');
@@ -142,7 +144,7 @@ describe('GET /api/leave-requests?scope=mine', () => {
     expect(getBalanceSummaries).not.toHaveBeenCalled();
   });
 
-  it.each(['', '?scope=team', '?scope=all', '?scope=mine&status=deleted'])(
+  it.each(['', '?scope=all', '?scope=mine&status=deleted', '?scope=team&view=everything'])(
     'rejects %j with 400 and reads nothing',
     async (query) => {
       const response = await get(query);
@@ -168,5 +170,54 @@ describe('GET /api/leave-requests?scope=mine', () => {
     await get(`?scope=mine&userId=${USER_IDS.grace}&status=pending`);
     expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, { status: 'pending' });
     expect(getBalanceSummaries).toHaveBeenCalledWith(USER_IDS.maya);
+  });
+});
+
+describe('GET /api/leave-requests?scope=team (TASK-013)', () => {
+  function get(query: string) {
+    const request = new NextRequest(`http://localhost:3000/api/leave-requests${query}`);
+    return GET(request, { params: Promise.resolve({}) });
+  }
+
+  beforeEach(() => {
+    getTeamRequests.mockReset().mockResolvedValue([{ id: 'q1' }]);
+  });
+
+  it('returns 403 for an employee and never queries', async () => {
+    cookieJar.role = 'employee';
+    const response = await get('?scope=team');
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe('FORBIDDEN');
+    expect(getTeamRequests).not.toHaveBeenCalled();
+  });
+
+  it('gives a manager their pending queue by default, uncached', async () => {
+    cookieJar.role = 'manager';
+    const response = await get('?scope=team');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ success: true, data: { requests: [{ id: 'q1' }] } });
+    expect(getTeamRequests).toHaveBeenCalledWith(
+      { id: USER_IDS.daniel, role: 'manager' },
+      'pending',
+    );
+  });
+
+  it('gives HR their queue and honours view=decided', async () => {
+    cookieJar.role = 'hr_admin';
+    await get('?scope=team&view=decided');
+    expect(getTeamRequests).toHaveBeenCalledWith(
+      { id: USER_IDS.priya, role: 'hr_admin' },
+      'decided',
+    );
+  });
+
+  it('always uses the session user — a managerId in the query is ignored', async () => {
+    cookieJar.role = 'manager';
+    await get(`?scope=team&managerId=${USER_IDS.sofia}&role=hr_admin`);
+    expect(getTeamRequests).toHaveBeenCalledWith(
+      { id: USER_IDS.daniel, role: 'manager' },
+      'pending',
+    );
   });
 });

@@ -61,3 +61,20 @@ describe('collection component states', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable');
   });
 });
+
+describe('ApprovalQueue empty state', () => {
+  it('tells managers about direct reports by default, and HR about people with no manager', () => {
+    const { unmount } = render(<ApprovalQueue requests={[]} variant="pending" />);
+    expect(screen.getByText(/from your direct reports/i)).toBeInTheDocument();
+    unmount();
+    render(
+      <ApprovalQueue
+        requests={[]}
+        variant="pending"
+        emptyPendingDescription="New requests from people without a manager will appear here."
+      />,
+    );
+    expect(screen.getByText(/people without a manager/i)).toBeInTheDocument();
+    expect(screen.queryByText(/direct reports/i)).not.toBeInTheDocument();
+  });
+});

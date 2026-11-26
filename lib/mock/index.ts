@@ -8,14 +8,11 @@ import {
 } from '@/lib/mock/fixtures';
 import {
   type AuditEntryView,
-  type LeaveRequest,
-  type LeaveRequestView,
   type LeaveType,
   type PolicyRow,
   type Role,
   type User,
 } from '@/lib/types/domain';
-import { countLeaveDays, rangesOverlap } from '@/lib/utils/dates';
 
 /**
  * ⚠ DAY 0 MOCK SELECTORS — synchronous reads over local fixtures.
@@ -39,19 +36,6 @@ function requireLeaveType(id: string): LeaveType {
   return type;
 }
 
-function toView(request: LeaveRequest): LeaveRequestView {
-  const requester = requireUser(request.userId);
-  const decider = request.decidedBy ? requireUser(request.decidedBy) : null;
-  return {
-    ...request,
-    requester: { id: requester.id, name: requester.name, email: requester.email },
-    leaveType: requireLeaveType(request.leaveTypeId),
-    days: countLeaveDays(request.startDate, request.endDate, request),
-    decider: decider ? { id: decider.id, name: decider.name } : null,
-  };
-}
-
-const newestFirst = (a: LeaveRequest, b: LeaveRequest) => b.createdAt.localeCompare(a.createdAt);
 const activeRequests = () => leaveRequests.filter((request) => !request.isDeleted);
 
 export function getMockUserForRole(role: Role): User {
@@ -64,36 +48,6 @@ export function getLeaveTypes(): LeaveType[] {
 
 export function getUsers(): User[] {
   return users;
-}
-
-/** Mirrors `WHERE u.manager_id = :managerId` — direct reports only (US-04). */
-export function getTeamRequests(
-  managerId: string,
-  scope: 'pending' | 'decided',
-): LeaveRequestView[] {
-  const reportIds = new Set(
-    users.filter((user) => user.managerId === managerId).map((user) => user.id),
-  );
-  return activeRequests()
-    .filter((request) => reportIds.has(request.userId))
-    .filter((request) =>
-      scope === 'pending' ? request.status === 'pending' : request.status !== 'pending',
-    )
-    .sort(newestFirst)
-    .map(toView);
-}
-
-export function getDirectReports(managerId: string): User[] {
-  return users.filter((user) => user.managerId === managerId);
-}
-
-/** Approved team leave overlapping [from, to]. */
-export function getTeamOnLeave(managerId: string, from: string, to: string): LeaveRequestView[] {
-  const reportIds = new Set(getDirectReports(managerId).map((user) => user.id));
-  return activeRequests()
-    .filter((request) => reportIds.has(request.userId) && request.status === 'approved')
-    .filter((request) => rangesOverlap(request.startDate, request.endDate, from, to))
-    .map(toView);
 }
 
 export interface AuditQuery {

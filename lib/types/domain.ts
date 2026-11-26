@@ -107,6 +107,11 @@ export interface MyLeaveResult {
   balances: LeaveBalanceSummary[];
 }
 
+/** `data` of a 200 from GET /api/leave-requests?scope=team (the caller's approval queue). */
+export interface TeamQueueResult {
+  requests: LeaveRequestView[];
+}
+
 /** `data` of a 201 from POST /api/leave-requests. */
 export interface SubmitLeaveRequestResult {
   request: SubmittedLeaveRequest;

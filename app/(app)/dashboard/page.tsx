@@ -13,14 +13,16 @@ import { OnLeaveList } from '@/components/leave/on-leave-list';
 import { RequestList } from '@/components/leave/request-list';
 import { StatTile } from '@/components/leave/stat-tile';
 import { PageHeader } from '@/components/layout/page-header';
+import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
-// Team and org panels stay on mock data until TASK-013 (approvals) and TASK-015 (audit).
-import { getDirectReports, getOrgStats, getTeamOnLeave, getTeamRequests } from '@/lib/mock';
+import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
+// The HR org panel stays on mock data until TASK-015 (audit).
+import { getOrgStats } from '@/lib/mock';
 import { type ISODate } from '@/lib/types/domain';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -91,34 +93,47 @@ export default async function DashboardPage() {
   );
 }
 
-function ManagerSummary({ managerId }: { managerId: string }) {
-  const pending = getTeamRequests(managerId, 'pending');
-  const reports = getDirectReports(managerId);
-  const { from, to } = currentWeek();
-  const onLeave = getTeamOnLeave(managerId, from, to);
+async function ManagerSummary({ managerId }: { managerId: string }) {
+  const summary = await loadOrError(() => getTeamSummary(managerId, currentWeek()), 'team summary');
 
   return (
     <section aria-labelledby="team-heading" className="mb-8">
       <h2 id="team-heading" className="sr-only">
         My team
       </h2>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-        <StatTile
-          label="Awaiting your decision"
-          value={pending.length}
-          hint="Open approvals"
-          href="/approvals"
-          icon={ClipboardCheck}
-        />
-        <StatTile label="Direct reports" value={reports.length} hint="On your team" icon={Users} />
-        <Card>
-          <CardHeader as="h3" title="Out this week" />
-          <CardBody className="pt-3 md:pt-4">
-            <OnLeaveList requests={onLeave} />
-          </CardBody>
-        </Card>
-      </div>
+      {summary.data ? <TeamTiles summary={summary.data} /> : null}
+      {summary.error ? (
+        <Alert variant="error" title="Couldn’t load your team">
+          {summary.error}
+        </Alert>
+      ) : null}
     </section>
+  );
+}
+
+function TeamTiles({ summary }: { summary: TeamSummary }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+      <StatTile
+        label="Awaiting your decision"
+        value={summary.pendingCount}
+        hint="Open approvals"
+        href="/approvals"
+        icon={ClipboardCheck}
+      />
+      <StatTile
+        label="Direct reports"
+        value={summary.reportCount}
+        hint="On your team"
+        icon={Users}
+      />
+      <Card>
+        <CardHeader as="h3" title="Out this week" />
+        <CardBody className="pt-3 md:pt-4">
+          <OnLeaveList requests={summary.onLeave} />
+        </CardBody>
+      </Card>
+    </div>
   );
 }
 

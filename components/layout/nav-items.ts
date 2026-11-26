@@ -34,7 +34,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Approvals',
     icon: ClipboardCheck,
     group: 'team',
-    roles: ['manager'],
+    roles: ['manager', 'hr_admin'],
     tab: true,
   },
   { href: '/audit', label: 'Audit report', icon: FileClock, group: 'admin', roles: ['hr_admin'] },

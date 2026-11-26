@@ -17,10 +17,11 @@ describe('route access rules', () => {
     expect(isPublicPath('/loginx')).toBe(false);
   });
 
-  it('restricts approvals to managers and admin pages to HR', () => {
+  it('restricts approvals to managers and HR, and admin pages to HR', () => {
     expect(canAccess('/approvals', 'manager')).toBe(true);
+    expect(canAccess('/approvals', 'hr_admin')).toBe(true); // people with no manager (TASK-013)
     expect(canAccess('/approvals', 'employee')).toBe(false);
-    expect(canAccess('/approvals', 'hr_admin')).toBe(false);
+    expect(canAccess('/api/leave-requests', 'employee')).toBe(true); // scope is checked in the route
     expect(canAccess('/audit', 'hr_admin')).toBe(true);
     expect(canAccess('/audit', 'manager')).toBe(false);
     expect(canAccess('/policies/123', 'employee')).toBe(false);

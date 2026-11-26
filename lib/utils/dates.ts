@@ -74,8 +74,3 @@ export function countLeaveDays(
   const calendarDays = Math.round((endDate.getTime() - startDate.getTime()) / DAY_MS) + 1;
   return Math.max(calendarDays - (startHalfDay ? 0.5 : 0) - (endHalfDay ? 0.5 : 0), 0);
 }
-
-/** True when the [start, end] range overlaps [from, to]. */
-export function rangesOverlap(start: ISODate, end: ISODate, from: ISODate, to: ISODate): boolean {
-  return start <= to && end >= from;
-}

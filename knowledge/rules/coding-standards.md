@@ -71,6 +71,14 @@ if (rows.length === 0)
 ```
 
 - Every read of `leave_requests` for active views includes `not is_deleted`.
+- Approval queues take an `ApproverIdentity` (`{ id, role }`) built from the session, and pick
+  the scope as a SQL fragment (`lib/data/team.ts`): manager → `u.manager_id = $id`; HR →
+  `u.manager_id is null and r.user_id <> $id`. The badge count reuses the same fragment, so it can
+  never disagree with the queue. "Decided" is `decided_by = $id` (history follows the decider).
+- Opening a page to another role: re-read every string in the shared components it renders (empty
+  states, hints). "Your direct reports" was wrong for HR — pass role-specific copy as a prop.
+- Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
+  second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges.
 
 ## Database & migrations

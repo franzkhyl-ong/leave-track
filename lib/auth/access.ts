@@ -17,7 +17,8 @@ const PUBLIC_PATHS = [LOGIN_PATH, '/api/health'] as const;
 
 /** Most specific prefix first. Unlisted authenticated paths are open to every role. */
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[] }> = [
-  { prefix: '/approvals', roles: ['manager'] },
+  // HR reviews requests from people with no manager (TASK-013).
+  { prefix: '/approvals', roles: ['manager', 'hr_admin'] },
   { prefix: '/audit', roles: ['hr_admin'] },
   { prefix: '/policies', roles: ['hr_admin'] },
   { prefix: '/api/audit', roles: ['hr_admin'] },

@@ -11,9 +11,11 @@ interface ApprovalQueueProps extends Pick<ApprovalCardProps, 'onApprove' | 'onRe
   variant: 'pending' | 'decided';
   isLoading?: boolean;
   error?: string | null;
+  /** Who feeds this queue, for the empty state (e.g. HR reviews people with no manager). */
+  emptyPendingDescription?: string;
 }
 
-/** Direct reports only — the scope is applied in the query, never here (US-04). */
+/** The scope (direct reports, or HR's no-manager queue) is applied in the query, never here (US-04). */
 export function ApprovalQueue({
   requests,
   variant,
@@ -21,6 +23,7 @@ export function ApprovalQueue({
   error = null,
   onApprove,
   onReject,
+  emptyPendingDescription = 'New requests from your direct reports will appear here.',
 }: ApprovalQueueProps) {
   if (error) {
     return (
@@ -55,7 +58,7 @@ export function ApprovalQueue({
           title={variant === 'pending' ? 'You’re all caught up' : 'No decisions yet'}
           description={
             variant === 'pending'
-              ? 'New requests from your direct reports will appear here.'
+              ? emptyPendingDescription
               : 'Requests you approve or reject will be listed here.'
           }
         />

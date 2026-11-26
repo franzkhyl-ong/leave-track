@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getTeamRequests } from '@/lib/mock';
-import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
+import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
 import { countLeaveDays, formatDateRange } from '@/lib/utils/dates';
 import { leaveRequestSchema, MAX_REQUEST_DAYS } from '@/lib/validation/leave-request';
 
@@ -99,14 +98,5 @@ describe('formatDateRange', () => {
   it('collapses same-day ranges and shares the year', () => {
     expect(formatDateRange('2026-12-01', '2026-12-01')).toBe('1 Dec 2026');
     expect(formatDateRange('2026-12-21', '2026-12-24')).toBe('21 Dec – 24 Dec 2026');
-  });
-});
-
-describe('mock selectors mirror scope rules', () => {
-  it('shows a manager only their own direct reports (US-04 AC1)', () => {
-    const queue = getTeamRequests(USER_IDS.daniel, 'pending');
-    const requesters = new Set(queue.map((request) => request.requester.id));
-    expect(requesters.has(USER_IDS.noah)).toBe(false);
-    expect(queue.every((request) => request.status === 'pending')).toBe(true);
   });
 });

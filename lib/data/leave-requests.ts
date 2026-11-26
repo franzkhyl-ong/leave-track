@@ -10,6 +10,7 @@ import {
   type SubmitLeaveRequestResult,
   type SubmittedLeaveRequest,
 } from '@/lib/types/domain';
+import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
 import { formatDateRange } from '@/lib/utils/dates';
 import { type LeaveRequestInput } from '@/lib/validation/leave-request';
 
@@ -164,28 +165,6 @@ export async function submitLeaveRequest(
   return result;
 }
 
-interface MyRequestRow {
-  id: string;
-  userId: string;
-  leaveTypeId: string;
-  leaveTypeName: string;
-  tracksBalance: boolean;
-  startDate: string;
-  endDate: string;
-  startHalfDay: boolean;
-  endHalfDay: boolean;
-  days: number;
-  reason: string;
-  status: LeaveStatus;
-  decidedBy: string | null;
-  deciderName: string | null;
-  decidedAt: Date | null;
-  decisionReason: string | null;
-  createdAt: Date;
-  requesterName: string;
-  requesterEmail: string;
-}
-
 export interface MyRequestsQuery {
   status?: LeaveStatus;
   /** Newest N only (e.g. the dashboard's "Recent requests"). */
@@ -201,55 +180,12 @@ export async function getMyRequests(
   { status, limit }: MyRequestsQuery = {},
   sql: postgres.Sql = getDb(),
 ): Promise<LeaveRequestView[]> {
-  const rows = await sql<MyRequestRow[]>`
-    select
-      r.id,
-      r.user_id as "userId",
-      r.leave_type_id as "leaveTypeId",
-      lt.name as "leaveTypeName",
-      lt.tracks_balance as "tracksBalance",
-      r.start_date::text as "startDate",
-      r.end_date::text as "endDate",
-      r.start_half_day as "startHalfDay",
-      r.end_half_day as "endHalfDay",
-      r.days::float8 as days,
-      r.reason,
-      r.status,
-      r.decided_by as "decidedBy",
-      d.name as "deciderName",
-      r.decided_at as "decidedAt",
-      r.decision_reason as "decisionReason",
-      r.created_at as "createdAt",
-      u.name as "requesterName",
-      u.email as "requesterEmail"
-    from leave_requests r
-    join users u on u.id = r.user_id
-    join leave_types lt on lt.id = r.leave_type_id
-    left join users d on d.id = r.decided_by
+  const rows = await sql<RequestViewRow[]>`
+    ${selectRequestViews(sql)}
     where r.user_id = ${userId}
       and not r.is_deleted
       ${status ? sql`and r.status = ${status}` : sql``}
     order by r.created_at desc, r.id
     ${limit ? sql`limit ${limit}` : sql``}`;
-
-  return rows.map((row) => ({
-    id: row.id,
-    userId: row.userId,
-    leaveTypeId: row.leaveTypeId,
-    startDate: row.startDate,
-    endDate: row.endDate,
-    startHalfDay: row.startHalfDay,
-    endHalfDay: row.endHalfDay,
-    reason: row.reason,
-    status: row.status,
-    decidedBy: row.decidedBy,
-    decidedAt: row.decidedAt?.toISOString() ?? null,
-    decisionReason: row.decisionReason,
-    isDeleted: false,
-    createdAt: row.createdAt.toISOString(),
-    requester: { id: row.userId, name: row.requesterName, email: row.requesterEmail },
-    leaveType: { id: row.leaveTypeId, name: row.leaveTypeName, tracksBalance: row.tracksBalance },
-    days: row.days,
-    decider: row.decidedBy && row.deciderName ? { id: row.decidedBy, name: row.deciderName } : null,
-  }));
+  return rows.map(toRequestView);
 }

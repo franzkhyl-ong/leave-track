@@ -58,7 +58,8 @@ optional on Day 0 and documented in that file; `lib/env.ts` validates them at ru
 **Your own leave is real data:** the balance, My requests, Request leave and the dashboard's
 "My balance" / "Recent requests" read Postgres, and submitting writes to it (TASK-011/012).
 Without `DATABASE_URL` those pages show a "The database isn't configured" error state instead.
-The manager queue, team, audit and policy pages still read mock data until TASK-013/015.
+Approvals, the nav badge and the manager dashboard read Postgres too (TASK-013); only the audit,
+policy and HR dashboard panels still read mock data until TASK-015.
 The mock users' IDs match the seed, so sign in with any role once the database is seeded.
 
 With the Supabase CLI:

@@ -92,7 +92,7 @@ Backlog:
 
 ## Backlog — TASK-011
 
-13. **TASK-013/014: HR approval path.** Requests from users with no manager must appear in an HR queue
+13. **TASK-013/014: HR approval path.** _Queue done in TASK-013; deciding is TASK-014._ Requests from users with no manager must appear in an HR queue
     and be decidable by `hr_admin` — today `/approvals` is manager-only (`ROUTE_ROLES`).
 14. **TASK-014: no self-approval.** An HR admin must not decide their own request (another HR admin does).
 15. **TASK-012/014: use `leave_requests.days`.** Balance and approval code must read the generated
@@ -164,3 +164,44 @@ No findings. Minor notes, logged as backlog:
     the tabs) in the error state.
 25. **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is
     ever exposed through the API.
+
+## TASK-013 decisions (product owner, 2026-11-26)
+
+- **HR queue included:** HR reviews people with no manager (including managers), never their own request.
+  `/approvals` and the nav item are open to `hr_admin`.
+- **"Decided" = requests this approver decided** (`decided_by`), so history follows the decider across
+  org-chart changes.
+- **Manager dashboard tiles and the nav badge read Postgres.** The badge falls back to none if the
+  database is missing or down — the layout never fails.
+- **API:** `GET /api/leave-requests?scope=team[&view=pending|decided]` → `{ requests }`; employees get 403.
+
+## Backlog — TASK-013
+
+26. **Sole HR admin's own leave has no reviewer.** With one `hr_admin` and no manager, their request
+    appears in nobody's queue. Options: assign HR a manager, or route to another HR admin (TASK-014).
+27. **HR dashboard "Pending requests" tile is mock** (org-wide count) until TASK-015 — it can disagree with
+    HR's real approvals badge.
+
+## TASK-013 VALIDATE (2026-11-26)
+
+- AC1/AC2 pass (DB tests, live API, browser). No BLOCKER/FIX NOW issues.
+- Fixed during APPLY: HR's empty queue said "from your direct reports" — `ApprovalQueue` now takes
+  `emptyPendingDescription`.
+- Browser: 120-load regression on real data; 60 loads of approvals/dashboard (manager + HR, both tabs);
+  a populated HR queue (a manager's request routed to HR, absent from the manager's own queue); 80
+  no-database loads for manager + HR — all with error alerts, none crashed. 0 issues across 5 widths ×
+  light/dark.
+- Mutation check: removing the manager filter, HR's `manager_id is null`, HR's not-own-request rule,
+  `decided_by`, `not is_deleted`, the employee guard, or the on-leave scope each fails a DB test.
+
+## Code review — TASK-013 (2026-11-26)
+
+No findings. Minor notes, logged as backlog:
+
+28. **Approvals tab counts show 0 when the load fails** — same as #24, next to the error alert it reads like
+    a genuinely empty queue. Fix both together: hide counts (or tabs) in the error state.
+29. **Approvals page counts pending twice** — the layout badge and the page's pending query run separately.
+    Two cheap queries; only worth sharing if the page gets heavier.
+30. **DB down slows every manager/HR page** — the layout badge waits for the failed connection on each page.
+    Covered by #18 (map connection errors to 503); add a short connect timeout or skip the badge when the
+    first query fails.
