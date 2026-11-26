@@ -19,7 +19,7 @@ import {
   type Role,
   type User,
 } from '@/lib/types/domain';
-import { countWeekdays, rangesOverlap } from '@/lib/utils/dates';
+import { countLeaveDays, rangesOverlap } from '@/lib/utils/dates';
 
 /**
  * ⚠ DAY 0 MOCK SELECTORS — synchronous reads over local fixtures.
@@ -50,7 +50,7 @@ function toView(request: LeaveRequest): LeaveRequestView {
     ...request,
     requester: { id: requester.id, name: requester.name, email: requester.email },
     leaveType: requireLeaveType(request.leaveTypeId),
-    days: countWeekdays(request.startDate, request.endDate),
+    days: countLeaveDays(request.startDate, request.endDate, request),
     decider: decider ? { id: decider.id, name: decider.name } : null,
   };
 }
@@ -74,7 +74,7 @@ export function getBalanceSummaries(userId: string): LeaveBalanceSummary[] {
   const pendingByType = new Map<string, number>();
   for (const request of activeRequests()) {
     if (request.userId !== userId || request.status !== 'pending') continue;
-    const days = countWeekdays(request.startDate, request.endDate);
+    const days = countLeaveDays(request.startDate, request.endDate, request);
     pendingByType.set(request.leaveTypeId, (pendingByType.get(request.leaveTypeId) ?? 0) + days);
   }
 

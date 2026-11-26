@@ -177,10 +177,26 @@ export const leaveBalances: LeaveBalance[] = users.flatMap((user, index) => {
 
 const request = (
   n: number,
-  fields: Omit<LeaveRequest, 'id' | 'isDeleted' | 'decidedBy' | 'decidedAt' | 'decisionReason'> &
-    Partial<Pick<LeaveRequest, 'decidedBy' | 'decidedAt' | 'decisionReason' | 'isDeleted'>>,
+  fields: Omit<
+    LeaveRequest,
+    | 'id'
+    | 'isDeleted'
+    | 'decidedBy'
+    | 'decidedAt'
+    | 'decisionReason'
+    | 'startHalfDay'
+    | 'endHalfDay'
+  > &
+    Partial<
+      Pick<
+        LeaveRequest,
+        'decidedBy' | 'decidedAt' | 'decisionReason' | 'isDeleted' | 'startHalfDay' | 'endHalfDay'
+      >
+    >,
 ): LeaveRequest => ({
   id: id(4, n),
+  startHalfDay: false,
+  endHalfDay: false,
   decidedBy: null,
   decidedAt: null,
   decisionReason: null,

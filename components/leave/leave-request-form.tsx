@@ -6,8 +6,13 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DateField, Select, Textarea } from '@/components/ui/form-controls';
 import { FormField } from '@/components/ui/form-field';
-import { type LeaveBalanceSummary, type LeaveType } from '@/lib/types/domain';
-import { countWeekdays } from '@/lib/utils/dates';
+import {
+  type Approver,
+  type BalanceWarning,
+  type LeaveBalanceSummary,
+  type LeaveType,
+} from '@/lib/types/domain';
+import { countLeaveDays } from '@/lib/utils/dates';
 import { formatDays } from '@/lib/utils/format';
 import {
   leaveRequestSchema,
@@ -15,13 +20,14 @@ import {
   type LeaveRequestInput,
 } from '@/lib/validation/leave-request';
 
-export type SubmitResult = { ok: true } | { ok: false; error: string };
+export type SubmitResult =
+  { ok: true; approver: Approver; warning: BalanceWarning | null } | { ok: false; error: string };
 
 export interface LeaveRequestFormProps {
   leaveTypes: LeaveType[];
   balances: LeaveBalanceSummary[];
-  /** Wired on Day 1 (TASK-011) to POST /api/leave-requests. Absent on Day 0. */
-  onSubmit?: (input: LeaveRequestInput) => Promise<SubmitResult>;
+  /** Sends the request (POST /api/leave-requests — see app/(app)/requests/new). */
+  onSubmit: (input: LeaveRequestInput) => Promise<SubmitResult>;
   defaultValues?: Partial<LeaveRequestInput>;
 }
 
@@ -29,9 +35,20 @@ type FieldErrors = Partial<Record<LeaveRequestField, string>>;
 type FormStatus =
   | { kind: 'idle' }
   | { kind: 'submitting' }
-  | { kind: 'success' }
-  | { kind: 'error'; message: string }
-  | { kind: 'not-connected' };
+  | { kind: 'success'; approver: Approver; warning: BalanceWarning | null }
+  | { kind: 'error'; message: string };
+
+/** A single-day request is a full day, a morning, or an afternoon. */
+type DayPortion = 'full' | 'morning' | 'afternoon';
+
+function portionOf(values: LeaveRequestInput): DayPortion {
+  if (values.startHalfDay) return 'afternoon';
+  if (values.endHalfDay) return 'morning';
+  return 'full';
+}
+
+const isSingleDay = (values: LeaveRequestInput) =>
+  Boolean(values.startDate) && values.startDate === values.endDate;
 
 export function LeaveRequestForm({
   leaveTypes,
@@ -39,18 +56,24 @@ export function LeaveRequestForm({
   onSubmit,
   defaultValues,
 }: LeaveRequestFormProps) {
-  const [values, setValues] = useState<LeaveRequestInput>({
+  const initialValues: LeaveRequestInput = {
     leaveTypeId: defaultValues?.leaveTypeId ?? leaveTypes[0]?.id ?? '',
     startDate: defaultValues?.startDate ?? '',
     endDate: defaultValues?.endDate ?? '',
+    startHalfDay: defaultValues?.startHalfDay ?? false,
+    endHalfDay: defaultValues?.endHalfDay ?? false,
     reason: defaultValues?.reason ?? '',
-  });
+  };
+  const [values, setValues] = useState<LeaveRequestInput>(initialValues);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<FormStatus>({ kind: 'idle' });
 
   const selectedBalance = balances.find((balance) => balance.leaveType.id === values.leaveTypeId);
   const days =
-    values.startDate && values.endDate ? countWeekdays(values.startDate, values.endDate) : 0;
+    values.startDate && values.endDate
+      ? countLeaveDays(values.startDate, values.endDate, values)
+      : 0;
+  const singleDay = isSingleDay(values);
   const remaining =
     selectedBalance && selectedBalance.confirmed !== null
       ? selectedBalance.confirmed - selectedBalance.pending
@@ -61,6 +84,11 @@ export function LeaveRequestForm({
 
   function update<K extends LeaveRequestField>(field: K, value: LeaveRequestInput[K]) {
     const next = { ...values, [field]: value };
+    // Half-day choices mean different things for one day vs. a range — reset on a switch.
+    if (isSingleDay(next) !== isSingleDay(values)) {
+      next.startHalfDay = false;
+      next.endHalfDay = false;
+    }
     setValues(next);
     if (status.kind !== 'idle' && status.kind !== 'submitting') setStatus({ kind: 'idle' });
     // Re-validate a field once it has shown an error, and keep the date pair in sync.
@@ -88,13 +116,23 @@ export function LeaveRequestForm({
       setStatus({ kind: 'idle' });
       return;
     }
-    if (!onSubmit) {
-      setStatus({ kind: 'not-connected' });
-      return;
-    }
     setStatus({ kind: 'submitting' });
     const result = await onSubmit(leaveRequestSchema.parse(values));
-    setStatus(result.ok ? { kind: 'success' } : { kind: 'error', message: result.error });
+    if (!result.ok) {
+      setStatus({ kind: 'error', message: result.error });
+      return;
+    }
+    setValues({ ...initialValues, leaveTypeId: values.leaveTypeId });
+    setStatus({ kind: 'success', approver: result.approver, warning: result.warning });
+  }
+
+  function setPortion(portion: DayPortion) {
+    setValues({
+      ...values,
+      startHalfDay: portion === 'afternoon',
+      endHalfDay: portion === 'morning',
+    });
+    if (status.kind !== 'idle' && status.kind !== 'submitting') setStatus({ kind: 'idle' });
   }
 
   const hasErrors = Object.keys(errors).length > 0;
@@ -149,16 +187,64 @@ export function LeaveRequestForm({
         </FormField>
       </div>
 
+      {values.startDate && values.endDate && values.endDate >= values.startDate ? (
+        singleDay ? (
+          <FormField id="dayPortion" label="Duration">
+            {(control) => (
+              <Select
+                {...control}
+                name="dayPortion"
+                value={portionOf(values)}
+                onChange={(event) => setPortion(event.target.value as DayPortion)}
+              >
+                <option value="full">Full day</option>
+                <option value="morning">Morning only</option>
+                <option value="afternoon">Afternoon only</option>
+              </Select>
+            )}
+          </FormField>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField id="startHalfDay" label="First day">
+              {(control) => (
+                <Select
+                  {...control}
+                  name="startHalfDay"
+                  value={values.startHalfDay ? 'half' : 'full'}
+                  onChange={(event) => update('startHalfDay', event.target.value === 'half')}
+                >
+                  <option value="full">Full day</option>
+                  <option value="half">Afternoon only</option>
+                </Select>
+              )}
+            </FormField>
+            <FormField id="endHalfDay" label="Last day">
+              {(control) => (
+                <Select
+                  {...control}
+                  name="endHalfDay"
+                  value={values.endHalfDay ? 'half' : 'full'}
+                  onChange={(event) => update('endHalfDay', event.target.value === 'half')}
+                >
+                  <option value="full">Full day</option>
+                  <option value="half">Morning only</option>
+                </Select>
+              )}
+            </FormField>
+          </div>
+        )
+      ) : null}
+
       {days > 0 ? (
         <p className="-mt-2 text-sm text-fg-muted" aria-live="polite">
-          {formatDays(days)} of leave (weekdays only)
+          {formatDays(days)} of leave, weekends included
         </p>
       ) : null}
 
       {exceedsBalance ? (
         <Alert variant="warning" title="This is more than your remaining balance">
           You have {formatDays(Math.max(remaining ?? 0, 0))} of {selectedBalance?.leaveType.name}{' '}
-          left after pending requests. You can still submit — HR can approve an override.
+          left after pending requests. You can still submit — your approver will see the shortfall.
         </Alert>
       ) : null}
 
@@ -180,14 +266,18 @@ export function LeaveRequestForm({
         )}
       </FormField>
 
-      {status.kind === 'not-connected' ? (
-        <Alert variant="info" title="Looks good — submission isn’t connected yet">
-          This scaffold doesn’t save requests. Submitting is wired up in the next build step.
-        </Alert>
-      ) : null}
       {status.kind === 'success' ? (
         <Alert variant="success" title="Request submitted">
-          Your manager has been notified. You’ll see the decision in My requests.
+          {status.approver.kind === 'manager'
+            ? `${status.approver.name} has been notified and will review it.`
+            : 'You don’t have a manager assigned, so HR has been notified and will review it.'}
+        </Alert>
+      ) : null}
+      {status.kind === 'success' && status.warning ? (
+        <Alert variant="warning" title="Submitted over your balance">
+          This request is {formatDays(status.warning.requested)} of {status.warning.leaveTypeName};
+          you had {formatDays(Math.max(status.warning.remaining, 0))} left after pending requests.
+          Your approver will see this when deciding.
         </Alert>
       ) : null}
       {status.kind === 'error' ? (

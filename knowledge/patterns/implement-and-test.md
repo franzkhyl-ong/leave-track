@@ -11,9 +11,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    (never edit `20261124000000_init.sql`). Update `lib/types/domain.ts` to match.
 3. **Validation** — define or extend a zod schema in `lib/validation/`. Share it between the route and the form.
 4. **Data access** — write the SQL with scope filters (`manager_id`, `not is_deleted`) **in the query**.
-   Writes + audit rows in one `sql.begin` transaction.
-5. **Route / server action** — wrap in `withErrorHandling`; session → validate → scoped query → respond
-   with `ok()` / throw `AppError`.
+   Writes + audit rows in one `sql.begin` transaction. Put it in `lib/data/<entity>.ts` with an optional
+   `sql` argument (defaults to `getDb()`) so `tests/db/` can pass a throwaway database. A
+   "check, then insert" rule (overlap, duplicate) locks a row first (`… for update`) in the same transaction.
+5. **Route / server action** — wrap in `withErrorHandling`; `requireApiSession()` → validate → data
+   function → respond with `ok()` / throw `AppError`. The acting user's ID comes from the session only.
 6. **Tests first for the ACs** — one test per AC, named with the AC ID; include the negative path.
 7. **Wire the UI** — replace the `lib/mock` selector call in the page with the real data function;
    pass the handler prop (`onSubmit` / `onApprove` / `onReject`). Components should not change shape.
@@ -21,10 +23,17 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    (drop the trigger, flip the default, remove the FK, disable RLS) and confirm the _specific_ AC test
    fails, then restore the file byte-identical. A mutation that breaks the whole migration (every test
    errors in `beforeAll`) proves nothing — break only the one guard. TASK-010 did this for all 6 DB
-   guards plus the no-hard-delete scan and seed-sync check.
+   guards plus the no-hard-delete scan and seed-sync check. A concurrency guard (row lock) needs a
+   _deterministic_ race: hold the lock from a second connection with an uncommitted conflicting row,
+   start the call, then commit — two "parallel" calls usually run one after the other and prove
+   nothing (TASK-011's first version passed with the lock removed).
 8. **Validate** — `npm run lint && npm run typecheck && npm test && npm run build`; check the page at
    320 / 768 / 1024 / 1440px; keyboard-only pass.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
+   When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
+--cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
+   alone: `git checkout-index -a --prefix=<tmp>/`, `cp -cR node_modules <tmp>/` (Turbopack rejects a
+   symlinked `node_modules`), and run every gate there before committing.
 
 ## Definition of done
 

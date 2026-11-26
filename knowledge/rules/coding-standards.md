@@ -13,39 +13,41 @@ Expands on `AGENTS.md`. When in doubt, follow the existing code in the same fold
 ## API route handlers
 
 ```ts
-// app/api/leave-requests/route.ts
-import { withErrorHandling } from '@/lib/api/handler';
-import { AppError } from '@/lib/api/errors';
-import { ok } from '@/lib/api/response';
-import { getSession } from '@/lib/auth/session';
-import { getDb } from '@/lib/db/client';
-import { leaveRequestSchema } from '@/lib/validation/leave-request';
-
+// app/api/leave-requests/route.ts — the HTTP boundary stays thin
 export const POST = withErrorHandling(async (request) => {
-  const session = await getSession();
-  if (!session) throw new AppError('UNAUTHORIZED', 'Authentication required');
-
+  const session = await requireApiSession(); // 401 envelope — never redirect() in an API route
+  // (the real route also rejects non-JSON content types and malformed JSON with a 400)
   const input = leaveRequestSchema.parse(await request.json()); // ZodError → 400
-
-  const sql = getDb();
-  const [created] = await sql.begin(async (tx) => {
-    const rows = await tx`
-      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
-      values (${session.user.id}, ${input.leaveTypeId}, ${input.startDate}, ${input.endDate}, ${input.reason})
-      returning id, status`;
-    await tx`
-      insert into audit_log (leave_request_id, actor_id, action)
-      values (${rows[0]!.id}, ${session.user.id}, 'submitted')`;
-    return rows;
-  });
-
-  return ok(created, { status: 201 });
+  const result = await submitLeaveRequest(session.user.id, input); // lib/data/*
+  return ok(result, { status: 201 });
 });
+```
+
+```ts
+// lib/data/leave-requests.ts — business rules + SQL, one transaction
+export async function submitLeaveRequest(userId: string, input: LeaveRequestInput, sql = getDb()) {
+  return sql.begin(async (tx) => {
+    await tx`select id from users where id = ${userId} for update`; // serialise per user
+    // … check-then-write rules (overlap) are race-free only behind that lock
+    const [row] = await tx`insert into leave_requests (…) values (…) returning id`;
+    await tx`insert into audit_log (leave_request_id, actor_id, action)
+             values (${row!.id}, ${userId}, 'submitted')`;
+    return row;
+  });
+}
 ```
 
 Rules:
 
 - Session check → validate → authorize/scope **in SQL** → write (transaction) → audit → respond.
+- API routes use `requireApiSession()`; pages use `requireSession()`/`requireRole()` (they redirect).
+- The acting user's ID comes from the session only — never from the request body or query.
+- Data functions live in `lib/data/` and take an optional `sql` argument so `tests/db/` can pass a
+  throwaway database. Route tests mock the data module; DB tests call it directly.
+- A "check, then insert" rule (e.g. no overlapping requests) needs a lock taken first in the same
+  transaction, or two concurrent requests both pass the check. Prove it with a test that holds the
+  lock from a second connection (see `tests/db/leave-requests.db.test.ts`).
+- Types shared by client and server (API results) live in `lib/types/`, never in `lib/data/`.
 - Error codes: `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 ·
   `CONFLICT` 409 · `INTERNAL` 500 · `SERVICE_UNAVAILABLE` 503. Add new codes in `lib/api/errors.ts` only.
 - `AppError` messages are client-visible — never include SQL, stack traces, IDs of other users, or secrets.

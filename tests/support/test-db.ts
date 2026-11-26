@@ -1,0 +1,83 @@
+import { randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+
+/**
+ * Throwaway database per DB test file: create → apply every migration in order →
+ * (optionally seed) → drop. Needs TEST_DATABASE_URL (see README).
+ */
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+export const MIGRATIONS_DIR = join(ROOT, 'supabase/migrations');
+const SEED_PATH = join(ROOT, 'supabase/seed.sql');
+
+export const migrationFiles = readdirSync(MIGRATIONS_DIR)
+  .filter((name) => name.endsWith('.sql'))
+  .sort();
+
+const quiet = { onnotice: () => undefined };
+
+function adminUrl(): string {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      'TEST_DATABASE_URL is not set. Start a throwaway Postgres with `npm run db:test:up`, then run ' +
+        '`TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:db`.',
+    );
+  }
+  return url;
+}
+
+async function connectWithRetry(
+  url: string,
+  options: postgres.Options<Record<string, postgres.PostgresType>> = {},
+  attempts = 30,
+): Promise<postgres.Sql> {
+  for (let attempt = 1; ; attempt += 1) {
+    const client = postgres(url, { max: 1, ...quiet, ...options });
+    try {
+      await client`select 1`;
+      return client;
+    } catch (error) {
+      await client.end({ timeout: 1 });
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
+function withDatabase(url: string, database: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
+}
+
+export interface TestDatabase {
+  sql: postgres.Sql;
+  applySeed: () => Promise<unknown>;
+  drop: () => Promise<void>;
+}
+
+/** `max` > 1 lets a test run real concurrent transactions. */
+export async function createTestDatabase({
+  max = 1,
+}: { max?: number } = {}): Promise<TestDatabase> {
+  const admin = await connectWithRetry(adminUrl());
+  const name = `lt_test_${randomBytes(4).toString('hex')}`;
+  await admin.unsafe(`create database ${name}`);
+  const sql = await connectWithRetry(withDatabase(adminUrl(), name), { max });
+  for (const file of migrationFiles) {
+    await sql.unsafe(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+  }
+  return {
+    sql,
+    applySeed: () => sql.unsafe(readFileSync(SEED_PATH, 'utf8')),
+    drop: async () => {
+      await sql.end({ timeout: 5 });
+      await admin.unsafe(`drop database if exists ${name} with (force)`);
+      await admin.end({ timeout: 5 });
+    },
+  };
+}

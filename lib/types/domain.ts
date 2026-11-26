@@ -54,6 +54,10 @@ export interface LeaveRequest {
   leaveTypeId: string;
   startDate: ISODate;
   endDate: ISODate;
+  /** Starts at midday on startDate (afternoon only). */
+  startHalfDay: boolean;
+  /** Ends at midday on endDate (morning only). */
+  endHalfDay: boolean;
   reason: string;
   status: LeaveStatus;
   decidedBy: string | null;
@@ -73,6 +77,37 @@ export interface AuditLogEntry {
 
 // ── View models (what components receive) ───────────────────────────────────
 
+/** Who will review a newly submitted request (option A: their approval queue, no email). */
+export type Approver = { kind: 'manager'; id: string; name: string } | { kind: 'hr' };
+
+/** Returned when a request exceeds the remaining balance — a warning, never a block (US-01 AC3). */
+export interface BalanceWarning {
+  leaveTypeName: string;
+  /** Days this request costs. */
+  requested: number;
+  /** Confirmed balance minus other pending requests, before this one. */
+  remaining: number;
+}
+
+export interface SubmittedLeaveRequest {
+  id: string;
+  leaveTypeId: string;
+  startDate: ISODate;
+  endDate: ISODate;
+  startHalfDay: boolean;
+  endHalfDay: boolean;
+  days: number;
+  status: 'pending';
+  createdAt: ISODateTime;
+}
+
+/** `data` of a 201 from POST /api/leave-requests. */
+export interface SubmitLeaveRequestResult {
+  request: SubmittedLeaveRequest;
+  approver: Approver;
+  warning: BalanceWarning | null;
+}
+
 export interface LeaveBalanceSummary {
   leaveType: LeaveType;
   /** Confirmed balance in days; `null` when the leave type does not track a balance. */
@@ -86,7 +121,7 @@ export interface LeaveBalanceSummary {
 export interface LeaveRequestView extends LeaveRequest {
   requester: Pick<User, 'id' | 'name' | 'email'>;
   leaveType: LeaveType;
-  /** Working days covered by the request. */
+  /** Days the request costs: calendar days, weekends included, minus half days. */
   days: number;
   decider: Pick<User, 'id' | 'name'> | null;
 }

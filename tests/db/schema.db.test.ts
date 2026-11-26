@@ -1,10 +1,14 @@
-import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
+import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEAVE_TYPE_IDS, leaveRequests, USER_IDS } from '@/lib/mock/fixtures';
+import {
+  createTestDatabase,
+  MIGRATIONS_DIR,
+  migrationFiles,
+  type TestDatabase,
+} from '../support/test-db';
 
 /**
  * TASK-010 — schema & migrations, verified against real Postgres.
@@ -14,49 +18,10 @@ import { LEAVE_TYPE_IDS, leaveRequests, USER_IDS } from '@/lib/mock/fixtures';
  * Run: npm run db:test:up && TEST_DATABASE_URL=… npm run test:db  (see README)
  */
 
-const ADMIN_URL = process.env.TEST_DATABASE_URL;
-if (!ADMIN_URL) {
-  throw new Error(
-    'TEST_DATABASE_URL is not set. Start a throwaway Postgres with `npm run db:test:up`, then run ' +
-      '`TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:db`.',
-  );
-}
-
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const MIGRATIONS_DIR = join(ROOT, 'supabase/migrations');
-const SEED_PATH = join(ROOT, 'supabase/seed.sql');
-
-const migrationFiles = readdirSync(MIGRATIONS_DIR)
-  .filter((name) => name.endsWith('.sql'))
-  .sort();
-
-const DB_NAME = `lt_test_${randomBytes(4).toString('hex')}`;
-const quiet = { onnotice: () => undefined };
-
-let admin: postgres.Sql;
+let db: TestDatabase;
 let sql: postgres.Sql;
 
-async function connectWithRetry(url: string, attempts = 30): Promise<postgres.Sql> {
-  for (let attempt = 1; ; attempt += 1) {
-    const client = postgres(url, { max: 1, ...quiet });
-    try {
-      await client`select 1`;
-      return client;
-    } catch (error) {
-      await client.end({ timeout: 1 });
-      if (attempt >= attempts) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
-}
-
-function withDatabase(url: string, database: string): string {
-  const parsed = new URL(url);
-  parsed.pathname = `/${database}`;
-  return parsed.toString();
-}
-
-const applySeed = () => sql.unsafe(readFileSync(SEED_PATH, 'utf8'));
+const applySeed = () => db.applySeed();
 
 async function rowCounts(): Promise<Record<string, number>> {
   const [counts] = await sql<[Record<string, string>]>`
@@ -71,18 +36,12 @@ async function rowCounts(): Promise<Record<string, number>> {
 }
 
 beforeAll(async () => {
-  admin = await connectWithRetry(ADMIN_URL);
-  await admin.unsafe(`create database ${DB_NAME}`);
-  sql = await connectWithRetry(withDatabase(ADMIN_URL, DB_NAME));
-  for (const file of migrationFiles) {
-    await sql.unsafe(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
-  }
+  db = await createTestDatabase();
+  sql = db.sql;
 }, 60_000);
 
 afterAll(async () => {
-  await sql?.end({ timeout: 5 });
-  await admin?.unsafe(`drop database if exists ${DB_NAME} with (force)`);
-  await admin?.end({ timeout: 5 });
+  await db?.drop();
 });
 
 describe('AC1 — migrations run clean on an empty database', () => {
@@ -119,7 +78,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     ]);
   });
 
-  it('has the arch-doc columns (plus documented additions [A1])', async () => {
+  it('has the arch-doc columns (plus documented additions [A1] and half days)', async () => {
     const expected: Record<string, string[]> = {
       users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at'],
       leave_types: ['id', 'name', 'tracks_balance'],
@@ -138,6 +97,10 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
         'decision_reason',
         'is_deleted',
         'created_at',
+        // 20261125000000_leave_request_half_days (TASK-011)
+        'start_half_day',
+        'end_half_day',
+        'days',
       ],
       audit_log: ['id', 'leave_request_id', 'actor_id', 'action', 'occurred_at'],
     };

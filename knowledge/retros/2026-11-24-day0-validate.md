@@ -30,8 +30,7 @@
 6. **Time-relative mock data.** "Out this week" and "Decided this month" use the real clock against fixed
    fixtures, so they will go empty as time passes. Retires when Day 1 wires real data.
 7. **Architecture sign-off.** ADR-LeaveTrack-E002 (Proposed) and migration additions A1–A5 need architect review.
-8. **Working-day rule.** `countWeekdays` excludes weekends only (public holidays are out of scope). TASK-011
-   should confirm the counting rule, including half-days.
+8. ~~**Working-day rule.**~~ Resolved in TASK-011: calendar days with half days (see below).
 9. **Supabase CLI 3.3.0 vs `supabase/config.toml`.** The migration was verified on Postgres 17 directly, but
    `supabase start` with this config hasn't been run. Verify on first Day 1 DB task.
 10. **graphify-out/.** Decide whether the generated graph is committed (its cache is gitignored).
@@ -77,3 +76,41 @@ Backlog:
 - **R8** CI: `npm audit` in the required job can block all merges and deploys, so move it to a separate or
   scheduled job. Add `supabase db push --dry-run` before the production push. The DB suite doesn't
   exercise Supabase-specific roles or the auth schema.
+
+## TASK-011 decisions (product owner, 2026-11-25)
+
+- **Notification = queue + audit (option A).** Submitting writes the request and a `submitted`
+  audit row in one transaction; the approver sees it in their queue (TASK-013). No email.
+- **Day counting.** Calendar days, weekends included (shift workers), with a half day allowed at the
+  start (afternoon only) and/or end (morning only). Stored as the generated `leave_requests.days`
+  column (migration `20261125000000`). Trade-off: Fri→Mon costs 4 days even for Mon–Fri staff;
+  fixing that needs per-user work schedules (out of scope).
+- **Past dates allowed** — the manager still approves or rejects every request.
+- **No overlapping requests** with the requester's own pending/approved ones, to the half day → `409`.
+- **No manager → HR admins review.** This includes managers and HR themselves (no `manager_id`).
+- Reads stay on mock data until TASK-012/013, so a new request doesn't show on My requests yet.
+
+## Backlog — TASK-011
+
+13. **TASK-013/014: HR approval path.** Requests from users with no manager must appear in an HR queue
+    and be decidable by `hr_admin` — today `/approvals` is manager-only (`ROUTE_ROLES`).
+14. **TASK-014: no self-approval.** An HR admin must not decide their own request (another HR admin does).
+15. **TASK-012/014: use `leave_requests.days`.** Balance and approval code must read the generated
+    column, not recount dates. The mock selectors now use `countLeaveDays()` to match it.
+16. **One `next dev` per folder.** Next 16 refuses a second dev server in the same directory; for a
+    parallel smoke test use `npm run build && APP_ENV=development npx next start -p <port>`.
+17. **Request body limits / rate limiting.** `POST /api/leave-requests` reads the whole JSON body and has
+    no per-user rate limit. Vercel caps bodies at 4.5 MB; add a size check + rate limit with real auth.
+18. **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`
+    ("Something went wrong"). Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling`.
+19. **Pre-submit balance warning reads mock balances** until TASK-012, so it can disagree with the
+    server's warning (which is authoritative and shown after submitting). Retires with TASK-012.
+
+## TASK-011 VALIDATE (2026-11-25)
+
+- Fixed: the pre-submit warning promised "HR can approve an override" (no such feature) — now says the
+  approver sees the shortfall. `LeaveRequestView.days` doc said "working days".
+- Browser audit: 60 loads of `/requests/new` across 6 states (empty, range + over-balance, submitted
+  with warning, single day, overlap error, validation error) × 5 widths × light/dark — 0 overflow,
+  contrast, labelling or heading issues. A morning booked next to a range that starts that afternoon
+  correctly did _not_ conflict.

@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
 } from '@/lib/auth/access';
+import { AppError } from '@/lib/api/errors';
 import { isMockAuthEnabled } from '@/lib/env';
 import { getMockUserForRole } from '@/lib/mock';
 import { type Role, type User } from '@/lib/types/domain';
@@ -38,6 +39,13 @@ export async function getSession(): Promise<Session | null> {
 export async function requireSession(): Promise<Session> {
   const session = await getSession();
   if (!session) redirect(LOGIN_PATH);
+  return session;
+}
+
+/** For route handlers: an API caller gets a 401 envelope, never a redirect to /login. */
+export async function requireApiSession(): Promise<Session> {
+  const session = await getSession();
+  if (!session) throw new AppError('UNAUTHORIZED', 'Authentication required');
   return session;
 }
 

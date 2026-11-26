@@ -55,7 +55,11 @@ optional on Day 0 and documented in that file; `lib/env.ts` validates them at ru
 
 ## Local database (optional)
 
-The Day 0 UI does not read the database. To work on Day 1 tasks:
+Pages still read mock data (TASK-012/013 switch them over), but **submitting a leave request
+writes to Postgres** (TASK-011). Without `DATABASE_URL` the form shows "Database is not configured".
+The mock users' IDs match the seed, so sign in with any role once the database is seeded.
+
+With the Supabase CLI:
 
 ```bash
 npm run db:start   # prints local credentials
@@ -64,6 +68,18 @@ npm run db:reset   # applies supabase/migrations + supabase/seed.sql
 
 Then set `DATABASE_URL` in `.env.local` to the local pooler URL printed by `db:start`
 (port 54329) and check <http://localhost:3000/api/health>.
+
+Or with plain Docker (reuses the test container):
+
+```bash
+npm run db:test:up
+docker exec leave-track-test-db psql -U postgres -c "create database leavetrack_dev"
+for f in supabase/migrations/*.sql supabase/seed.sql; do
+  docker exec -i leave-track-test-db psql -U postgres -d leavetrack_dev -v ON_ERROR_STOP=1 < "$f"
+done
+# .env.local
+DATABASE_URL=postgres://postgres:postgres@localhost:55432/leavetrack_dev
+```
 
 ## Database tests
 

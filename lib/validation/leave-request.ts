@@ -1,14 +1,23 @@
 import { z } from 'zod';
+import { countLeaveDays } from '@/lib/utils/dates';
+
+/** Longest single request, in calendar days — a sanity bound on input, not a leave policy. */
+export const MAX_REQUEST_DAYS = 365;
 
 /**
- * Leave request input — shared by the form (inline errors) and, from Day 1,
+ * Leave request input — shared by the form (inline errors) and
  * POST /api/leave-requests (server-side validation, US-01 AC2).
+ *
+ * Past dates are allowed on purpose: employees file sick days after the fact,
+ * and the manager still approves or rejects every request.
  */
 export const leaveRequestSchema = z
   .object({
-    leaveTypeId: z.string().min(1, 'Choose a leave type'),
+    leaveTypeId: z.uuid({ error: 'Choose a leave type' }),
     startDate: z.iso.date({ error: 'Enter a start date' }),
     endDate: z.iso.date({ error: 'Enter an end date' }),
+    startHalfDay: z.boolean().default(false),
+    endHalfDay: z.boolean().default(false),
     reason: z
       .string()
       .trim()
@@ -18,7 +27,18 @@ export const leaveRequestSchema = z
   .refine((value) => value.endDate >= value.startDate, {
     path: ['endDate'],
     message: 'End date can’t be before the start date',
+  })
+  .refine(
+    (value) => !(value.startDate === value.endDate && value.startHalfDay && value.endHalfDay),
+    { path: ['startHalfDay'], message: 'A single day can be a morning or an afternoon, not both' },
+  )
+  .refine((value) => countLeaveDays(value.startDate, value.endDate) <= MAX_REQUEST_DAYS, {
+    path: ['endDate'],
+    message: `A request can cover at most ${MAX_REQUEST_DAYS} days`,
   });
 
-export type LeaveRequestInput = z.infer<typeof leaveRequestSchema>;
+/** What callers send (half-day flags optional). */
+export type LeaveRequestPayload = z.input<typeof leaveRequestSchema>;
+/** What the schema returns (half-day flags resolved). */
+export type LeaveRequestInput = z.output<typeof leaveRequestSchema>;
 export type LeaveRequestField = keyof LeaveRequestInput;

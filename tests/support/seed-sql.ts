@@ -44,7 +44,7 @@ ${rows(leaveBalances.map((b) => [b.id, b.userId, b.leaveTypeId, b.balance, b.upd
 on conflict (id) do nothing;
 
 insert into public.leave_requests
-  (id, user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at, decision_reason, is_deleted, created_at)
+  (id, user_id, leave_type_id, start_date, end_date, start_half_day, end_half_day, reason, status, decided_by, decided_at, decision_reason, is_deleted, created_at)
 values
 ${rows(
   leaveRequests.map((r) => [
@@ -53,6 +53,8 @@ ${rows(
     r.leaveTypeId,
     r.startDate,
     r.endDate,
+    r.startHalfDay,
+    r.endHalfDay,
     r.reason,
     r.status,
     r.decidedBy,

@@ -49,22 +49,30 @@ export function formatDateRange(start: ISODate, end: ISODate): string {
   return `${startLabel} – ${formatDate(end)}`;
 }
 
+export interface HalfDays {
+  /** Leave starts at midday on the start date (afternoon only). */
+  startHalfDay?: boolean;
+  /** Leave ends at midday on the end date (morning only). */
+  endHalfDay?: boolean;
+}
+
 /**
- * Inclusive count of Mon–Fri days in a range. Day 0 approximation for display:
- * public holidays are out of scope (BRD); TASK-011 confirms the counting rule.
+ * Days a request costs: inclusive CALENDAR days (weekends count — shift workers),
+ * minus 0.5 for each half day. Mirrors the generated `leave_requests.days`
+ * column (migration 20261125000000). Returns 0 for an invalid or reversed range.
  */
-export function countWeekdays(start: ISODate, end: ISODate): number {
+export function countLeaveDays(
+  start: ISODate,
+  end: ISODate,
+  { startHalfDay = false, endHalfDay = false }: HalfDays = {},
+): number {
   const startDate = parseISODate(start);
   const endDate = parseISODate(end);
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
     return 0;
   }
-  let count = 0;
-  for (let time = startDate.getTime(); time <= endDate.getTime(); time += DAY_MS) {
-    const weekday = new Date(time).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) count += 1;
-  }
-  return count;
+  const calendarDays = Math.round((endDate.getTime() - startDate.getTime()) / DAY_MS) + 1;
+  return Math.max(calendarDays - (startHalfDay ? 0.5 : 0) - (endHalfDay ? 0.5 : 0), 0);
 }
 
 /** True when the [start, end] range overlaps [from, to]. */

@@ -61,6 +61,9 @@ auditable, 3-year-retained decision record.
 - Wrap every route handler in `withErrorHandling()` (`lib/api/handler.ts`). Throw `AppError`
   for expected failures; unexpected errors are logged and returned as `INTERNAL`.
 - Validate every input with zod at the boundary. Share schemas with the UI (`lib/validation/`).
+- Route handlers stay thin: `requireApiSession()` (401 envelope, never a redirect) → zod → a
+  function in `lib/data/` that owns the SQL and business rules. The acting user's ID comes from the
+  session only — never from the body or query string.
 - Database access only through `getDb()` from `lib/db/client.ts`. Use tagged-template
   parameters (`sql\`… ${value}\``) — never string-concatenate SQL.
 - Multi-statement writes run in `sql.begin(async (tx) => …)`.

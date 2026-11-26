@@ -1,11 +1,11 @@
 import { type Metadata } from 'next';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
-import { LeaveRequestForm } from '@/components/leave/leave-request-form';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
 import { getBalanceSummaries, getLeaveTypes } from '@/lib/mock';
 import { formatDays } from '@/lib/utils/format';
+import { SubmitRequest } from './submit-request';
 
 export const metadata: Metadata = { title: 'Request leave' };
 
@@ -22,8 +22,8 @@ export default async function NewRequestPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <Card className="max-w-form lg:order-1">
           <CardBody>
-            {/* Day 1 (TASK-011): pass onSubmit wired to POST /api/leave-requests. */}
-            <LeaveRequestForm leaveTypes={getLeaveTypes()} balances={balances} />
+            {/* Balances are mock reads until TASK-012; submission writes to Postgres. */}
+            <SubmitRequest leaveTypes={getLeaveTypes()} balances={balances} />
           </CardBody>
         </Card>
 
