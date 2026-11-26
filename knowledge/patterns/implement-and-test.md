@@ -13,7 +13,7 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
 4. **Data access** — write the SQL with scope filters (`manager_id`, `not is_deleted`) **in the query**.
    Writes + audit rows in one `sql.begin` transaction. Put it in `lib/data/<entity>.ts` with an optional
    `sql` argument (defaults to `getDb()`) so `tests/db/` can pass a throwaway database. A
-   "check, then insert" rule (overlap, duplicate) locks a row first (`… for update`) in the same transaction.
+   "check, then insert" rule (overlap, duplicate) locks a row first (`… for no key update`) in the same transaction.
 5. **Route / server action** — wrap in `withErrorHandling`; `requireApiSession()` → validate → data
    function → respond with `ok()` / throw `AppError`. The acting user's ID comes from the session only.
 6. **Tests first for the ACs** — one test per AC, named with the AC ID; include the negative path.

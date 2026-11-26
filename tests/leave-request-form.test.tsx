@@ -113,6 +113,18 @@ describe('LeaveRequestForm', () => {
     expect(screen.getByLabelText(/reason/i)).toHaveValue('');
   });
 
+  it('clears prefilled dates after success instead of restoring them (no self-409)', async () => {
+    const { user } = setup({
+      defaultValues: { startDate: '2026-12-07', endDate: '2026-12-08', endHalfDay: true },
+    });
+    await user.type(screen.getByLabelText(/reason/i), 'Prefilled');
+    await submit(user);
+    await screen.findByText(/request submitted/i);
+    expect(screen.getByLabelText(/start date/i)).toHaveValue('');
+    expect(screen.getByLabelText(/end date/i)).toHaveValue('');
+    expect(screen.getByLabelText(/leave type/i)).toHaveValue(vacation.id);
+  });
+
   it('tells a user without a manager that HR will review (no-manager fallback)', async () => {
     const { user } = setup({
       onSubmit: vi.fn().mockResolvedValue({ ok: true, approver: { kind: 'hr' }, warning: null }),

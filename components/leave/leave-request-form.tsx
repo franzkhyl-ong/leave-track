@@ -122,7 +122,16 @@ export function LeaveRequestForm({
       setStatus({ kind: 'error', message: result.error });
       return;
     }
-    setValues({ ...initialValues, leaveTypeId: values.leaveTypeId });
+    // Start the next request blank (keep the leave type). Never re-fill the dates just
+    // submitted: a second click would 409 against the request we just created.
+    setValues({
+      leaveTypeId: values.leaveTypeId,
+      startDate: '',
+      endDate: '',
+      startHalfDay: false,
+      endHalfDay: false,
+      reason: '',
+    });
     setStatus({ kind: 'success', approver: result.approver, warning: result.warning });
   }
 

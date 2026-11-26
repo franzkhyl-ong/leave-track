@@ -37,8 +37,9 @@ const roundDays = (value: number) => Math.round(value * 100) / 100;
 /**
  * Creates a pending request and its `submitted` audit row in one transaction.
  *
- * - Locks the requester's user row first, so two concurrent submissions from the
- *   same person run one after the other and the overlap check sees the first.
+ * - Locks the requester's user row first (FOR NO KEY UPDATE), so two concurrent
+ *   submissions from the same person run one after the other and the overlap check
+ *   sees the first. NO KEY leaves inserts that reference the user (FKs) unblocked.
  * - Rejects overlap with the requester's own pending/approved requests, to the
  *   half day (a morning and an afternoon on the same date don't clash).
  * - Never blocks on balance: an over-balance request is saved and a warning is
@@ -57,9 +58,10 @@ export async function submitLeaveRequest(
       from users u
       left join users m on m.id = u.manager_id
       where u.id = ${userId}
-      for update of u`;
+      for no key update of u`;
     if (!requester) {
-      throw new AppError('UNAUTHORIZED', 'Your account isn’t set up in LeaveTrack yet');
+      // Signed in, but no account row: signing in again can't fix it, so not a 401.
+      throw new AppError('FORBIDDEN', 'Your account isn’t set up in LeaveTrack yet. Contact HR.');
     }
 
     const [leaveType] = await tx<LeaveTypeRow[]>`

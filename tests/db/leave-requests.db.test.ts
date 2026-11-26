@@ -193,7 +193,8 @@ describe('overlapping requests are rejected (product rule 2026-11-25)', () => {
     let signalLocked!: () => void;
     const locked = new Promise<void>((resolve) => (signalLocked = resolve));
     const holder = sql.begin(async (tx) => {
-      await tx`select id from users where id = ${USER_IDS.tomas} for update`;
+      // Same lock mode as submitLeaveRequest — what a concurrent submission would hold.
+      await tx`select id from users where id = ${USER_IDS.tomas} for no key update`;
       await tx`
         insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
         values (${USER_IDS.tomas}, ${LEAVE_TYPE_IDS.vacation}, '2027-05-03', '2027-05-04', 'Racer')`;
@@ -215,6 +216,38 @@ describe('overlapping requests are rejected (product rule 2026-11-25)', () => {
   });
 });
 
+describe('lock mode', () => {
+  it('does not wait on unrelated inserts that reference the requester (FK key-share locks)', async () => {
+    // An open transaction inserting a row with an FK to Aisha holds FOR KEY SHARE on her
+    // users row. FOR UPDATE would queue behind it; FOR NO KEY UPDATE must not.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let signalHeld!: () => void;
+    const held = new Promise<void>((resolve) => (signalHeld = resolve));
+    const holder = sql
+      .begin(async (tx) => {
+        await tx`
+          insert into leave_policies (user_id, leave_type_id, accrual_per_month)
+          values (${USER_IDS.aisha}, ${LEAVE_TYPE_IDS.unpaid}, 0)`;
+        signalHeld();
+        await gate;
+        throw new Error('rollback');
+      })
+      .catch(() => undefined);
+    await held;
+
+    const contender = submit(USER_IDS.aisha, { startDate: '2027-10-04', endDate: '2027-10-04' });
+    const outcome = await Promise.race([
+      contender.then(() => 'submitted'),
+      new Promise((resolve) => setTimeout(() => resolve('blocked'), 2000)),
+    ]);
+    release();
+    await holder;
+    await contender;
+    expect(outcome).toBe('submitted');
+  });
+});
+
 describe('input the database must refuse', () => {
   it('rejects an unknown leave type', async () => {
     await expectAppError(
@@ -223,8 +256,8 @@ describe('input the database must refuse', () => {
     );
   });
 
-  it('rejects a requester who is not in the users table', async () => {
-    await expectAppError(submit('00000000-0000-4000-8000-000000000999'), 'UNAUTHORIZED');
+  it('rejects a signed-in requester with no users row as 403 — re-login can’t fix it', async () => {
+    await expectAppError(submit('00000000-0000-4000-8000-000000000999'), 'FORBIDDEN');
   });
 
   it('rejects a single day marked as both a morning and an afternoon', async () => {

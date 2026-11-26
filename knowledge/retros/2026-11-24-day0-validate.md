@@ -114,3 +114,15 @@ Backlog:
   with warning, single day, overlap error, validation error) × 5 widths × light/dark — 0 overflow,
   contrast, labelling or heading issues. A morning booked next to a range that starts that afternoon
   correctly did _not_ conflict.
+
+## Code review — TASK-011 (2026-11-26, after commit ec55d8d)
+
+No critical/high findings. Fixed (low):
+
+- **C1** A signed-in user with no `users` row got 401 and "Your session has ended. Sign in again" —
+  advice that can't work. Now `403 FORBIDDEN` with the server's message ("…Contact HR").
+- **C2** After a successful submit the form reset to its `defaultValues`, so prefilled dates came back
+  and a second click would 409 against the new request. Now it clears dates/half days/reason.
+- **C3** The requester lock used `FOR UPDATE`, which also blocks concurrent FK inserts that reference
+  the user (FOR KEY SHARE). Now `FOR NO KEY UPDATE`; a DB test proves an open FK insert no longer
+  blocks a submission, and the race test still proves submissions serialise.

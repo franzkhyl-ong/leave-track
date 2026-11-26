@@ -27,7 +27,7 @@ export const POST = withErrorHandling(async (request) => {
 // lib/data/leave-requests.ts — business rules + SQL, one transaction
 export async function submitLeaveRequest(userId: string, input: LeaveRequestInput, sql = getDb()) {
   return sql.begin(async (tx) => {
-    await tx`select id from users where id = ${userId} for update`; // serialise per user
+    await tx`select id from users where id = ${userId} for no key update`; // serialise per user
     // … check-then-write rules (overlap) are race-free only behind that lock
     const [row] = await tx`insert into leave_requests (…) values (…) returning id`;
     await tx`insert into audit_log (leave_request_id, actor_id, action)
@@ -45,7 +45,8 @@ Rules:
 - Data functions live in `lib/data/` and take an optional `sql` argument so `tests/db/` can pass a
   throwaway database. Route tests mock the data module; DB tests call it directly.
 - A "check, then insert" rule (e.g. no overlapping requests) needs a lock taken first in the same
-  transaction, or two concurrent requests both pass the check. Prove it with a test that holds the
+  transaction, or two concurrent requests both pass the check. Use `for no key update`, not
+  `for update`: the latter also blocks every insert that references the row through an FK. Prove it with a test that holds the
   lock from a second connection (see `tests/db/leave-requests.db.test.ts`).
 - Types shared by client and server (API results) live in `lib/types/`, never in `lib/data/`.
 - Error codes: `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 ·

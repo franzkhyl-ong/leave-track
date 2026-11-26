@@ -27,6 +27,8 @@ export async function postLeaveRequest(input: LeaveRequestInput): Promise<Submit
   if (body.success) {
     return { ok: true, approver: body.data.approver, warning: body.data.warning };
   }
+  // Only a real 401 (no session) is fixed by signing in again; anything else — e.g. 403
+  // "account isn't set up" — carries a message the user needs to see as-is.
   if (body.error.code === 'UNAUTHORIZED') {
     return { ok: false, error: 'Your session has ended. Sign in again, then resubmit.' };
   }
