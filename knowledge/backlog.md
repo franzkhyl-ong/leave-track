@@ -1,0 +1,108 @@
+# Backlog — LeaveTrack
+
+Deferred work and known gaps. **This file is the single list of open items**; retros in
+`knowledge/retros/` keep the history (decisions, validation results, code-review notes) and point here.
+
+How to use it:
+
+- IDs are permanent. Add new items with the next number (`#31`, …). Code-review items keep their `R`
+  prefix. Never renumber.
+- Each item says where it came from and, if known, which task should pick it up.
+- When an item is done, move it to **Resolved** with the task or commit that closed it.
+- `/validate` and `/code-review` add their `[BACKLOG]` items here.
+
+Last updated: 2026-11-26 (after TASK-013, commit b15c143). Next: #31.
+
+## Scheduled with a task
+
+### TASK-014 — approve/reject decision + audit record
+
+| ID  | Item                                                                                                                                                                                                                     | From     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| #13 | **HR decides no-manager requests.** The HR queue exists (TASK-013); the decision endpoint must let `hr_admin` decide requests from people with no manager.                                                               | TASK-011 |
+| #14 | **No self-approval.** Nobody decides their own request; an HR admin's own request goes to another HR admin.                                                                                                              | TASK-011 |
+| #26 | **Sole HR admin's own leave has no reviewer.** With one `hr_admin` and no manager, their request is in nobody's queue. Assign HR a manager, or route to another HR admin.                                                | TASK-013 |
+| #15 | **Use `leave_requests.days`.** Approval/balance decrement must read the generated column, never recount dates. (Balances already do, TASK-012.)                                                                          | TASK-011 |
+| R4  | **No DB guard on status transitions** (approved→rejected, back to pending), `decided_by = user_id`, or decider ≠ manager/HR. Add a BEFORE UPDATE trigger in a new migration.                                             | Review 1 |
+| R5  | **App connects as the table owner**, which can disable triggers or set `session_replication_role=replica`. Use a dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log` (TASK-014 or Day 1 DB setup). | Review 1 |
+
+### TASK-015 — HR audit report
+
+| ID  | Item                                                                                                                                                                                     | From          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| #27 | **HR dashboard org panel is mock** ("Pending requests", "Decided this month", headcount, audit records). It can disagree with HR's real approvals badge. Absorbs #20 and the rest of #6. | TASK-012, 013 |
+| #21 | **"0 days" vs "no policy".** A tracked type with no balance row reads as a real 0. Show "No policy assigned" on the HR policies page.                                                    | TASK-012      |
+
+### TASK-017 — monthly accrual
+
+| ID  | Item                                                                                                                           | From  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| #7  | **Architecture sign-off.** ADR-LeaveTrack-E002 (Proposed) must be accepted before `accrual_runs` ships; A1–A5 need review too. | Day 0 |
+
+## Security & hardening
+
+| ID  | Item                                                                                                                                                             | From     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic). | Day 0    |
+| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests`. Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.    | TASK-011 |
+
+## Reliability & operations
+
+| ID  | Item                                                                                                                                                                                                             | From     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                       | TASK-011 |
+| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                      | TASK-013 |
+| #11 | **CI `db-test` job not yet run on GitHub** (no remote yet). Verified locally against the same `postgres:17-alpine` image. Confirm on the first push.                                                             | TASK-010 |
+| #9  | **Supabase CLI 3.3.0 vs `supabase/config.toml`.** Migrations are verified on Postgres 17 directly, but `supabase start` with this config hasn't been run.                                                        | Day 0    |
+| R8  | **CI:** `npm audit` in the required job can block every merge/deploy — move it to a separate or scheduled job. Add `supabase db push --dry-run` before the production push.                                      | Review 1 |
+| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates. | Day 0    |
+| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                         | TASK-010 |
+
+## Testing
+
+| ID  | Item                                                                                                                                                                          | From     |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #4  | **Automated UI regression.** Browser audits run via an ad-hoc Chrome DevTools script (120+ loads, 5 widths, light/dark). Add Playwright + axe-core as a CI job.               | Day 0    |
+| R7  | **No-hard-delete scan misses** dynamic table names and query-builder `.delete()`. DB guard tests depend on seed rows from an earlier test (they fail, not false-pass, alone). | Review 1 |
+
+## Data & API
+
+| ID  | Item                                                                                                                                                                       | From     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it.                             | TASK-012 |
+| #23 | **Leave-type order relies on seeded IDs** (`order by leave_types.id`). Add a `sort_order` column (or order by name) when HR can create leave types.                        | TASK-012 |
+| #25 | **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is ever exposed through the API.                                     | TASK-012 |
+| #29 | **Approvals page counts pending twice** (layout badge + page query). Two cheap queries; only share them if the page gets heavier.                                          | TASK-013 |
+| R6  | **Seed uses `on conflict (id)` only**; an email or `(user_id, leave_type_id)` collision aborts a re-run. Use bare `on conflict do nothing` and update the seed-sync regex. | Review 1 |
+
+## UI & UX
+
+| ID  | Item                                                                                                                                                                                                       | From          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together. | TASK-012, 013 |
+| #28 | See #24 (Approvals tabs).                                                                                                                                                                                  | TASK-013      |
+| #3  | **Date input locale.** Native date pickers follow the browser locale (e.g. `mm/dd/yyyy`) while the app formats en-GB. Decide a locale strategy before launch.                                              | Day 0         |
+| #5  | **BottomNav centring** — the raised "New" tab is centred only with 5 tabs. Managers and HR (since TASK-013) have 5; employees have 4, so it sits off-centre.                                               | Day 0         |
+
+## Decisions pending
+
+| ID  | Item                                                                                             | From  |
+| --- | ------------------------------------------------------------------------------------------------ | ----- |
+| #10 | **`graphify-out/`** — decide whether the generated graph is committed (its cache is gitignored). | Day 0 |
+
+## Resolved
+
+| ID    | Item                                                                                    | Closed by          |
+| ----- | --------------------------------------------------------------------------------------- | ------------------ |
+| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27 | TASK-013 (b15c143) |
+| #8    | Working-day rule — calendar days with half days                                         | TASK-011 (ec55d8d) |
+| #19   | Pre-submit balance warning read mock balances                                           | TASK-012 (a7b6375) |
+| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27      | TASK-013 (b15c143) |
+| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds    | 9f11de9            |
+| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock          | 927afa3            |
+
+## Notes (no action)
+
+- **#16 One `next dev` per folder.** Next 16 refuses a second dev server in the same directory. For a
+  parallel smoke test use `npm run build && APP_ENV=development npx next start -p <port>`; two local
+  servers share `localhost` cookies, so drive them one at a time.

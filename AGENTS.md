@@ -18,6 +18,8 @@ auditable, 3-year-retained decision record.
 | Dev tasks                                 | `docs/dev-tasks/epic-1-leave-request-tasks.csv` |
 | Design system ("Tideline")                | `knowledge/design-system.md`                    |
 | Coding standards (full)                   | `knowledge/rules/coding-standards.md`           |
+| Backlog (open items, by ID)               | `knowledge/backlog.md`                          |
+| Retros (history per task)                 | `knowledge/retros/`                             |
 
 ## Stack
 
@@ -132,6 +134,8 @@ npm run test:db       # Vitest against real Postgres (needs TEST_DATABASE_URL)
 npm run build         # next build
 ```
 
+- Deferred work (`[BACKLOG]` from `/validate` or `/code-review`) goes in `knowledge/backlog.md` with the
+  next free ID — never renumber. Retros record what happened and point to those IDs.
 - New logic ships with tests. Security-relevant paths (scoping, 403s, audit writes, accrual
   idempotency) need tests that prove the negative case.
 - Migrations are forward-only; never edit a migration that has been applied — add a new one.
