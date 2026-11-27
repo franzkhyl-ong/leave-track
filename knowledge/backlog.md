@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-27 (TASK-015). Next: #36.
+Last updated: 2026-11-27 (TASK-016). Next: #36.
 
 ## Scheduled with a task
 
@@ -44,10 +44,10 @@ Last updated: 2026-11-27 (TASK-015). Next: #36.
 
 ## Testing
 
-| ID  | Item                                                                                                                                                                          | From     |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #4  | **Automated UI regression.** Browser audits run via an ad-hoc Chrome DevTools script (120+ loads, 5 widths, light/dark). Add Playwright + axe-core as a CI job.               | Day 0    |
-| R7  | **No-hard-delete scan misses** dynamic table names and query-builder `.delete()`. DB guard tests depend on seed rows from an earlier test (they fail, not false-pass, alone). | Review 1 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                             | From     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| #4  | **Automated UI regression — partly done.** Since TASK-016, `npm run test:e2e` (Playwright + axe, CI job `e2e`) covers the submit form, balance, dashboard and My requests on 320/375px phones. Still ad hoc (a one-off browser script at each /validate): every other page, tablet/desktop widths, dark mode. Extend the e2e suite page by page. | Day 0    |
+| R7  | **No-hard-delete scan misses** dynamic table names and query-builder `.delete()`. DB guard tests depend on seed rows from an earlier test (they fail, not false-pass, alone).                                                                                                                                                                    | Review 1 |
 
 ## Data & API
 
@@ -68,8 +68,6 @@ Last updated: 2026-11-27 (TASK-015). Next: #36.
 | #28 | See #24 (Approvals tabs).                                                                                                                                                                                                                           | TASK-013      |
 | #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                                                                     | TASK-014      |
 | #35 | **"Your" in org-wide error messages.** `loadOrError` says "…so your audit report / leave policies / organisation summary can't be shown". Fine for personal data, odd for HR's org-wide pages. Let callers pass the full phrase (or an owner word). | TASK-015      |
-| #3  | **Date input locale.** Native date pickers follow the browser locale (e.g. `mm/dd/yyyy`) while the app formats en-GB. Decide a locale strategy before launch.                                                                                       | Day 0         |
-| #5  | **BottomNav centring** — the raised "New" tab is centred only with 5 tabs. Managers and HR (since TASK-013) have 5; employees have 4, so it sits off-centre.                                                                                        | Day 0         |
 
 ## Decisions pending
 
@@ -81,20 +79,22 @@ Last updated: 2026-11-27 (TASK-015). Next: #36.
 
 ## Resolved
 
-| ID    | Item                                                                                         | Closed by          |
-| ----- | -------------------------------------------------------------------------------------------- | ------------------ |
-| #21   | "0 days" vs "no policy" — the policies page reads Postgres and shows "No policy assigned"    | TASK-015           |
-| #27   | HR dashboard org panel is real (pending across all teams, decided this month, audit records) | TASK-015           |
-| #13   | HR decides requests from people with no manager                                              | TASK-014           |
-| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger           | TASK-014           |
-| #15   | Approval decrements by the stored `leave_requests.days`                                      | TASK-014           |
-| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)                    | TASK-014           |
-| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27      | TASK-013 (b15c143) |
-| #8    | Working-day rule — calendar days with half days                                              | TASK-011 (ec55d8d) |
-| #19   | Pre-submit balance warning read mock balances                                                | TASK-012 (a7b6375) |
-| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27           | TASK-013 (b15c143) |
-| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds         | 9f11de9            |
-| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock               | 927afa3            |
+| ID    | Item                                                                                              | Closed by          |
+| ----- | ------------------------------------------------------------------------------------------------- | ------------------ |
+| #3    | Date input locale — decided: native date inputs (device picker and locale); displayed dates en-GB | TASK-016           |
+| #5    | BottomNav centring — employees get a Menu tab, so New is centred for every role                   | TASK-016           |
+| #21   | "0 days" vs "no policy" — the policies page reads Postgres and shows "No policy assigned"         | TASK-015           |
+| #27   | HR dashboard org panel is real (pending across all teams, decided this month, audit records)      | TASK-015           |
+| #13   | HR decides requests from people with no manager                                                   | TASK-014           |
+| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger                | TASK-014           |
+| #15   | Approval decrements by the stored `leave_requests.days`                                           | TASK-014           |
+| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)                         | TASK-014           |
+| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27           | TASK-013 (b15c143) |
+| #8    | Working-day rule — calendar days with half days                                                   | TASK-011 (ec55d8d) |
+| #19   | Pre-submit balance warning read mock balances                                                     | TASK-012 (a7b6375) |
+| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27                | TASK-013 (b15c143) |
+| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds              | 9f11de9            |
+| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock                    | 927afa3            |
 
 ## Notes (no action)
 

@@ -1,0 +1,207 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * TASK-016 — mobile pass (US-06 / BR-05), on a 375px iPhone profile and a 320px phone.
+ * AC1: the submit form is fully usable at 375px with no horizontal scroll.
+ * AC2: the balance page renders without a desktop-only layout.
+ * Plus the AGENTS.md mobile rules: touch targets ≥ 40px, the bottom nav, and an axe scan.
+ */
+
+type Role = 'employee' | 'manager' | 'hr_admin';
+
+async function signInAs(page: Page, role: Role) {
+  // The mock sign-in is a cookie (Day 0, ADR-LeaveTrack-E001); setting it is the same as /login.
+  await page
+    .context()
+    .addCookies([
+      { name: 'mock-role', value: role, url: test.info().project.use.baseURL!, httpOnly: true },
+    ]);
+}
+
+/**
+ * Navigate and wait until the page itself is on screen. Pages stream in behind
+ * app/(app)/loading.tsx; measuring at the `load` event can catch the real content still hidden
+ * (0×0), which would make every check below pass without looking at anything.
+ */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator('main h1')).toBeVisible();
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+}
+
+async function expectNoHorizontalScroll(page: Page) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+/** Every rendered control is at least 40×40px — except links inside running text. */
+async function expectTouchTargets(page: Page) {
+  const { small, inMain } = await page.evaluate(() => {
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea'),
+    ].filter(
+      (el) =>
+        // Not rendered (display:none, the closed drawer), or visually hidden until focused
+        // (the skip link). A rendered control with a 0×0 box still counts — and fails.
+        el.checkVisibility({ visibilityProperty: true }) &&
+        !el.closest('.sr-only') &&
+        !el.closest('p'),
+    );
+    return {
+      inMain: controls.filter((el) => el.closest('main')).length,
+      small: controls
+        .map((el) => {
+          const box = el.getBoundingClientRect();
+          return {
+            control: `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? el.id).trim().slice(0, 30)}"`,
+            width: Math.round(box.width),
+            height: Math.round(box.height),
+          };
+        })
+        .filter((target) => target.width < 40 || target.height < 40),
+    };
+  });
+  // Guard against a vacuous pass: the page's own controls were measured.
+  expect(inMain).toBeGreaterThan(0);
+  expect(small).toEqual([]);
+}
+
+async function expectNoAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
+}
+
+/** Different dates per project, so the two projects' submissions never overlap (409). */
+function requestDates(): { start: string; end: string } {
+  return test.info().project.name === 'mobile-320'
+    ? { start: '2027-05-03', end: '2027-05-05' }
+    : { start: '2027-04-05', end: '2027-04-07' };
+}
+
+test.describe('AC1 — the submit form at phone width', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests/new');
+  });
+
+  test('every field is usable with no horizontal scroll, and a request submits', async ({
+    page,
+  }) => {
+    await expectNoHorizontalScroll(page);
+    const { start, end } = requestDates();
+
+    await page.getByLabel('Leave type').selectOption({ label: 'Vacation' });
+    await page.getByLabel('Start date').fill(start);
+    await page.getByLabel('End date').fill(end);
+    await page.getByLabel('Reason').fill('Mobile e2e check');
+    await expectNoHorizontalScroll(page);
+
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    await expect(page.getByText('Request submitted')).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('a failed submit moves focus to the first invalid field, on screen', async ({ page }) => {
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    const start = page.getByLabel('Start date');
+    await expect(start).toBeFocused();
+    await expect(start).toBeInViewport();
+  });
+
+  test('controls are at least 40px and pass an accessibility scan', async ({ page }) => {
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
+  test('nothing is trapped behind the bottom nav when scrolled to the end', async ({ page }) => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const navTop = await page
+      .getByRole('navigation', { name: 'Quick' })
+      .evaluate((nav) => nav.getBoundingClientRect().top);
+    const contentBottom = await page
+      .locator('main > *')
+      .last()
+      .evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(contentBottom).toBeLessThanOrEqual(navTop);
+  });
+});
+
+test.describe('AC2 — the balance page on a phone', () => {
+  test('renders one column of balance cards, no table, no horizontal scroll', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    await expectNoHorizontalScroll(page);
+    await expect(page.locator('main table')).toHaveCount(0);
+
+    const lefts: number[] = [];
+    for (const type of ['Vacation', 'Sick', 'Unpaid']) {
+      const card = page.getByRole('heading', { name: `${type} balance` }).locator('..');
+      await expect(card).toBeVisible();
+      lefts.push((await card.boundingBox())!.x);
+    }
+    expect(new Set(lefts).size).toBe(1);
+
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+});
+
+test.describe('touch targets on the other employee pages', () => {
+  for (const path of ['/dashboard', '/requests']) {
+    test(`${path}: every control is at least 40px`, async ({ page }) => {
+      await signInAs(page, 'employee');
+      await open(page, path);
+      await expectNoHorizontalScroll(page);
+      await expectTouchTargets(page);
+    });
+  }
+});
+
+test.describe('bottom nav (#5)', () => {
+  async function newTabOffset(page: Page) {
+    const viewport = page.viewportSize()!;
+    const box = (await page
+      .getByRole('navigation', { name: 'Quick' })
+      .locator('a[href="/requests/new"]')
+      .boundingBox())!;
+    return Math.abs(box.x + box.width / 2 - viewport.width / 2);
+  }
+
+  test('an employee gets a Menu tab, so New is centred; Menu opens the drawer', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/dashboard');
+    const nav = page.getByRole('navigation', { name: 'Quick' });
+    await expect(nav.getByRole('listitem')).toHaveCount(5);
+    expect(await newTabOffset(page)).toBeLessThanOrEqual(2);
+
+    const menu = nav.getByRole('button', { name: 'Menu' });
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await menu.tap();
+    const drawer = page.getByRole('dialog', { name: 'Navigation' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Balance' })).toBeVisible();
+    // The drawer is how an employee reaches everything else on a phone, Sign out included.
+    await expectTouchTargets(page);
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expectTouchTargets(page);
+  });
+
+  test('a manager keeps five tabs and no Menu tab', async ({ page }) => {
+    await signInAs(page, 'manager');
+    await open(page, '/dashboard');
+    const nav = page.getByRole('navigation', { name: 'Quick' });
+    await expect(nav.getByRole('listitem')).toHaveCount(5);
+    await expect(nav.getByRole('button', { name: 'Menu' })).toHaveCount(0);
+    expect(await newTabOffset(page)).toBeLessThanOrEqual(2);
+  });
+});

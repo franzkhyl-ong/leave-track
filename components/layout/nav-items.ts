@@ -54,6 +54,11 @@ export const NAV_GROUP_LABELS: Record<NavItem['group'], string> = {
 };
 
 export const NEW_REQUEST_HREF = '/requests/new';
+/**
+ * The mobile tab bar always has this many slots, so the raised "New" tab sits in the middle.
+ * Roles with fewer tabs (employees) fill the last slot with a "Menu" tab that opens the drawer.
+ */
+export const BOTTOM_NAV_SLOTS = 5;
 export const BRAND_ICON: LucideIcon = CalendarCheck;
 
 export function navItemsFor(role: Role): NavItem[] {

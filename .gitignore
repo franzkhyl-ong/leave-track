@@ -37,3 +37,9 @@ Thumbs.db
 
 # Knowledge graph cache (regenerated locally by the graphify hook)
 graphify-out/cache/
+
+# Playwright (TASK-016)
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

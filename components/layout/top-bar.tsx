@@ -1,8 +1,9 @@
 'use client';
 
 import { Menu, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Logo } from '@/components/layout/logo';
+import { NAV_DRAWER_ID, useNavDrawer } from '@/components/layout/nav-drawer';
 import { NavList } from '@/components/layout/nav-list';
 import { Avatar } from '@/components/ui/avatar';
 import { IconButton } from '@/components/ui/icon-button';
@@ -18,7 +19,7 @@ interface TopBarProps {
 
 /** Mobile/tablet header (<1024px) with a slide-over navigation drawer. */
 export function TopBar({ role, userName, pendingApprovals, account }: TopBarProps) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen } = useNavDrawer();
   const drawerRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export function TopBar({ role, userName, pendingApprovals, account }: TopBarProp
             icon={<Menu aria-hidden />}
             onClick={() => setOpen(true)}
             aria-expanded={open}
-            aria-controls="nav-drawer"
+            aria-controls={NAV_DRAWER_ID}
           />
           <Logo />
         </div>
@@ -45,7 +46,7 @@ export function TopBar({ role, userName, pendingApprovals, account }: TopBarProp
       </div>
 
       <dialog
-        id="nav-drawer"
+        id={NAV_DRAWER_ID}
         ref={drawerRef}
         aria-label="Navigation"
         onClose={() => setOpen(false)}

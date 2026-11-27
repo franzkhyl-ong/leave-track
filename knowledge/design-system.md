@@ -95,13 +95,19 @@ leave-type tags pair a dot with the type name.
 
 Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported from **320px**.
 
-| Range    | Navigation                                                                                                                                                                | Content                                                                      |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| < 1024px | Sticky `TopBar` (menu → `NavDrawer`, logo, avatar) + fixed `BottomNav` (Home · Requests · **New** · Balance · Approvals for managers). HR admin pages live in the drawer. | 16px gutters (24px from `md`), bottom padding clears the tab bar + safe area |
-| ≥ 1024px | Sticky 248px `Sidebar` grouped _My leave / My team / Administration_ with account block                                                                                   | `max-w-content`, 32px gutters                                                |
+| Range    | Navigation                                                                                                                                                                                                                                                 | Content                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| < 1024px | Sticky `TopBar` (menu → `NavDrawer`, logo, avatar) + fixed `BottomNav` (Home · Requests · **New** · Balance · Approvals for managers and HR; employees get **Menu**, which opens the drawer, so **New** stays centred). HR admin pages live in the drawer. | 16px gutters (24px from `md`), bottom padding clears the tab bar + safe area |
+| ≥ 1024px | Sticky 248px `Sidebar` grouped _My leave / My team / Administration_ with account block                                                                                                                                                                    | `max-w-content`, 32px gutters                                                |
 
 - Tables: real `<table>` from `md`; stacked label/value cards below (`ResponsiveTable`).
 - Forms: single column, `max-w-form`; date pair side-by-side from `sm`.
+- Dates: inputs are native `<input type="date">` — on phones they open the device's own picker and
+  follow the device locale; every date the app _displays_ is en-GB (`lib/utils/dates.ts`).
+- Touch targets ≥ 40px below `lg` — the touch layout (top bar, drawer, bottom nav), tablets
+  included: `SegmentedNav` tabs and the account block's Sign out are 40px there (32px from `lg`,
+  where the pointer layout starts); text links that stand alone (card actions, the logo) get
+  `min-h-10`.
 - Grids: balance cards 1 → 2 (`sm`) → 3 (`lg`); HR stat tiles 2 → 4 (`lg`).
 
 ## Iconography
@@ -138,17 +144,17 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 
 ### Domain — `components/leave/`
 
-| Component                        | Purpose                                                                                       | States                                                                       |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `StatusBadge`                    | pending / approved / rejected with icon                                                       | —                                                                            |
-| `LeaveTypeTag`                   | colored dot + type name                                                                       | —                                                                            |
-| `BalanceCard` / `BalanceGrid`    | confirmed vs pending (separate), as-of date; Unpaid = "Not tracked"                           | default, loading, empty, error                                               |
-| `RequestList`                    | own requests (table/cards)                                                                    | default, loading, empty, error                                               |
-| `LeaveRequestForm`               | type, dates, reason; inline end<start error; over-balance warning (non-blocking); `onSubmit?` | idle, invalid, warning, submitting, success, error, not-connected            |
-| `ApprovalCard` / `ApprovalQueue` | approve / reject-with-reason dialog; `onApprove?`, `onReject?`                                | pending, decided, approving, rejecting, error, not-connected, loading, empty |
-| `AuditFilters` / `AuditTable`    | GET-form filters; audit trail                                                                 | default, loading, empty, error                                               |
-| `PolicyTable`                    | accrual per employee × type                                                                   | default, loading, empty, error                                               |
-| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week                                                         | default, empty                                                               |
+| Component                        | Purpose                                                                                       | States                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `StatusBadge`                    | pending / approved / rejected with icon                                                       | —                                                                                    |
+| `LeaveTypeTag`                   | colored dot + type name                                                                       | —                                                                                    |
+| `BalanceCard` / `BalanceGrid`    | confirmed vs pending (separate), as-of date; Unpaid = "Not tracked"                           | default, loading, empty, error                                                       |
+| `RequestList`                    | own requests (table/cards)                                                                    | default, loading, empty, error                                                       |
+| `LeaveRequestForm`               | type, dates, reason; inline end<start error; over-balance warning (non-blocking); `onSubmit?` | idle, invalid (focuses the first invalid field), warning, submitting, success, error |
+| `ApprovalCard` / `ApprovalQueue` | approve / reject-with-reason dialog; `onApprove?`, `onReject?`                                | pending, decided, approving, rejecting, error, not-connected, loading, empty         |
+| `AuditFilters` / `AuditTable`    | GET-form filters; audit trail                                                                 | default, loading, empty, error                                                       |
+| `PolicyTable`                    | accrual per employee × type                                                                   | default, loading, empty, error                                                       |
+| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week                                                         | default, empty                                                                       |
 
 ## Pages
 

@@ -52,6 +52,17 @@ describe('LeaveRequestForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('moves focus to the first invalid field after a failed submit (US-06 — off-screen on phones)', async () => {
+    const { user, onSubmit } = setup();
+    await submit(user);
+    expect(screen.getByLabelText(/start date/i)).toHaveFocus();
+
+    await fill(user, '2026-12-10', '2026-12-01');
+    await submit(user);
+    expect(screen.getByLabelText(/end date/i)).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('warns but does not block when the request exceeds the balance (US-01 AC3)', async () => {
     const { user, onSubmit } = setup();
     await fill(user, '2026-12-21', '2026-12-24'); // 4 days > 2 remaining

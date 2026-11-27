@@ -41,6 +41,16 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    server HTML with `curl | grep`, strip React's `<!-- -->` separators first (`sed 's/<!-- -->//g'`).
    States the seed can't reach (a capped list) can be staged by inserting rows into the dev database
    (`audit_log` allows inserts), auditing, then reseeding (TASK-015).
+   8b. **Mobile e2e (Playwright, TASK-016)** — `npm run test:e2e` builds the app, serves it on port
+   3100 with `APP_ENV=development`, and rebuilds the `leavetrack_e2e` database in its global setup;
+   sign in by adding the `mock-role` cookie. Wait for the page's `main h1` before measuring:
+   pages stream in behind `loading.tsx`, and at the `load` event the real content can still be hidden
+   (0×0) — size and scroll checks then pass without looking at anything. Make "every X is ≥ N"
+   checks also assert they measured something. Closed overlays (the nav drawer `<dialog>`) are
+   skipped as not rendered, so open each one and measure again — the drawer's Sign out was 32px and
+   only showed up that way. A native `<dialog>` has no `role` attribute: find it with
+   `dialog[open]`, not `[role="dialog"]`. Mutation runs: use `CI=1` (no server reuse) and clear
+   `.next/cache` between runs, or a stale build answers.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

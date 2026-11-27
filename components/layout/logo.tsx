@@ -27,7 +27,7 @@ export function Logo({ href = '/dashboard', className }: { href?: string; classN
   return (
     <Link
       href={href}
-      className={cn('inline-flex items-center gap-2.5 rounded-md text-fg', className)}
+      className={cn('inline-flex min-h-10 items-center gap-2.5 rounded-md text-fg', className)}
       aria-label="LeaveTrack home"
     >
       <LogoMark />

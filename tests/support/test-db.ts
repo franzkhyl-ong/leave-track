@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
 /**
@@ -9,7 +8,8 @@ import postgres from 'postgres';
  * (optionally seed) → drop. Needs TEST_DATABASE_URL (see README).
  */
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+// `__dirname`, not `import.meta.url`: Playwright loads this file as CommonJS (Vitest supports both).
+const ROOT = join(__dirname, '../..');
 export const MIGRATIONS_DIR = join(ROOT, 'supabase/migrations');
 const SEED_PATH = join(ROOT, 'supabase/seed.sql');
 
@@ -80,4 +80,35 @@ export async function createTestDatabase({
       await admin.end({ timeout: 5 });
     },
   };
+}
+
+/**
+ * Rebuilds a database with a fixed name (drop → create → every migration → seed) and returns
+ * its URL. For the e2e suite, whose `next start` server needs a known DATABASE_URL.
+ */
+export async function resetNamedDatabase(name: string): Promise<string> {
+  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`Unsafe database name: ${name}`);
+  const admin = await connectWithRetry(adminUrl());
+  try {
+    await admin.unsafe(`drop database if exists ${name} with (force)`);
+    await admin.unsafe(`create database ${name}`);
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
+  const url = withDatabase(adminUrl(), name);
+  const sql = await connectWithRetry(url);
+  try {
+    for (const file of migrationFiles) {
+      await sql.unsafe(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    }
+    await sql.unsafe(readFileSync(SEED_PATH, 'utf8'));
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  return url;
+}
+
+/** The URL of a database on the TEST_DATABASE_URL server, by name. */
+export function namedDatabaseUrl(name: string): string {
+  return withDatabase(adminUrl(), name);
 }

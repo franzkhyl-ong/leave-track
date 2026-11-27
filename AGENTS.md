@@ -134,6 +134,7 @@ npm run format:check  # Prettier
 npm run typecheck     # tsc --noEmit (strict, noUncheckedIndexedAccess)
 npm test              # Vitest (unit, no database)
 npm run test:db       # Vitest against real Postgres (needs TEST_DATABASE_URL)
+npm run test:e2e      # Playwright on 320/375px phones + axe (needs TEST_DATABASE_URL)
 npm run build         # next build
 ```
 

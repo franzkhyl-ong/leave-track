@@ -98,6 +98,21 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run 
 npm run db:test:down
 ```
 
+## Mobile end-to-end tests
+
+`npm run test:e2e` (Playwright, Chromium) checks the submit form and the balance page on a 375px
+iPhone profile and a 320px phone: no horizontal scroll, touch targets of at least 40px, the bottom
+nav, and an axe accessibility scan (US-06). It builds the app, starts it on port 3100 with the mock
+sign-in, and rebuilds a `leavetrack_e2e` database from the seed on the same server as the database
+tests:
+
+```bash
+npx playwright install chromium   # once
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:e2e
+```
+
+Locally it reuses a server already running on port 3100 — stop it first if you changed code.
+
 CI runs the same suite against a Postgres service container before migrations can be pushed.
 
 `supabase/seed.sql` is generated from `lib/mock/fixtures.ts`. After changing fixtures, run

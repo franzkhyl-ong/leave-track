@@ -226,3 +226,41 @@ No critical/high findings. Fixed (low): `z.iso.date()` accepts year `0000`, whic
 rejects, so `?from=0000-01-01` returned 500 instead of 400. The same gap was in the leave-request
 start/end dates (a 500 on submit). Both now use `isoDate()` (`lib/validation/iso-date.ts`), which
 requires year 0001 or later; tests cover the schemas, both APIs, and the earliest date in Postgres.
+
+## TASK-016 decisions (product owner, 2026-11-27)
+
+- **Fix the measured gaps, not a redesign:** at 320/375px the submit form and balance page already
+  had no horizontal scroll and no desktop-only layout; the gaps were touch targets under 40px
+  (request/approval tabs, the dashboard's card links, the logo) and the off-centre **New** tab.
+- **Employees get a Menu tab** (#5): their bottom nav had four tabs, so **New** sat off centre; the
+  fifth tab opens the existing drawer. Managers and HR keep their five tabs.
+- **Native date inputs stay** (#3): the device's own picker on phones; displayed dates stay en-GB.
+- **A failed submit focuses the first invalid field**, so on a phone it scrolls into view and its
+  error is announced.
+- **Mobile e2e in CI** (part of #4): Playwright + axe on a 375px iPhone profile and a 320px phone,
+  covering the submit form, balance, dashboard and My requests.
+
+## TASK-016 VALIDATE (2026-11-27)
+
+- AC1/AC2 pass: e2e on both phone sizes (submit works at 375/320 with no horizontal scroll; balance
+  is one column of cards, no table) plus a browser audit of the production build.
+- Browser audit: 170 loads — every page × employee/manager/HR (plus `/login`) × 320/375/768/1024/1440
+  × light/dark, with axe (WCAG 2.2 AA), horizontal scroll, 16px inputs, touch targets, console
+  errors, the drawer (opens, focus inside, Escape closes, focus returns) and the form's error state.
+  Final run: 0 issues. `/policies` has no controls in `main` to measure (read-only table).
+- Found and fixed:
+  - The drawer's **Sign out** was 32px on phones. The drawer is how an employee reaches everything
+    else, and the e2e only measured with it closed. The e2e now measures with the drawer open (it
+    failed first, then passed); Sign out is 40px below `lg`.
+  - **Request/approval tabs were 32px at 768px.** Tablets use the touch layout (top bar, drawer,
+    bottom nav) up to 1024px, so the tabs now switch to 32px at `lg`, not `md`. From 1024px the
+    32px controls are pointer-sized and meet WCAG 2.2's 24px minimum.
+- Mutation check: 6 changes (no Menu tab, 32px tabs, small dashboard links, small logo, no focus
+  move, a 360px-wide form at 320px) — each fails the e2e.
+- Not checked here: a real phone. The audit emulates iPhone-sized Chromium; Safari's date picker and
+  safe-area insets need a device.
+
+## Backlog — TASK-016
+
+Closed: #3, #5 (see the backlog's Resolved). #4 is partly done (four pages on phones in CI). Nothing
+new logged.

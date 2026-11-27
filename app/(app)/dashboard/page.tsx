@@ -64,7 +64,10 @@ export default async function DashboardPage() {
           <h2 id="balances-heading" className="text-lg font-semibold text-fg">
             My balance
           </h2>
-          <Link href="/balance" className="text-sm font-medium text-primary hover:underline">
+          <Link
+            href="/balance"
+            className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
+          >
             View details
           </Link>
         </div>
@@ -75,7 +78,10 @@ export default async function DashboardPage() {
         <CardHeader
           title="Recent requests"
           action={
-            <Link href="/requests" className="text-sm font-medium text-primary hover:underline">
+            <Link
+              href="/requests"
+              className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
+            >
               View all
             </Link>
           }

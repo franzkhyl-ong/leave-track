@@ -1,7 +1,7 @@
 'use client';
 
 import { Send } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DateField, Select, Textarea } from '@/components/ui/form-controls';
@@ -108,12 +108,22 @@ export function LeaveRequestForm({
     return fieldErrors;
   }
 
+  // On a phone the Submit button is far below the fields: after a failed check, move focus to
+  // the first invalid field so it scrolls into view and its error is announced (US-06).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusRequest]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fieldErrors = validate(values);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) {
       setStatus({ kind: 'idle' });
+      setFocusRequest((n) => n + 1);
       return;
     }
     setStatus({ kind: 'submitting' });
@@ -147,7 +157,7 @@ export function LeaveRequestForm({
   const hasErrors = Object.keys(errors).length > 0;
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
+    <form ref={formRef} noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
       {hasErrors ? (
         <Alert variant="error" title="Check the highlighted fields">
           Fix the errors below, then submit again.
