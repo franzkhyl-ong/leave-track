@@ -6,7 +6,8 @@
 -- (lib/data/accrual.ts): no row inserted ⇒ that month is already accrued ⇒ no-op (AC2).
 -- Concurrent runs serialise on the primary key, so a month is never accrued twice.
 --   period            first day of the month accrued (UTC)
---   ran_at            when the run committed its updates
+--   ran_at            when the run's transaction started — the same now() as the balances'
+--                     updated_at
 --   balances_updated  balance rows the run changed, filled in by the same transaction
 -- Rows are a record of completed runs: DELETE and TRUNCATE are rejected (BR-04 guards).
 -- ═════════════════════════════════════════════════════════════════════════════

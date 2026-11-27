@@ -314,3 +314,23 @@ Logged in [`knowledge/backlog.md`](../backlog.md): #36 CI builds the app twice.
 Logged in [`knowledge/backlog.md`](../backlog.md): #38 Missed accrual months aren’t caught up · #39 Set
 `CRON_SECRET` before the first production deploy.
 Closed: #7.
+
+## Code review — TASK-017 (2026-11-27, after commit 0fdd150)
+
+No critical/high findings: no path accrues a month twice or claims one without accruing it. Fixed
+(low):
+
+- **The race test's wait loop had no limit.** If the runs never blocked, it spun until Vitest's
+  timeout with the lock still held, and dropping the database could hang. It now fails after 5s
+  ("Only N of 2 runs reached the ledger lock") and always releases the lock. Checked by swapping in a
+  lock that doesn't block: it failed in 5s and left no test database behind.
+- **`ran_at` was described as the commit time;** it's the transaction start (the same `now()` as
+  the balances' `updated_at`). Comment only — the migration hasn't been applied anywhere but test
+  databases.
+- **ADR-E002's sample SQL was stale.** It's marked as superseded in part, and amendment 5 now says the
+  period comes from the application clock (UTC), not the database's `now()`.
+
+Kept as is: the 503 "not configured" answer comes before the token check, so a caller can tell
+whether `CRON_SECRET` is set — a deliberate fail-closed choice with negligible impact.
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #40 One bad balance blocks the month for everyone.

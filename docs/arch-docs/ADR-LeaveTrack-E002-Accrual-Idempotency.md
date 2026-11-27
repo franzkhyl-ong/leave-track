@@ -27,6 +27,10 @@ months have been accrued.
 
 ## Decision (proposed)
 
+> **Superseded in part** — see _Amendments on acceptance_ below. The sample SQL here is the
+> original proposal: the job upserts instead of `update … from` (amendment 1), and the period comes
+> from the application clock in UTC instead of the database's `now()` (amendment 5).
+
 Option 1: an `accrual_runs` table (`period date primary key`, constrained to the first day of a
 month). **Not yet in the schema:** TASK-010 keeps the initial migration to the 6 arch-doc tables, so
 `accrual_runs` ships in TASK-017's own migration once this ADR is accepted. The job runs in a single
@@ -67,7 +71,9 @@ Accepted by the product owner with these changes; the implementation is `lib/dat
    for a manual re-run. No `CRON_SECRET` → 503 and nothing runs; a wrong or missing token → 401.
 4. **Daily schedule** (`5 0 * * *`, UTC). Idempotency makes days 2–31 no-ops, so a failed run on
    the 1st heals itself the next day.
-5. **Current month only.** The period is the first day of the current month in UTC. A month with no
+5. **Current month only.** The period is the first day of the current month in UTC, worked out by
+   the application (`accrualPeriod(at)`, so tests can pass any date) rather than `date_trunc('month',
+   now())`. A month with no
    run is reported (`previousPeriodMissing`, a warn log) but not caught up — backlog #38.
 6. **"As of".** `leave_balances.updated_at` is set to the run time; accrual is its only writer.
 7. **A repeat run is a 200** with `accrued: false`, not a 409, so the scheduler never retries it.

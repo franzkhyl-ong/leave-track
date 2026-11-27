@@ -83,6 +83,7 @@ const OWEN = '00000000-0000-4000-8000-0000000000a2';
 const PAT = '00000000-0000-4000-8000-0000000000a3';
 
 beforeAll(async () => {
+  // 4 connections: the race test holds a lock, runs two jobs and polls, all at once.
   db = await createTestDatabase({ max: 4 });
   sql = db.sql;
   await db.applySeed();
@@ -196,15 +197,23 @@ describe('monthly accrual (US-07)', () => {
       runMonthlyAccrual(at('2027-04-01T00:05:00Z'), sql),
       runMonthlyAccrual(at('2027-04-01T00:05:00Z'), sql),
     ]);
-    // Wait until both runs are blocked on the lock — then they really overlap.
-    for (let waiting = 0; waiting < 2;) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      [{ waiting }] = await sql<[{ waiting: number }]>`
-        select count(*)::int as waiting from pg_stat_activity
-        where datname = current_database() and wait_event_type = 'Lock'`;
+    // Wait until both runs are blocked on the lock — then they really overlap. Fail fast if
+    // they never get there, and always let go of the lock so the database can be dropped.
+    try {
+      const deadline = Date.now() + 5_000;
+      for (let waiting = 0; waiting < 2;) {
+        if (Date.now() > deadline) {
+          throw new Error(`Only ${waiting} of 2 runs reached the ledger lock within 5s`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        [{ waiting }] = await sql<[{ waiting: number }]>`
+          select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+      }
+    } finally {
+      release();
+      await holder;
     }
-    release();
-    await holder;
 
     const results = await runs;
     expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
