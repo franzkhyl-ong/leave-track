@@ -124,17 +124,17 @@ describe('POST /api/leave-requests', () => {
     });
   });
 
-  it('submits Unpaid with no balance check of its own — 201, warning null (TASK-018 AC2)', async () => {
+  it('passes Unpaid straight to the data layer and reads no balance itself (TASK-018 AC2)', async () => {
+    // The data layer is mocked here, so this only proves the route adds no balance check of its
+    // own. That Unpaid is never warned or blocked is proven in tests/db/leave-requests.db.test.ts.
     getBalanceSummaries.mockClear();
     const unpaid = { ...valid, leaveTypeId: LEAVE_TYPE_IDS.unpaid, endDate: '2027-01-29' };
     const response = await post(unpaid);
     expect(response.status).toBe(201);
-    expect((await response.json()).data.warning).toBeNull();
     expect(submitLeaveRequest).toHaveBeenCalledWith(
       USER_IDS.maya,
       expect.objectContaining({ leaveTypeId: LEAVE_TYPE_IDS.unpaid }),
     );
-    // The only balance logic is in lib/data, which skips untracked types; the route reads none.
     expect(getBalanceSummaries).not.toHaveBeenCalled();
   });
 

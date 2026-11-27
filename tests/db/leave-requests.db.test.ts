@@ -133,21 +133,26 @@ describe('AC3 — over-balance warns but still submits', () => {
 
 describe('TASK-018 AC2 — Unpaid is never blocked by a balance check (US-08)', () => {
   it('submits a month of Unpaid with an overdrawn Vacation and a stray Unpaid policy', async () => {
-    // Grace: Vacation overdrawn, and an Unpaid policy HR set by mistake (allowed, and ignored).
+    // A user of its own, so no other test sees this state: Vacation overdrawn, and an Unpaid
+    // policy HR set by mistake (allowed, and ignored).
+    const [{ id: uma }] = await sql<[{ id: string }]>`
+      insert into users (name, email, role, manager_id)
+      values ('Uma Unpaid', 'uma.unpaid@example.com', 'employee', ${USER_IDS.sofia})
+      returning id`;
     await sql`
-      update leave_balances set balance = -4
-      where user_id = ${USER_IDS.grace} and leave_type_id = ${LEAVE_TYPE_IDS.vacation}`;
+      insert into leave_balances (user_id, leave_type_id, balance)
+      values (${uma}, ${LEAVE_TYPE_IDS.vacation}, -4)`;
     await sql`
       insert into leave_policies (user_id, leave_type_id, accrual_per_month)
-      values (${USER_IDS.grace}, ${LEAVE_TYPE_IDS.unpaid}, 2)`;
-    const vacationBefore = (await getBalanceSummaries(USER_IDS.grace, sql)).find(
+      values (${uma}, ${LEAVE_TYPE_IDS.unpaid}, 2)`;
+    const vacationBefore = (await getBalanceSummaries(uma, sql)).find(
       (b) => b.leaveType.id === LEAVE_TYPE_IDS.vacation,
     )!;
     const balancesBefore = await sql`
       select leave_type_id, balance, updated_at from leave_balances
-      where user_id = ${USER_IDS.grace} order by leave_type_id`;
+      where user_id = ${uma} order by leave_type_id`;
 
-    const unpaid = await submit(USER_IDS.grace, {
+    const unpaid = await submit(uma, {
       leaveTypeId: LEAVE_TYPE_IDS.unpaid,
       startDate: '2028-01-03',
       endDate: '2028-01-31',
@@ -158,11 +163,11 @@ describe('TASK-018 AC2 — Unpaid is never blocked by a balance check (US-08)', 
     expect(
       await sql`
         select leave_type_id, balance, updated_at from leave_balances
-        where user_id = ${USER_IDS.grace} order by leave_type_id`,
+        where user_id = ${uma} order by leave_type_id`,
     ).toEqual(balancesBefore);
 
     // And the pending Unpaid days never count against Vacation's warning.
-    const vacation = await submit(USER_IDS.grace, {
+    const vacation = await submit(uma, {
       startDate: '2028-02-01',
       endDate: '2028-02-01',
     });

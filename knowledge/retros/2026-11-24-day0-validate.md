@@ -362,3 +362,20 @@ Logged in [`knowledge/backlog.md`](../backlog.md): #40 One bad balance blocks th
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #41 Changing `leave_types.tracks_balance` isn't
 guarded. Closed: none.
+
+## Code review — TASK-018 (2026-11-27, after commit 020a9a1)
+
+No correctness defect in the trigger or migration: insert, upsert, COPY and type changes all go
+through it; `search_path` is hardened; the cost is one lookup per row. Fixed (low):
+
+- **The docs promised more than the trigger enforces.** It checks balance rows when they are
+  inserted or moved, not the `tracks_balance` flag: flipping the flag later leaves rows in place.
+  AGENTS.md rule 6 and coding-standards now say so and point to #41.
+- **The HTTP test's "warning null" proved nothing** — the data layer is mocked to return it. Dropped;
+  the test now says it only proves the route adds no balance check, and points to the DB test.
+- **The AC2 DB test changed Grace's balance and policies for later tests in the file.** It now
+  creates its own user. Re-checked: it still catches a warning on Unpaid and pending Unpaid counted
+  against Vacation.
+
+Kept: the matrix's explicit "no Unpaid row" check — redundant with the full snapshot, but it states
+AC2 where a reader looks for it.
