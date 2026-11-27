@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
 import { countLeaveDays, formatDateRange } from '@/lib/utils/dates';
+import { auditQuerySchema } from '@/lib/validation/audit';
 import { leaveRequestSchema, MAX_REQUEST_DAYS } from '@/lib/validation/leave-request';
 
 const valid = {
@@ -98,5 +99,24 @@ describe('formatDateRange', () => {
   it('collapses same-day ranges and shares the year', () => {
     expect(formatDateRange('2026-12-01', '2026-12-01')).toBe('1 Dec 2026');
     expect(formatDateRange('2026-12-21', '2026-12-24')).toBe('21 Dec – 24 Dec 2026');
+  });
+});
+
+describe('dates Postgres can store (year 0001 onwards)', () => {
+  it('rejects year 0000 in a leave request on the right field', () => {
+    const start = leaveRequestSchema.safeParse({ ...valid, startDate: '0000-12-30' });
+    expect(start.success).toBe(false);
+    expect(start.error?.issues[0]).toMatchObject({
+      path: ['startDate'],
+      message: 'Enter a start date',
+    });
+    const end = leaveRequestSchema.safeParse({ ...valid, endDate: '0000-12-31' });
+    expect(end.error?.issues[0]?.path).toEqual(['endDate']);
+  });
+
+  it('rejects year 0000 in the audit filters, and accepts 0001-01-01', () => {
+    expect(auditQuerySchema.safeParse({ from: '0000-01-01' }).success).toBe(false);
+    expect(auditQuerySchema.safeParse({ to: '0000-12-31' }).success).toBe(false);
+    expect(auditQuerySchema.safeParse({ from: '0001-01-01', to: '9999-12-31' }).success).toBe(true);
   });
 });

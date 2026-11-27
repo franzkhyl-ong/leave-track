@@ -74,6 +74,13 @@ describe('GET /api/audit/:userId', () => {
     expect(getAuditReport).not.toHaveBeenCalled();
   });
 
+  it('rejects year 0000 with 400 — Postgres has no year 0, so it must never reach the query', async () => {
+    const response = await get(USER_IDS.maya, '?from=0000-01-01');
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Enter the start date as YYYY-MM-DD');
+    expect(getAuditReport).not.toHaveBeenCalled();
+  });
+
   it('returns 404 for an employee who doesn’t exist', async () => {
     getEmployee.mockResolvedValue(null);
     const response = await get(USER_IDS.maya);

@@ -88,6 +88,12 @@ describe('POST /api/leave-requests', () => {
     expect(submitLeaveRequest).not.toHaveBeenCalled();
   });
 
+  it('rejects year 0000 with 400 — no row is attempted', async () => {
+    const response = await post({ ...valid, startDate: '0000-12-30', endDate: '0000-12-31' });
+    expect(response.status).toBe(400);
+    expect(submitLeaveRequest).not.toHaveBeenCalled();
+  });
+
   it('submits as the session user, ignoring any userId in the body', async () => {
     const response = await post({ ...valid, userId: USER_IDS.grace });
     expect(response.status).toBe(201);

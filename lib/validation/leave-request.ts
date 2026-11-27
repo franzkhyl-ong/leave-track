@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LEAVE_STATUSES } from '@/lib/types/domain';
 import { countLeaveDays } from '@/lib/utils/dates';
+import { isoDate } from '@/lib/validation/iso-date';
 
 /** Longest single request, in calendar days — a sanity bound on input, not a leave policy. */
 export const MAX_REQUEST_DAYS = 365;
@@ -15,8 +16,8 @@ export const MAX_REQUEST_DAYS = 365;
 export const leaveRequestSchema = z
   .object({
     leaveTypeId: z.uuid({ error: 'Choose a leave type' }),
-    startDate: z.iso.date({ error: 'Enter a start date' }),
-    endDate: z.iso.date({ error: 'Enter an end date' }),
+    startDate: isoDate('Enter a start date'),
+    endDate: isoDate('Enter an end date'),
     startHalfDay: z.boolean().default(false),
     endHalfDay: z.boolean().default(false),
     reason: z

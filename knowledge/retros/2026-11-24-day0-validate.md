@@ -219,3 +219,10 @@ Logged in [`knowledge/backlog.md`](../backlog.md): #33 Two sources of a user's r
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #34 Actor's role at the time · #35 "Your" in
 org-wide error messages. Closed: #21, #27.
+
+## Code review — TASK-015 (2026-11-27, after commit f037cbd)
+
+No critical/high findings. Fixed (low): `z.iso.date()` accepts year `0000`, which Postgres's `date`
+rejects, so `?from=0000-01-01` returned 500 instead of 400. The same gap was in the leave-request
+start/end dates (a 500 on submit). Both now use `isoDate()` (`lib/validation/iso-date.ts`), which
+requires year 0001 or later; tests cover the schemas, both APIs, and the earliest date in Postgres.

@@ -173,6 +173,13 @@ describe('filters — UTC calendar days, both ends included', () => {
   });
 });
 
+describe('the earliest date the filters accept', () => {
+  it('runs with 0001-01-01 (year 0000 is rejected before it reaches Postgres)', async () => {
+    const report = await getAuditReport({ from: '0001-01-01', to: '0001-12-31' }, {}, sql);
+    expect(report).toEqual({ entries: [], total: 0, truncated: false, retainedDeleted: 0 });
+  });
+});
+
 describe('the cap', () => {
   it('returns the newest N and reports the full total', async () => {
     const all = await getAuditReport({ userId: USER_IDS.maya }, {}, sql);
