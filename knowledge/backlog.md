@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-27 (TASK-016). Next: #36.
+Last updated: 2026-11-27 (TASK-016 review). Next: #37.
 
 ## Scheduled with a task
 
@@ -32,15 +32,16 @@ Last updated: 2026-11-27 (TASK-016). Next: #36.
 
 ## Reliability & operations
 
-| ID  | Item                                                                                                                                                                                                             | From     |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                       | TASK-011 |
-| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                      | TASK-013 |
-| #11 | **CI `db-test` job not yet run on GitHub** (no remote yet). Verified locally against the same `postgres:17-alpine` image. Confirm on the first push.                                                             | TASK-010 |
-| #9  | **Supabase CLI 3.3.0 vs `supabase/config.toml`.** Migrations are verified on Postgres 17 directly, but `supabase start` with this config hasn't been run.                                                        | Day 0    |
-| R8  | **CI:** `npm audit` in the required job can block every merge/deploy — move it to a separate or scheduled job. Add `supabase db push --dry-run` before the production push.                                      | Review 1 |
-| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates. | Day 0    |
-| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                         | TASK-010 |
+| ID  | Item                                                                                                                                                                                                                                                 | From     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                           | TASK-011 |
+| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                          | TASK-013 |
+| #11 | **CI `db-test` job not yet run on GitHub** (no remote yet). Verified locally against the same `postgres:17-alpine` image. Confirm on the first push.                                                                                                 | TASK-010 |
+| #9  | **Supabase CLI 3.3.0 vs `supabase/config.toml`.** Migrations are verified on Postgres 17 directly, but `supabase start` with this config hasn't been run.                                                                                            | Day 0    |
+| R8  | **CI:** `npm audit` in the required job can block every merge/deploy — move it to a separate or scheduled job. Add `supabase db push --dry-run` before the production push.                                                                          | Review 1 |
+| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                     | Day 0    |
+| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                             | TASK-010 |
+| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness. | TASK-016 |
 
 ## Testing
 

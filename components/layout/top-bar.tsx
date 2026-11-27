@@ -29,6 +29,19 @@ export function TopBar({ role, userName, pendingApprovals, account }: TopBarProp
     if (!open && drawer.open) drawer.close();
   }, [open]);
 
+  // From `lg` this header — drawer included — is display:none, but a modal shown with
+  // showModal() keeps the rest of the page inert. Close it when the screen widens (a tablet
+  // rotating, a window resized), or the page would be stuck with nothing on screen to close it.
+  useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [open, setOpen]);
+
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur lg:hidden">
       <div className="flex h-14 items-center justify-between gap-3 px-2 sm:px-4">

@@ -77,11 +77,18 @@ async function expectNoAxeViolations(page: Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
 }
 
-/** Different dates per project, so the two projects' submissions never overlap (409). */
+/**
+ * Different dates per project and per attempt, so no two submissions overlap (409): the database
+ * is reset once per run, and a CI retry must fail on its own first error, not on the earlier
+ * attempt's request.
+ */
 function requestDates(): { start: string; end: string } {
-  return test.info().project.name === 'mobile-320'
-    ? { start: '2027-05-03', end: '2027-05-05' }
-    : { start: '2027-04-05', end: '2027-04-07' };
+  const { project, retry } = test.info();
+  const start = new Date(project.name === 'mobile-320' ? '2027-05-03' : '2027-04-05');
+  start.setUTCDate(start.getUTCDate() + 7 * retry);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 2);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
 test.describe('AC1 — the submit form at phone width', () => {
@@ -194,6 +201,25 @@ test.describe('bottom nav (#5)', () => {
     await expect(drawer).toBeHidden();
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expectTouchTargets(page);
+  });
+
+  test('a drawer left open closes when the screen widens to the desktop layout', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/dashboard');
+    await page
+      .getByRole('navigation', { name: 'Quick' })
+      .getByRole('button', { name: 'Menu' })
+      .tap();
+    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible();
+
+    // A tablet rotating past 1024px: the top bar (and the drawer in it) is hidden there, so a
+    // modal left open would make the whole page inert with nothing on screen to close it.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(page.locator(`dialog#nav-drawer`)).not.toHaveAttribute('open');
+    await page.locator('aside').getByRole('link', { name: 'Balance' }).click({ timeout: 3000 });
+    await expect(page).toHaveURL(/\/balance$/);
   });
 
   test('a manager keeps five tabs and no Menu tab', async ({ page }) => {

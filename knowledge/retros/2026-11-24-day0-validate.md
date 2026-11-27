@@ -264,3 +264,18 @@ requires year 0001 or later; tests cover the schemas, both APIs, and the earlies
 
 Closed: #3, #5 (see the backlog's Resolved). #4 is partly done (four pages on phones in CI). Nothing
 new logged.
+
+## Code review — TASK-016 (2026-11-27, after commit be64837)
+
+No critical/high findings. Fixed (low):
+
+- **An open drawer could leave the page inert from 1024px.** The drawer lives in the top bar,
+  which is hidden from `lg`, but a `showModal()` dialog keeps the page inert even when it isn't
+  rendered. A tablet rotating (or a window widening) with the drawer open left nothing to click and
+  no way to close it. The top bar now closes the drawer when the `lg` media query matches; an e2e
+  test opens it at phone width, widens past 1024px and clicks the sidebar (it failed first).
+- **A CI retry of the submit test hit a 409.** The database is reset once per run, so a retry
+  resubmitted the first attempt's dates and failed on the overlap, hiding the real error. Dates now
+  move a week per retry (checked by forcing a failure after submit: both attempts fail on it).
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #36 CI builds the app twice.
