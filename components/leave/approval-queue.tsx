@@ -4,10 +4,9 @@ import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { type LeaveRequestView } from '@/lib/types/domain';
 
 interface ApprovalQueueProps extends Pick<ApprovalCardProps, 'onApprove' | 'onReject'> {
-  requests: LeaveRequestView[];
+  requests: ApprovalCardProps['request'][];
   variant: 'pending' | 'decided';
   isLoading?: boolean;
   error?: string | null;

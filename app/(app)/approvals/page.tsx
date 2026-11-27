@@ -1,10 +1,10 @@
 import { type Metadata } from 'next';
-import { ApprovalQueue } from '@/components/leave/approval-queue';
 import { PageHeader } from '@/components/layout/page-header';
 import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireRole } from '@/lib/auth/session';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamRequests } from '@/lib/data/team';
+import { ApprovalDecisions } from './approval-decisions';
 
 export const metadata: Metadata = { title: 'Approvals' };
 
@@ -49,8 +49,7 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
         ]}
       />
       <h2 className="sr-only">{view === 'pending' ? 'Pending requests' : 'Decided requests'}</h2>
-      {/* TASK-014: pass onApprove / onReject. */}
-      <ApprovalQueue
+      <ApprovalDecisions
         variant={view}
         requests={current.data ?? []}
         error={current.error}

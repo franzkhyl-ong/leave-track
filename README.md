@@ -58,7 +58,8 @@ optional on Day 0 and documented in that file; `lib/env.ts` validates them at ru
 **Your own leave is real data:** the balance, My requests, Request leave and the dashboard's
 "My balance" / "Recent requests" read Postgres, and submitting writes to it (TASK-011/012).
 Without `DATABASE_URL` those pages show a "The database isn't configured" error state instead.
-Approvals, the nav badge and the manager dashboard read Postgres too (TASK-013); only the audit,
+Approvals, the nav badge and the manager dashboard read Postgres too (TASK-013), and approving or
+rejecting writes the decision, the balance change and the audit row (TASK-014). Only the audit,
 policy and HR dashboard panels still read mock data until TASK-015.
 The mock users' IDs match the seed, so sign in with any role once the database is seeded.
 

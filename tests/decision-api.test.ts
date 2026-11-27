@@ -1,0 +1,130 @@
+// @vitest-environment node
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppError } from '@/lib/api/errors';
+import { USER_IDS } from '@/lib/mock/fixtures';
+
+/**
+ * POST /api/leave-requests/:id/decision (TASK-014) at the HTTP boundary: session, id, content
+ * type, validation and envelopes. Scope, locking, balances and audit rows are covered against
+ * Postgres in tests/db/decisions.db.test.ts; here the data service is a spy, so "nothing
+ * decided" means "the service was never called".
+ */
+
+const cookieJar = vi.hoisted(() => ({ role: undefined as string | undefined }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: (name: string) =>
+      name === 'mock-role' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
+  }),
+}));
+
+const decideLeaveRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/data/team', () => ({ decideLeaveRequest }));
+
+vi.stubEnv('APP_ENV', 'development');
+const { POST } = await import('@/app/api/leave-requests/[id]/decision/route');
+
+const REQUEST_ID = '00000000-0000-4000-8000-000000000401';
+
+function post(body: unknown, { id = REQUEST_ID, contentType = 'application/json' } = {}) {
+  const request = new NextRequest(`http://localhost:3000/api/leave-requests/${id}/decision`, {
+    method: 'POST',
+    headers: { 'content-type': contentType },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  return POST(request, { params: Promise.resolve({ id }) });
+}
+
+beforeEach(() => {
+  cookieJar.role = 'manager';
+  decideLeaveRequest.mockReset();
+  decideLeaveRequest.mockResolvedValue({ requestId: REQUEST_ID, status: 'approved', balance: 2 });
+});
+
+describe('POST /api/leave-requests/:id/decision', () => {
+  it('returns 401 without a session and decides nothing', async () => {
+    cookieJar.role = undefined;
+    const response = await post({ decision: 'approve' });
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe('UNAUTHORIZED');
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects an id that isn’t a UUID with 400', async () => {
+    const response = await post({ decision: 'approve' }, { id: 'not-a-uuid' });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('VALIDATION_ERROR');
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-JSON body (cross-site form posts) with 400', async () => {
+    const response = await post('decision=approve', {
+      contentType: 'application/x-www-form-urlencoded',
+    });
+    expect(response.status).toBe(400);
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed JSON with 400', async () => {
+    const response = await post('{nope');
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toMatch(/not valid JSON/);
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('requires a reason to reject (US-03 AC2) — blank counts as missing', async () => {
+    for (const body of [{ decision: 'reject' }, { decision: 'reject', reason: '   ' }]) {
+      const response = await post(body);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.message).toBe('Add a reason so the employee knows why');
+    }
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown decision with 400', async () => {
+    const response = await post({ decision: 'escalate' });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Choose a decision: approve or reject');
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('decides as the session user, ignoring approver fields in the body', async () => {
+    await post({ decision: 'approve', approverId: USER_IDS.sofia, role: 'hr_admin' });
+    expect(decideLeaveRequest).toHaveBeenCalledWith(
+      { id: USER_IDS.daniel, role: 'manager' },
+      REQUEST_ID,
+      { decision: 'approve' },
+    );
+  });
+
+  it('passes a trimmed rejection reason to the service', async () => {
+    cookieJar.role = 'hr_admin';
+    await post({ decision: 'reject', reason: '  Team is short that week  ' });
+    expect(decideLeaveRequest).toHaveBeenCalledWith(
+      { id: USER_IDS.priya, role: 'hr_admin' },
+      REQUEST_ID,
+      { decision: 'reject', reason: 'Team is short that week' },
+    );
+  });
+
+  it('returns 200 with the outcome in the success envelope, uncached', async () => {
+    const response = await post({ decision: 'approve' });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({
+      success: true,
+      data: { requestId: REQUEST_ID, status: 'approved', balance: 2 },
+    });
+  });
+
+  it.each([
+    ['FORBIDDEN', 403],
+    ['CONFLICT', 409],
+  ] as const)('maps a service %s to %i in the error envelope', async (code, status) => {
+    decideLeaveRequest.mockRejectedValue(new AppError(code, 'Nope'));
+    const response = await post({ decision: 'approve' });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ success: false, error: { code, message: 'Nope' } });
+  });
+});

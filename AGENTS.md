@@ -48,6 +48,9 @@ auditable, 3-year-retained decision record.
    query itself. Never fetch broadly and filter in JS. Acting on a non-direct-report → `403`.
    People with no manager (including managers) are reviewed by HR: the HR queue is
    `users.manager_id IS NULL AND r.user_id <> $currentUserId` — never your own request.
+   Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the
+   `guard_decision` trigger re-checks the decider and keeps decisions final. Production needs **at
+   least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).
 2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
 3. **Every decision writes an `audit_log` row** in the same transaction as the status change.

@@ -34,7 +34,7 @@ audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
 | POST   | /api/leave-requests              | Employee      | US-01. Validates date range server-side (AC2).                 |
 | GET    | /api/leave-requests?scope=mine   | Employee      | US-02 balance context.                                         |
 | GET    | /api/leave-requests?scope=team   | Manager       | US-04 — server-side filter on `manager_id`, never client-side. |
-| POST   | /api/leave-requests/:id/decision | Manager       | US-03. 403 if requester is not a direct report (AC3).          |
+| POST   | /api/leave-requests/:id/decision | Manager, HR   | US-03. 403 if requester is not a direct report (AC3).          |
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
 | POST   | /api/jobs/accrual                | System (cron) | US-07. Idempotent — see ADR-LeaveTrack-E002.                   |
 

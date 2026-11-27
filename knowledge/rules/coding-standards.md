@@ -77,6 +77,13 @@ if (rows.length === 0)
   never disagree with the queue. "Decided" is `decided_by = $id` (history follows the decider).
 - Opening a page to another role: re-read every string in the shared components it renders (empty
   states, hints). "Your direct reports" was wrong for HR — pass role-specific copy as a prop.
+- Decisions (`decideLeaveRequest`) follow one order, in one transaction: lock the request through
+  the approver's scope (`… and ${pendingScope} for no key update of r`; no row → 403) → status must
+  still be `pending` (else 409) → update → balance (own leave type only, tracked types only, by the
+  stored `days`) → audit row. The race test holds the row lock from a second connection
+  (`tests/db/decisions.db.test.ts`).
+- Balance writes outside accrual never touch `leave_balances.updated_at` — it is the "as of the last
+  accrual" date. A row created by a decision has `updated_at = null` (never accrued).
 - Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
   second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges.

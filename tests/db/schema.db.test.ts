@@ -273,3 +273,76 @@ describe('guard rails', () => {
     expect(ids).not.toContain(USER_IDS.noah);
   });
 });
+
+describe('decision guards — 20261126000000_decision_guards (TASK-014, R4)', () => {
+  const newRequest = async (userId: string, date: string) => {
+    const [row] = await sql<[{ id: string }]>`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${userId}, ${LEAVE_TYPE_IDS.vacation}, ${date}, ${date}, 'R4 guard test')
+      returning id`;
+    return row.id;
+  };
+  const decide = (id: string, deciderId: string, status: 'approved' | 'rejected' = 'approved') =>
+    sql`update leave_requests
+           set status = ${status}, decided_by = ${deciderId}, decided_at = now(),
+               decision_reason = ${status === 'rejected' ? 'R4 test reason' : null}
+         where id = ${id}`;
+
+  it('refuses a decision by the requester themselves', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-09-01');
+    await expect(decide(id, USER_IDS.maya)).rejects.toThrow(/decides their own/);
+  });
+
+  it('refuses a decider who is not the requester’s manager (or HR for no-manager)', async () => {
+    const mayas = await newRequest(USER_IDS.maya, '2027-09-02');
+    await expect(decide(mayas, USER_IDS.sofia)).rejects.toThrow(/may not decide/); // other team
+    await expect(decide(mayas, USER_IDS.priya)).rejects.toThrow(/may not decide/); // HR, has manager
+    const daniels = await newRequest(USER_IDS.daniel, '2027-09-03');
+    await expect(decide(daniels, USER_IDS.sofia)).rejects.toThrow(/may not decide/); // not HR
+  });
+
+  it('allows the manager, and HR for someone with no manager', async () => {
+    await decide(await newRequest(USER_IDS.maya, '2027-09-06'), USER_IDS.daniel);
+    await decide(await newRequest(USER_IDS.daniel, '2027-09-07'), USER_IDS.priya, 'rejected');
+  });
+
+  it('makes decisions final: no change of status, decider, time or reason', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-09-08');
+    await decide(id, USER_IDS.daniel);
+    const final = /decisions are final/;
+    await expect(
+      sql`update leave_requests set status = 'rejected', decision_reason = 'Changed my mind'
+           where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set status = 'pending', decided_by = null, decided_at = null
+           where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set decided_by = ${USER_IDS.sofia} where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set decided_at = now() - interval '1 day' where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set decision_reason = 'Backdated note' where id = ${id}`,
+    ).rejects.toThrow(final);
+  });
+
+  it('still allows soft delete of a decided request (BR-04)', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-09-09');
+    await decide(id, USER_IDS.daniel);
+    await sql`update leave_requests set is_deleted = true where id = ${id}`;
+    const [row] = await sql<[{ status: string; isDeleted: boolean }]>`
+      select status, is_deleted as "isDeleted" from leave_requests where id = ${id}`;
+    expect(row).toEqual({ status: 'approved', isDeleted: true });
+  });
+
+  it('lets leave_balances.updated_at be null (never accrued)', async () => {
+    const [column] = await sql<[{ is_nullable: string }]>`
+      select is_nullable from information_schema.columns
+       where table_schema = 'public' and table_name = 'leave_balances'
+         and column_name = 'updated_at'`;
+    expect(column.is_nullable).toBe('YES');
+  });
+});

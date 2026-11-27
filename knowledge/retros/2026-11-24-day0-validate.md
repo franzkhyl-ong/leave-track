@@ -143,3 +143,35 @@ Logged in [`knowledge/backlog.md`](../backlog.md): #26 Sole HR admin's own leave
 No findings. Minor notes, logged as backlog:
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #28 Approvals tab counts show 0 when the load fails · #29 Approvals page counts pending twice · #30 DB down slows every manager/HR page.
+
+## TASK-014 decisions (product owner, 2026-11-26)
+
+- **Over-balance approvals are allowed**; the card shows the shortfall first and the balance goes negative.
+- **Decisions never change `leave_balances.updated_at`** ("as of the last accrual"). A tracked type with
+  no balance row gets one at 0 − days with `updated_at = null` (migration `20261126000000`).
+- **#26 stays open, documented:** production needs at least two HR admins; no self-approval.
+- **R5 (non-owner DB role) deferred to Day 1 DB setup**; the R4 `guard_decision` trigger ships now.
+- **"The employee is notified" = in-app:** the status, decider and reason on My requests and the
+  dashboard, plus the audit row. `leave_request.decided` is the log hook for email later (#31).
+- **Status codes:** unknown / out-of-scope / deleted / own request → 403 (the same answer, no existence
+  leak) · already decided → 409 · bad id or body → 400.
+
+## TASK-014 VALIDATE (2026-11-26)
+
+- AC1/AC2/AC3 pass (DB tests, live API, browser). Closed #13, #14, #15, R4 (see the backlog's Resolved).
+- Fixed during VALIDATE (FIX NOW): after approving or rejecting, the card left the queue and keyboard
+  focus fell to `<body>`. Focus now moves to the decision notice; the next Tab reaches the next request.
+- Browser: 120-load regression on real data; the pending queue with the shortfall warning and the
+  decided tab (read-only, 0 buttons) × 5 widths × light/dark — 0 issues. Flows: approve (balance
+  9.75 → 6.75, "as of" unchanged, badge and tab counts update), reject through the dialog (empty reason
+  blocked), a 409 when another session decided first (notice, queue refreshed), HR approving a manager's
+  request. No database: decision API 503, approvals error alert.
+- Mutation check: 14 guards (scope, HR's not-own rule, pending check, lock, sibling type, Unpaid,
+  `updated_at`, audit row, rejection reason, soft delete, three trigger branches, nullable `updated_at`)
+  plus the focus fix — each fails a specific test.
+
+## Backlog — TASK-014
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #31 Real notifications · #32 Reject dialog focuses its
+first button, not the reason field. Closed: #13, #14, #15, R4. Moved: R5 to Security (Day 1), #26 to
+Decisions.

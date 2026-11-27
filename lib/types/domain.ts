@@ -45,7 +45,8 @@ export interface LeaveBalance {
   userId: string;
   leaveTypeId: string;
   balance: number;
-  updatedAt: ISODateTime;
+  /** Last accrual; `null` when the row was created by a decision and never accrued. */
+  updatedAt: ISODateTime | null;
 }
 
 export interface LeaveRequest {
@@ -107,9 +108,26 @@ export interface MyLeaveResult {
   balances: LeaveBalanceSummary[];
 }
 
+/** A request in an approval queue, with the requester's balance for the approver to weigh. */
+export interface TeamRequestView extends LeaveRequestView {
+  /**
+   * The requester's confirmed balance for this request's leave type, before this request.
+   * 0 when a tracked type has no balance row yet; `null` when the type isn't tracked (Unpaid).
+   */
+  balance: number | null;
+}
+
 /** `data` of a 200 from GET /api/leave-requests?scope=team (the caller's approval queue). */
 export interface TeamQueueResult {
-  requests: LeaveRequestView[];
+  requests: TeamRequestView[];
+}
+
+/** `data` of a 200 from POST /api/leave-requests/:id/decision (TASK-014, US-03). */
+export interface DecisionOutcome {
+  requestId: string;
+  status: 'approved' | 'rejected';
+  /** The requester's balance for this leave type after the decision; `null` when untracked. */
+  balance: number | null;
 }
 
 /** `data` of a 201 from POST /api/leave-requests. */

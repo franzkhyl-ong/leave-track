@@ -27,11 +27,17 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    _deterministic_ race: hold the lock from a second connection with an uncommitted conflicting row,
    start the call, then commit — two "parallel" calls usually run one after the other and prove
    nothing (TASK-011's first version passed with the lock removed).
+   A `BEFORE UPDATE` trigger runs before CHECK constraints: skip its checks when the fields it reads are
+   still null, or it masks the constraint's own error (TASK-014's `guard_decision`). jsdom has no
+   `HTMLDialogElement.showModal`; stub it in the test file that opens a dialog.
 8. **Validate** — `npm run lint && npm run typecheck && npm test && npm run build`; check the page at
    320 / 768 / 1024 / 1440px; keyboard-only pass. Also check the no-database state of every page you
    moved to real data. Two local servers on different ports share `localhost` cookies, so run browser
    audits against them one at a time. Audits that submit forms leave rows behind; rebuild the local
-   dev database from the seed afterwards.
+   dev database from the seed afterwards. When an action removes the element that has focus (a decided
+   card leaving the queue), check where focus lands: move it to the status notice (`tabIndex={-1}`),
+   never leave it on `<body>` (TASK-014). In the CDP driver, wrap `Runtime.evaluate` conditions in
+   `!!(…)` — returning a DOM node fails with "Object reference chain is too long".
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

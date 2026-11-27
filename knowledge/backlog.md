@@ -11,20 +11,9 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-26 (after TASK-013, commit b15c143). Next: #31.
+Last updated: 2026-11-26 (TASK-014). Next: #33.
 
 ## Scheduled with a task
-
-### TASK-014 — approve/reject decision + audit record
-
-| ID  | Item                                                                                                                                                                                                                     | From     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| #13 | **HR decides no-manager requests.** The HR queue exists (TASK-013); the decision endpoint must let `hr_admin` decide requests from people with no manager.                                                               | TASK-011 |
-| #14 | **No self-approval.** Nobody decides their own request; an HR admin's own request goes to another HR admin.                                                                                                              | TASK-011 |
-| #26 | **Sole HR admin's own leave has no reviewer.** With one `hr_admin` and no manager, their request is in nobody's queue. Assign HR a manager, or route to another HR admin.                                                | TASK-013 |
-| #15 | **Use `leave_requests.days`.** Approval/balance decrement must read the generated column, never recount dates. (Balances already do, TASK-012.)                                                                          | TASK-011 |
-| R4  | **No DB guard on status transitions** (approved→rejected, back to pending), `decided_by = user_id`, or decider ≠ manager/HR. Add a BEFORE UPDATE trigger in a new migration.                                             | Review 1 |
-| R5  | **App connects as the table owner**, which can disable triggers or set `session_replication_role=replica`. Use a dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log` (TASK-014 or Day 1 DB setup). | Review 1 |
 
 ### TASK-015 — HR audit report
 
@@ -41,10 +30,11 @@ Last updated: 2026-11-26 (after TASK-013, commit b15c143). Next: #31.
 
 ## Security & hardening
 
-| ID  | Item                                                                                                                                                             | From     |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic). | Day 0    |
-| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests`. Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.    | TASK-011 |
+| ID  | Item                                                                                                                                                                                                                                          | From     |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                                                                              | Day 0    |
+| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests` (and the decision endpoint). Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.                                                     | TASK-011 |
+| R5  | **App connects as the table owner**, which can disable triggers or set `session_replication_role=replica`. Use a dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log`. Deferred to Day 1 DB setup (decision 2026-11-26). | Review 1 |
 
 ## Reliability & operations
 
@@ -81,19 +71,26 @@ Last updated: 2026-11-26 (after TASK-013, commit b15c143). Next: #31.
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together. | TASK-012, 013 |
 | #28 | See #24 (Approvals tabs).                                                                                                                                                                                  | TASK-013      |
+| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                            | TASK-014      |
 | #3  | **Date input locale.** Native date pickers follow the browser locale (e.g. `mm/dd/yyyy`) while the app formats en-GB. Decide a locale strategy before launch.                                              | Day 0         |
 | #5  | **BottomNav centring** — the raised "New" tab is centred only with 5 tabs. Managers and HR (since TASK-013) have 5; employees have 4, so it sits off-centre.                                               | Day 0         |
 
 ## Decisions pending
 
-| ID  | Item                                                                                             | From  |
-| --- | ------------------------------------------------------------------------------------------------ | ----- |
-| #10 | **`graphify-out/`** — decide whether the generated graph is committed (its cache is gitignored). | Day 0 |
+| ID  | Item                                                                                                                                                                                                                                                                                      | From     |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #10 | **`graphify-out/`** — decide whether the generated graph is committed (its cache is gitignored).                                                                                                                                                                                          | Day 0    |
+| #26 | **Sole HR admin's own leave has no reviewer.** With one `hr_admin` and no manager, their request is in nobody's queue. Decided 2026-11-26: documented in AGENTS.md (production needs ≥ 2 HR admins); no self-approval. Revisit if HR wants a different route (e.g. a named reviewer).     | TASK-013 |
+| #31 | **Real notifications.** US-01/US-03 say the manager / employee "is notified"; today that means the queue, My requests and the audit log (no email — the architecture has no mail service). The `leave_request.submitted` / `leave_request.decided` log events are the hook. Needs an ADR. | TASK-014 |
 
 ## Resolved
 
 | ID    | Item                                                                                    | Closed by          |
 | ----- | --------------------------------------------------------------------------------------- | ------------------ |
+| #13   | HR decides requests from people with no manager                                         | TASK-014           |
+| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger      | TASK-014           |
+| #15   | Approval decrements by the stored `leave_requests.days`                                 | TASK-014           |
+| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)               | TASK-014           |
 | #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27 | TASK-013 (b15c143) |
 | #8    | Working-day rule — calendar days with half days                                         | TASK-011 (ec55d8d) |
 | #19   | Pre-submit balance warning read mock balances                                           | TASK-012 (a7b6375) |

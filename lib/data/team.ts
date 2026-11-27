@@ -2,10 +2,19 @@ import type postgres from 'postgres';
 import { AppError } from '@/lib/api/errors';
 import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
 import { getDb } from '@/lib/db/client';
-import { type ISODate, type LeaveRequestView, type Role } from '@/lib/types/domain';
+import { logger } from '@/lib/logger';
+import {
+  type DecisionOutcome,
+  type ISODate,
+  type LeaveRequestView,
+  type LeaveStatus,
+  type Role,
+  type TeamRequestView,
+} from '@/lib/types/domain';
+import { type DecisionInput } from '@/lib/validation/decision';
 
 /**
- * Approval-queue reads (TASK-013, US-04). Server-only.
+ * Approval queues (TASK-013, US-04) and decisions (TASK-014, US-03). Server-only.
  *
  * BR-02 / AGENTS.md rule 1: the scope is part of every query, never a JS filter.
  * - A manager reviews their direct reports: `users.manager_id = <manager>`.
@@ -28,8 +37,8 @@ function assertApprover(approver: ApproverIdentity) {
   }
 }
 
-/** The WHERE condition selecting the requests this approver reviews. */
-function pendingScope(sql: postgres.Sql, approver: ApproverIdentity) {
+/** The WHERE condition selecting the requests this approver reviews (and may decide). */
+function pendingScope(sql: postgres.Sql | postgres.TransactionSql, approver: ApproverIdentity) {
   return approver.role === 'hr_admin'
     ? sql`u.manager_id is null and r.user_id <> ${approver.id}`
     : sql`u.manager_id = ${approver.id}`;
@@ -44,19 +53,23 @@ export async function getTeamRequests(
   approver: ApproverIdentity,
   view: QueueView,
   sql: postgres.Sql = getDb(),
-): Promise<LeaveRequestView[]> {
+): Promise<TeamRequestView[]> {
   assertApprover(approver);
   const scope =
     view === 'pending'
       ? sql`${pendingScope(sql, approver)} and r.status = 'pending'`
       : sql`r.decided_by = ${approver.id} and r.status <> 'pending'`;
 
-  const rows = await sql<RequestViewRow[]>`
-    ${selectRequestViews(sql)}
-    where ${scope}
-      and not r.is_deleted
-    order by ${view === 'pending' ? sql`r.created_at` : sql`r.decided_at`} desc, r.id`;
-  return rows.map(toRequestView);
+  // The requester's balance for the request's own leave type (US-08), so the approver
+  // sees a shortfall before approving (over-balance approvals are allowed).
+  const rows = await sql<(RequestViewRow & { balance: number | null })[]>`
+    select v.*, case when v."tracksBalance" then coalesce(b.balance, 0) end::float8 as balance
+    from (${selectRequestViews(sql)}
+      where ${scope}
+        and not r.is_deleted) v
+    left join leave_balances b on b.user_id = v."userId" and b.leave_type_id = v."leaveTypeId"
+    order by ${view === 'pending' ? sql`v."createdAt"` : sql`v."decidedAt"`} desc, v.id`;
+  return rows.map((row) => ({ ...toRequestView(row), balance: row.balance }));
 }
 
 /** The nav badge: same scope as the pending queue, counted. */
@@ -103,4 +116,106 @@ export async function getTeamSummary(
       order by r.start_date, r.id`,
   ]);
   return { pendingCount, reportCount: reports.count, onLeave: onLeave.map(toRequestView) };
+}
+
+interface LockedRequestRow {
+  id: string;
+  userId: string;
+  leaveTypeId: string;
+  tracksBalance: boolean;
+  status: LeaveStatus;
+}
+
+/**
+ * Approves or rejects a request (US-03), in one transaction:
+ *
+ * 1. Locks the request through the approver's scope (`pendingScope`, AGENTS.md rule 1).
+ *    No row → 403 — the same answer for an unknown id, another team's request, your own
+ *    request, or a soft-deleted one, so the response never reveals that a request exists.
+ * 2. Already decided → 409. The row lock serialises concurrent decisions, so the second
+ *    one sees the first and the balance is never decremented twice.
+ * 3. Sets the decision. On approve, decrements only the request's own leave type balance
+ *    (US-08) by the stored `days` column; untracked types (Unpaid) are never touched.
+ *    A tracked type with no balance row gets one (it goes negative, and was never accrued,
+ *    so `updated_at` is null). The balance may go negative: the approver saw the shortfall.
+ *    `updated_at` is never changed here — it means "last accrual".
+ * 4. Writes the `approved` / `rejected` audit row (rule 3).
+ *
+ * "The employee is notified" (US-03): the decision shows on their My requests and dashboard,
+ * with the decider and any reason. `leave_request.decided` is the hook for email later.
+ */
+export async function decideLeaveRequest(
+  approver: ApproverIdentity,
+  requestId: string,
+  decision: DecisionInput,
+  sql: postgres.Sql = getDb(),
+): Promise<DecisionOutcome> {
+  assertApprover(approver);
+  const status = decision.decision === 'approve' ? 'approved' : 'rejected';
+
+  const outcome = await sql.begin(async (tx) => {
+    const [request] = await tx<LockedRequestRow[]>`
+      select
+        r.id,
+        r.user_id as "userId",
+        r.leave_type_id as "leaveTypeId",
+        lt.tracks_balance as "tracksBalance",
+        r.status
+      from leave_requests r
+      join users u on u.id = r.user_id
+      join leave_types lt on lt.id = r.leave_type_id
+      where r.id = ${requestId}
+        and ${pendingScope(tx, approver)}
+        and not r.is_deleted
+      for no key update of r`;
+    if (!request) {
+      throw new AppError('FORBIDDEN', 'You can’t decide this request');
+    }
+    if (request.status !== 'pending') {
+      throw new AppError('CONFLICT', `This request was already ${request.status}`);
+    }
+
+    await tx`
+      update leave_requests
+      set status = ${status},
+          decided_by = ${approver.id},
+          decided_at = now(),
+          decision_reason = ${decision.decision === 'reject' ? decision.reason : null}
+      where id = ${request.id}`;
+
+    let balance: number | null = null;
+    if (request.tracksBalance) {
+      if (status === 'approved') {
+        // `days` is read in SQL (the generated column, #15). updated_at stays as it is.
+        const [row] = await tx<[{ balance: number }]>`
+          insert into leave_balances (user_id, leave_type_id, balance, updated_at)
+          select r.user_id, r.leave_type_id, -r.days, null
+          from leave_requests r
+          where r.id = ${request.id}
+          on conflict (user_id, leave_type_id) do update
+            set balance = leave_balances.balance + excluded.balance -- excluded.balance = -days
+          returning balance::float8 as balance`;
+        balance = row.balance;
+      } else {
+        const [row] = await tx<{ balance: number }[]>`
+          select balance::float8 as balance
+          from leave_balances
+          where user_id = ${request.userId} and leave_type_id = ${request.leaveTypeId}`;
+        balance = row?.balance ?? 0;
+      }
+    }
+
+    // BR-04 / AGENTS.md rule 3: the audit row commits with the decision or not at all.
+    await tx`
+      insert into audit_log (leave_request_id, actor_id, action)
+      values (${request.id}, ${approver.id}, ${status})`;
+
+    return { requestId: request.id, status, balance } satisfies DecisionOutcome;
+  });
+
+  logger.info(
+    { requestId, decision: status, approverId: approver.id, approverRole: approver.role },
+    'leave_request.decided',
+  );
+  return outcome;
 }

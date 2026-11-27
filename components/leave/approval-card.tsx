@@ -18,8 +18,12 @@ import { formatDays } from '@/lib/utils/format';
 export type DecisionResult = { ok: true } | { ok: false; error: string };
 
 export interface ApprovalCardProps {
-  request: LeaveRequestView;
-  /** Wired on Day 1 (TASK-014) to POST /api/leave-requests/:id/decision. */
+  /** `balance`: the requester's balance for this leave type (TeamRequestView); `null` = untracked. */
+  request: LeaveRequestView & { balance?: number | null };
+  /**
+   * POST /api/leave-requests/:id/decision (TASK-014), wired by the /approvals container.
+   * Without both handlers the card is read-only (no Approve / Reject buttons).
+   */
   onApprove?: (requestId: string) => Promise<DecisionResult>;
   onReject?: (requestId: string, reason: string) => Promise<DecisionResult>;
 }
@@ -28,8 +32,7 @@ type CardStatus =
   | { kind: 'idle' }
   | { kind: 'approving' }
   | { kind: 'rejecting' }
-  | { kind: 'error'; message: string }
-  | { kind: 'not-connected' };
+  | { kind: 'error'; message: string };
 
 export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps) {
   const [status, setStatus] = useState<CardStatus>({ kind: 'idle' });
@@ -37,10 +40,16 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string>();
   const isPending = request.status === 'pending';
+  const canDecide = isPending && Boolean(onApprove && onReject);
   const busy = status.kind === 'approving' || status.kind === 'rejecting';
+  // Over-balance approvals are allowed (the balance goes negative); show the shortfall first.
+  const shortfall =
+    isPending && request.balance != null && request.days > request.balance
+      ? request.days - request.balance
+      : null;
 
   async function approve() {
-    if (!onApprove) return setStatus({ kind: 'not-connected' });
+    if (!onApprove) return;
     setStatus({ kind: 'approving' });
     const result = await onApprove(request.id);
     setStatus(result.ok ? { kind: 'idle' } : { kind: 'error', message: result.error });
@@ -50,7 +59,7 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
     const reason = rejectReason.trim();
     if (!reason) return setRejectError('Add a reason so the employee knows why');
     setRejectOpen(false);
-    if (!onReject) return setStatus({ kind: 'not-connected' });
+    if (!onReject) return;
     setStatus({ kind: 'rejecting' });
     const result = await onReject(request.id, reason);
     setStatus(result.ok ? { kind: 'idle' } : { kind: 'error', message: result.error });
@@ -92,18 +101,20 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
 
         <p className="mt-3 text-xs text-fg-muted">Submitted {formatDate(request.createdAt)}</p>
 
+        {shortfall !== null && request.balance != null ? (
+          <Alert variant="warning" className="mt-4">
+            Approving leaves {request.requester.name} {formatDays(shortfall)} short (balance{' '}
+            {formatDays(request.balance)}, request {formatDays(request.days)}). The balance will go
+            negative.
+          </Alert>
+        ) : null}
+
         {status.kind === 'error' ? (
           <Alert variant="error" className="mt-4">
             {status.message}
           </Alert>
         ) : null}
-        {status.kind === 'not-connected' ? (
-          <Alert variant="info" className="mt-4">
-            Decisions aren’t connected yet — this scaffold doesn’t save approvals.
-          </Alert>
-        ) : null}
-
-        {isPending ? (
+        {canDecide ? (
           <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button
               variant="secondary"
