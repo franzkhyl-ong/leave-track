@@ -1,4 +1,5 @@
 import {
+  type AccrualRun,
   type AuditLogEntry,
   type LeaveBalance,
   type LeavePolicy,
@@ -141,6 +142,20 @@ export const leavePolicies: LeavePolicy[] = users.flatMap((user, index) => [
 ]);
 
 export const LAST_ACCRUAL_AT = '2026-11-01T02:00:00Z';
+
+/**
+ * The ledger row behind LAST_ACCRUAL_AT: November 2026 is already accrued, so running the job
+ * this month against seeded data is a no-op instead of a second November accrual.
+ */
+export const accrualRuns: AccrualRun[] = [
+  {
+    period: '2026-11-01',
+    ranAt: LAST_ACCRUAL_AT,
+    balancesUpdated: leavePolicies.filter(
+      (policy) => leaveTypes.find((type) => type.id === policy.leaveTypeId)?.tracksBalance,
+    ).length,
+  },
+];
 
 const balanceSeed: Record<string, [vacation: number, sick: number]> = {
   [USER_IDS.priya]: [14.5, 8.3],

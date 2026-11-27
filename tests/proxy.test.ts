@@ -28,6 +28,16 @@ describe('proxy route guard', () => {
     });
   });
 
+  it('lets the accrual job through without a cookie (its handler checks CRON_SECRET), and nothing else under /api/jobs', async () => {
+    const job = proxy(request('/api/jobs/accrual'));
+    expect(job.headers.get('x-middleware-next')).toBe('1');
+    for (const path of ['/api/jobs/other', '/api/jobs/accrual-x']) {
+      const response = proxy(request(path));
+      expect(response.status).toBe(401);
+      expect((await response.json()).error.code).toBe('UNAUTHORIZED');
+    }
+  });
+
   it('treats an unknown cookie value as signed out and clears it', () => {
     const response = proxy(request('/dashboard', 'superuser'));
     expect(response.headers.get('location')).toContain('/login');

@@ -21,7 +21,8 @@ interface BalanceRow {
  *   no balance row yet, `null` for untracked types (Unpaid, US-08 AC2).
  * - `pending` — days in this user's still-pending, non-deleted requests, from the generated
  *   `leave_requests.days` column. Shown separately, never deducted (US-02 AC2).
- * - `asOf` — when that balance row last changed (the accrual time until TASK-017 adds a ledger).
+ * - `asOf` — the last accrual into that balance (`updated_at`, written only by the accrual job,
+ *   TASK-017); `null` for a row a decision created that has never been accrued.
  */
 export async function getBalanceSummaries(
   userId: string,

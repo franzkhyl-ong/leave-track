@@ -36,7 +36,7 @@ audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
 | GET    | /api/leave-requests?scope=team   | Manager       | US-04 — server-side filter on `manager_id`, never client-side. |
 | POST   | /api/leave-requests/:id/decision | Manager, HR   | US-03. 403 if requester is not a direct report (AC3).          |
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
-| POST   | /api/jobs/accrual                | System (cron) | US-07. Idempotent — see ADR-LeaveTrack-E002.                   |
+| GET/POST | /api/jobs/accrual              | System (cron) | US-07. Vercel Cron sends GET; POST re-runs it by hand. Bearer `CRON_SECRET`. Idempotent — see ADR-LeaveTrack-E002. |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
 
@@ -48,7 +48,7 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 ## Deployment Topology
 
 - Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct).
-- Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual`.
+- Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues (ADR-LeaveTrack-E002).
 
 ## Open Questions
 

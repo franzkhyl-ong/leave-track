@@ -1,4 +1,11 @@
-import { auditLog, leaveBalances, leavePolicies, leaveRequests, users } from '@/lib/mock/fixtures';
+import {
+  accrualRuns,
+  auditLog,
+  leaveBalances,
+  leavePolicies,
+  leaveRequests,
+  users,
+} from '@/lib/mock/fixtures';
 
 /**
  * Builds supabase/seed.sql from lib/mock/fixtures.ts so the mock UI and a seeded
@@ -42,6 +49,10 @@ on conflict (id) do nothing;
 insert into public.leave_balances (id, user_id, leave_type_id, balance, updated_at) values
 ${rows(leaveBalances.map((b) => [b.id, b.userId, b.leaveTypeId, b.balance, b.updatedAt]))}
 on conflict (id) do nothing;
+
+insert into public.accrual_runs (period, ran_at, balances_updated) values
+${rows(accrualRuns.map((r) => [r.period, r.ranAt, r.balancesUpdated]))}
+on conflict (period) do nothing;
 
 insert into public.leave_requests
   (id, user_id, leave_type_id, start_date, end_date, start_half_day, end_half_day, reason, status, decided_by, decided_at, decision_reason, is_deleted, created_at)

@@ -11,15 +11,11 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-27 (TASK-016 review). Next: #37.
+Last updated: 2026-11-27 (TASK-017). Next: #40.
 
 ## Scheduled with a task
 
-### TASK-017 — monthly accrual
-
-| ID  | Item                                                                                                                           | From  |
-| --- | ------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| #7  | **Architecture sign-off.** ADR-LeaveTrack-E002 (Proposed) must be accepted before `accrual_runs` ships; A1–A5 need review too. | Day 0 |
+_Nothing scheduled right now._
 
 ## Security & hardening
 
@@ -32,16 +28,17 @@ Last updated: 2026-11-27 (TASK-016 review). Next: #37.
 
 ## Reliability & operations
 
-| ID  | Item                                                                                                                                                                                                                                                 | From     |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                           | TASK-011 |
-| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                          | TASK-013 |
-| #11 | **CI `db-test` job not yet run on GitHub** (no remote yet). Verified locally against the same `postgres:17-alpine` image. Confirm on the first push.                                                                                                 | TASK-010 |
-| #9  | **Supabase CLI 3.3.0 vs `supabase/config.toml`.** Migrations are verified on Postgres 17 directly, but `supabase start` with this config hasn't been run.                                                                                            | Day 0    |
-| R8  | **CI:** `npm audit` in the required job can block every merge/deploy — move it to a separate or scheduled job. Add `supabase db push --dry-run` before the production push.                                                                          | Review 1 |
-| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                     | Day 0    |
-| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                             | TASK-010 |
-| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness. | TASK-016 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                               | From     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                                                                                                                                                                         | TASK-011 |
+| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                                                                                                                                                                        | TASK-013 |
+| #11 | **CI `db-test` job not yet run on GitHub** (no remote yet). Verified locally against the same `postgres:17-alpine` image. Confirm on the first push.                                                                                                                                                                                                                                               | TASK-010 |
+| #9  | **Supabase CLI 3.3.0 vs `supabase/config.toml`.** Migrations are verified on Postgres 17 directly, but `supabase start` with this config hasn't been run.                                                                                                                                                                                                                                          | Day 0    |
+| R8  | **CI:** `npm audit` in the required job can block every merge/deploy — move it to a separate or scheduled job. Add `supabase db push --dry-run` before the production push.                                                                                                                                                                                                                        | Review 1 |
+| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                                                                   | Day 0    |
+| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                                                           | TASK-010 |
+| #39 | **Set `CRON_SECRET` before the first production deploy.** Add it (16+ characters, random) to the Vercel project's Production environment variables. Without it, every daily `/api/jobs/accrual` run returns 503 and **nothing accrues** (fails closed, TASK-017). After deploying, check the first run in Vercel's Cron Jobs log. Rotate it like any other secret (update Vercel; no code change). | TASK-017 |
+| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness.                                                                                                                                               | TASK-016 |
 
 ## Testing
 
@@ -52,23 +49,25 @@ Last updated: 2026-11-27 (TASK-016 review). Next: #37.
 
 ## Data & API
 
-| ID  | Item                                                                                                                                                                                                                                    | From     |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it. The audit report is capped at the newest 500 (TASK-015); page it with the same approach. | TASK-012 |
-| #34 | **Actor's role at the time.** The audit report shows each actor's _current_ role (`users.role`). If Legal needs the role when they acted, record it in `audit_log` (migration + ADR).                                                   | TASK-015 |
-| #23 | **Leave-type order relies on seeded IDs** (`order by leave_types.id`). Add a `sort_order` column (or order by name) when HR can create leave types.                                                                                     | TASK-012 |
-| #25 | **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is ever exposed through the API.                                                                                                  | TASK-012 |
-| #29 | **Approvals page counts pending twice** (layout badge + page query). Two cheap queries; only share them if the page gets heavier.                                                                                                       | TASK-013 |
-| R6  | **Seed uses `on conflict (id)` only**; an email or `(user_id, leave_type_id)` collision aborts a re-run. Use bare `on conflict do nothing` and update the seed-sync regex.                                                              | Review 1 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                             | From     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it. The audit report is capped at the newest 500 (TASK-015); page it with the same approach.                                                                                                          | TASK-012 |
+| #34 | **Actor's role at the time.** The audit report shows each actor's _current_ role (`users.role`). If Legal needs the role when they acted, record it in `audit_log` (migration + ADR).                                                                                                                                                            | TASK-015 |
+| #23 | **Leave-type order relies on seeded IDs** (`order by leave_types.id`). Add a `sort_order` column (or order by name) when HR can create leave types.                                                                                                                                                                                              | TASK-012 |
+| #25 | **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is ever exposed through the API.                                                                                                                                                                                                           | TASK-012 |
+| #29 | **Approvals page counts pending twice** (layout badge + page query). Two cheap queries; only share them if the page gets heavier.                                                                                                                                                                                                                | TASK-013 |
+| R6  | **Seed uses `on conflict (id)` only**; an email or `(user_id, leave_type_id)` collision aborts a re-run. Use bare `on conflict do nothing` and update the seed-sync regex.                                                                                                                                                                       | Review 1 |
+| #38 | **Missed accrual months aren't caught up.** The job accrues only the current month (ADR-E002 amendment 5). If no run succeeds for a whole month, it logs a warning and returns `previousPeriodMissing: true`, but that month is never added. Decide: catch up in the next run, or an HR adjustment. Alert on the warning once monitoring exists. | TASK-017 |
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                                                                | From          |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together.                                          | TASK-012, 013 |
-| #28 | See #24 (Approvals tabs).                                                                                                                                                                                                                           | TASK-013      |
-| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                                                                     | TASK-014      |
-| #35 | **"Your" in org-wide error messages.** `loadOrError` says "…so your audit report / leave policies / organisation summary can't be shown". Fine for personal data, odd for HR's org-wide pages. Let callers pass the full phrase (or an owner word). | TASK-015      |
+| ID  | Item                                                                                                                                                                                                                                                                                                                       | From          |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together.                                                                                                                 | TASK-012, 013 |
+| #28 | See #24 (Approvals tabs).                                                                                                                                                                                                                                                                                                  | TASK-013      |
+| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                                                                                                                                            | TASK-014      |
+| #35 | **"Your" in org-wide error messages.** `loadOrError` says "…so your audit report / leave policies / organisation summary can't be shown". Fine for personal data, odd for HR's org-wide pages. Let callers pass the full phrase (or an owner word).                                                                        | TASK-015      |
+| #37 | **Real-phone check of the TASK-016 mobile pass.** The e2e and /validate audit emulate iPhone-sized Chromium only. On a real iPhone (Safari) and an Android phone, with `npm run dev`: the native date picker on Request leave, the bottom nav clearing the home indicator (safe-area inset), and Menu → drawer → Sign out. | TASK-016      |
 
 ## Decisions pending
 
@@ -80,22 +79,23 @@ Last updated: 2026-11-27 (TASK-016 review). Next: #37.
 
 ## Resolved
 
-| ID    | Item                                                                                              | Closed by          |
-| ----- | ------------------------------------------------------------------------------------------------- | ------------------ |
-| #3    | Date input locale — decided: native date inputs (device picker and locale); displayed dates en-GB | TASK-016           |
-| #5    | BottomNav centring — employees get a Menu tab, so New is centred for every role                   | TASK-016           |
-| #21   | "0 days" vs "no policy" — the policies page reads Postgres and shows "No policy assigned"         | TASK-015           |
-| #27   | HR dashboard org panel is real (pending across all teams, decided this month, audit records)      | TASK-015           |
-| #13   | HR decides requests from people with no manager                                                   | TASK-014           |
-| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger                | TASK-014           |
-| #15   | Approval decrements by the stored `leave_requests.days`                                           | TASK-014           |
-| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)                         | TASK-014           |
-| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27           | TASK-013 (b15c143) |
-| #8    | Working-day rule — calendar days with half days                                                   | TASK-011 (ec55d8d) |
-| #19   | Pre-submit balance warning read mock balances                                                     | TASK-012 (a7b6375) |
-| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27                | TASK-013 (b15c143) |
-| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds              | 9f11de9            |
-| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock                    | 927afa3            |
+| ID    | Item                                                                                                                     | Closed by          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| #7    | ADR-LeaveTrack-E002 accepted with amendments (upsert, ledger columns, GET for cron, daily); A1–A5 reviewed as they stand | TASK-017           |
+| #3    | Date input locale — decided: native date inputs (device picker and locale); displayed dates en-GB                        | TASK-016           |
+| #5    | BottomNav centring — employees get a Menu tab, so New is centred for every role                                          | TASK-016           |
+| #21   | "0 days" vs "no policy" — the policies page reads Postgres and shows "No policy assigned"                                | TASK-015           |
+| #27   | HR dashboard org panel is real (pending across all teams, decided this month, audit records)                             | TASK-015           |
+| #13   | HR decides requests from people with no manager                                                                          | TASK-014           |
+| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger                                       | TASK-014           |
+| #15   | Approval decrements by the stored `leave_requests.days`                                                                  | TASK-014           |
+| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)                                                | TASK-014           |
+| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27                                  | TASK-013 (b15c143) |
+| #8    | Working-day rule — calendar days with half days                                                                          | TASK-011 (ec55d8d) |
+| #19   | Pre-submit balance warning read mock balances                                                                            | TASK-012 (a7b6375) |
+| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27                                       | TASK-013 (b15c143) |
+| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds                                     | 9f11de9            |
+| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock                                           | 927afa3            |
 
 ## Notes (no action)
 

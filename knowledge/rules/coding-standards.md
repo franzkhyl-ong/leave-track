@@ -84,6 +84,12 @@ if (rows.length === 0)
   (`tests/db/decisions.db.test.ts`).
 - Balance writes outside accrual never touch `leave_balances.updated_at` — it is the "as of the last
   accrual" date. A row created by a decision has `updated_at = null` (never accrued).
+- The accrual job (`runMonthlyAccrual`, TASK-017) runs in one transaction: claim the month in
+  `accrual_runs` (`on conflict do nothing`; nothing claimed → no-op) → upsert every tracked policy's
+  balance → record the count on the ledger row. Never add a second path that adds accrual, and never
+  check "already accrued" outside that transaction — the primary key is the guard. Tests pass `at`
+  to walk months forward; the race test makes both runs queue on a ledger lock before either can
+  claim (`tests/db/accrual.db.test.ts`).
 - Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
   second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges. The report (`lib/data/audit.ts`)

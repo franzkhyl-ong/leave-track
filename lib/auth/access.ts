@@ -13,7 +13,12 @@ export const LOGIN_PATH = '/login';
 export const HOME_PATH = '/dashboard';
 export const FORBIDDEN_PATH = '/forbidden';
 
-const PUBLIC_PATHS = [LOGIN_PATH, '/api/health'] as const;
+/**
+ * No session needed. The accrual job (TASK-017) is called by Vercel Cron, which has no cookie:
+ * its handler authenticates the caller with CRON_SECRET instead. Every other /api/jobs path
+ * still needs a session.
+ */
+const PUBLIC_PATHS = [LOGIN_PATH, '/api/health', '/api/jobs/accrual'] as const;
 
 /** Most specific prefix first. Unlisted authenticated paths are open to every role. */
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[] }> = [

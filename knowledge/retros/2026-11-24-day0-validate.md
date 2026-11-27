@@ -279,3 +279,38 @@ No critical/high findings. Fixed (low):
   move a week per retry (checked by forcing a failure after submit: both attempts fail on it).
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #36 CI builds the app twice.
+
+## TASK-017 decisions (product owner, 2026-11-27)
+
+- **ADR-E002 accepted** (#7), with amendments: upsert, so a policy with no balance row still accrues;
+  the ledger records `ran_at` and `balances_updated`. A1–A5 accepted as they stand.
+- **GET for Vercel Cron** (the only method it sends) and **POST for a manual re-run**, both behind
+  `Authorization: Bearer $CRON_SECRET`. No secret → 503 everywhere (fail closed).
+- **Daily at 00:05 UTC**: only the first successful run of a month accrues, so a failed 1st heals
+  the next day.
+- **Current month only**: a missed month is reported, not caught up (#38).
+- **"As of" = the run time** (`updated_at = now()`).
+- **The seed counts November 2026 as accrued**, matching `LAST_ACCRUAL_AT`.
+- **A repeat run is a 200** with `accrued: false`; no HR "run now" button.
+
+## TASK-017 VALIDATE (2026-11-27)
+
+- AC1/AC2 pass against real Postgres (`tests/db/accrual.db.test.ts`). The ledger walks forward
+  month by month: December adds exactly 1.25 Vacation / 0.83 Sick per policy (Maya 3 → 4.25) and
+  nothing else; three more December runs change nothing; a skipped month is reported and adds one
+  month, not two; a forced overflow rolls everything back and leaves the month unclaimed.
+- Live, on a production build: no token, a wrong token, an HR cookie and `/api/jobs/other` → 401;
+  GET and POST with the secret → 200, `accrued: false` (the seeded November). No token in the logs.
+- Mutation check: 14 changes (claim ignored, Unpaid accrued, UPDATE-only, as-of not moved, doubled
+  amount, ledger count, missed month, local-time period, check-then-insert, no seeded November, no
+  secret, prefix token match, cookie accepted, all of `/api/jobs` public) — each fails a test.
+- Found and fixed: the race test ran its two jobs with `Promise.all`, which in practice ran them
+  one after the other, so the check-then-insert mutation passed. Both runs now queue on a ledger
+  lock until Postgres shows them waiting; the mutation fails, and the test passed 5 runs in a row.
+  Pattern: `knowledge/patterns/implement-and-test.md` step 8c.
+
+## Backlog — TASK-017
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #38 Missed accrual months aren’t caught up · #39 Set
+`CRON_SECRET` before the first production deploy.
+Closed: #7.

@@ -1,6 +1,6 @@
 # ADR-LeaveTrack-E002 — Accrual Idempotency
 
-**Status:** Proposed _(drafted during Day 0 scaffold; referenced by ARCH-LeaveTrack-v1.0 § API Design but not yet written — needs architect sign-off)_
+**Status:** Accepted (2026-11-27, TASK-017) — with the amendments below. _(Drafted as Proposed during the Day 0 scaffold.)_
 
 ## Context
 
@@ -52,3 +52,22 @@ At ~800 users × 2 tracked types the whole run is a single small transaction.
   an operational record of completed runs.
 - Negative: mid-month policy assignments wait for the next run (see ARCH Open Questions on
   mid-year policy changes — Sprint 2).
+
+## Amendments on acceptance (2026-11-27, TASK-017)
+
+Accepted by the product owner with these changes; the implementation is `lib/data/accrual.ts`,
+`app/api/jobs/accrual/route.ts` and `supabase/migrations/20261127000000_accrual_runs.sql`.
+
+1. **Upsert, not UPDATE-only.** The sample `update … from leave_policies` above skips a user whose
+   policy has no balance row yet (a new hire). The job inserts with
+   `on conflict (user_id, leave_type_id) do update set balance = balance + excluded.balance`.
+2. **The ledger records the run:** `accrual_runs(period date primary key, ran_at, balances_updated)`,
+   with a first-of-month CHECK. DELETE and TRUNCATE are rejected like the other retained tables.
+3. **GET and POST.** Vercel Cron only sends GET, with `Authorization: Bearer $CRON_SECRET`; POST is
+   for a manual re-run. No `CRON_SECRET` → 503 and nothing runs; a wrong or missing token → 401.
+4. **Daily schedule** (`5 0 * * *`, UTC). Idempotency makes days 2–31 no-ops, so a failed run on
+   the 1st heals itself the next day.
+5. **Current month only.** The period is the first day of the current month in UTC. A month with no
+   run is reported (`previousPeriodMissing`, a warn log) but not caught up — backlog #38.
+6. **"As of".** `leave_balances.updated_at` is set to the run time; accrual is its only writer.
+7. **A repeat run is a 200** with `accrued: false`, not a 409, so the scheduler never retries it.

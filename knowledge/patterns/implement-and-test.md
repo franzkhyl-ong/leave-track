@@ -51,6 +51,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    only showed up that way. A native `<dialog>` has no `role` attribute: find it with
    `dialog[open]`, not `[role="dialog"]`. Mutation runs: use `CI=1` (no server reuse) and clear
    `.next/cache` between runs, or a stale build answers.
+   8c. **Race tests must really overlap.** `Promise.all([job(), job()])` usually runs them one after
+   the other — a "check, then insert" bug passed that way in TASK-017. Hold a lock from a third
+   connection (a row lock, or `lock table … in share row exclusive mode` to block writes but not
+   reads), start both contenders, poll `pg_stat_activity` until both show `wait_event_type = 'Lock'`,
+   then release. Prove it with the mutation the lock exists to stop.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

@@ -57,9 +57,9 @@ auditable, 3-year-retained decision record.
 4. **One error format**: every non-2xx API response is
    `{ "success": false, "error": { "code": "<ErrorCode>", "message": "<safe text>" } }`;
    success is `{ "success": true, "data": … }`. Use `ok()` / `fail()` from `lib/api/response.ts`.
-5. **Accrual is idempotent** (US-07 AC2): record the period in an `accrual_runs` ledger in the same
-   transaction as the balance updates (ADR-LeaveTrack-E002, Proposed). The table ships with
-   TASK-017's migration once the ADR is accepted — it is not in the initial schema.
+5. **Accrual is idempotent** (US-07 AC2): the job claims the month in the `accrual_runs` ledger in the
+   same transaction as the balance updates (ADR-LeaveTrack-E002, Accepted; `lib/data/accrual.ts`).
+   Never write a balance's `updated_at` outside accrual — it is the "as of" date.
 6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked.
 

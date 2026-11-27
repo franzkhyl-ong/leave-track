@@ -15,6 +15,12 @@ describe('route access rules', () => {
     expect(isPublicPath('/api/health')).toBe(true);
     expect(isPublicPath('/dashboard')).toBe(false);
     expect(isPublicPath('/loginx')).toBe(false);
+    // The accrual job authenticates with CRON_SECRET in its handler (TASK-017); nothing else
+    // under /api/jobs is opened by it.
+    expect(isPublicPath('/api/jobs/accrual')).toBe(true);
+    expect(isPublicPath('/api/jobs/accrual-x')).toBe(false);
+    expect(isPublicPath('/api/jobs')).toBe(false);
+    expect(isPublicPath('/api/jobs/other')).toBe(false);
   });
 
   it('restricts approvals to managers and HR, and admin pages to HR', () => {

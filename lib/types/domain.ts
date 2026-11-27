@@ -49,6 +49,14 @@ export interface LeaveBalance {
   updatedAt: ISODateTime | null;
 }
 
+/** One completed monthly accrual (TASK-017, ADR-LeaveTrack-E002). */
+export interface AccrualRun {
+  /** First day of the accrued month (UTC). */
+  period: ISODate;
+  ranAt: ISODateTime;
+  balancesUpdated: number;
+}
+
 export interface LeaveRequest {
   id: string;
   userId: string;

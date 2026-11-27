@@ -31,7 +31,8 @@ async function rowCounts(): Promise<Record<string, number>> {
       (select count(*) from leave_policies) as leave_policies,
       (select count(*) from leave_balances) as leave_balances,
       (select count(*) from leave_requests) as leave_requests,
-      (select count(*) from audit_log)      as audit_log`;
+      (select count(*) from audit_log)      as audit_log,
+      (select count(*) from accrual_runs)   as accrual_runs`;
   return Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, Number(value)]));
 }
 
@@ -59,16 +60,18 @@ describe('AC1 — migrations run clean on an empty database', () => {
     expect(await rowCounts()).toEqual(first);
     expect(first.users).toBe(10);
     expect(first.leave_requests).toBe(leaveRequests.length);
+    expect(first.accrual_runs).toBe(1);
   });
 });
 
 describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
-  it('creates exactly the 6 arch-doc tables', async () => {
+  it('creates exactly the 6 arch-doc tables, plus the accrual ledger (ADR-E002)', async () => {
     const tables = await sql<{ table_name: string }[]>`
       select table_name from information_schema.tables
        where table_schema = 'public' and table_type = 'BASE TABLE'
        order by table_name`;
     expect(tables.map((row) => row.table_name)).toEqual([
+      'accrual_runs',
       'audit_log',
       'leave_balances',
       'leave_policies',
@@ -78,7 +81,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     ]);
   });
 
-  it('has the arch-doc columns (plus documented additions [A1] and half days)', async () => {
+  it('has the arch-doc columns (plus documented additions [A1], half days and the ledger)', async () => {
     const expected: Record<string, string[]> = {
       users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at'],
       leave_types: ['id', 'name', 'tracks_balance'],
@@ -103,6 +106,8 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
         'days',
       ],
       audit_log: ['id', 'leave_request_id', 'actor_id', 'action', 'occurred_at'],
+      // 20261127000000_accrual_runs (TASK-017, ADR-E002)
+      accrual_runs: ['period', 'ran_at', 'balances_updated'],
     };
     const columns = await sql<{ table_name: string; column_name: string }[]>`
       select table_name, column_name from information_schema.columns
@@ -224,7 +229,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(6);
+    expect(tables).toHaveLength(7);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;
@@ -344,5 +349,46 @@ describe('decision guards — 20261126000000_decision_guards (TASK-014, R4)', ()
        where table_schema = 'public' and table_name = 'leave_balances'
          and column_name = 'updated_at'`;
     expect(column.is_nullable).toBe('YES');
+  });
+});
+
+describe('accrual ledger — 20261127000000_accrual_runs (TASK-017, ADR-E002)', () => {
+  it('has the period primary key, run time and count', async () => {
+    const columns = await sql<{ column_name: string; data_type: string; is_nullable: string }[]>`
+      select column_name, data_type, is_nullable from information_schema.columns
+       where table_schema = 'public' and table_name = 'accrual_runs'
+       order by ordinal_position`;
+    expect(columns).toEqual([
+      { column_name: 'period', data_type: 'date', is_nullable: 'NO' },
+      { column_name: 'ran_at', data_type: 'timestamp with time zone', is_nullable: 'NO' },
+      { column_name: 'balances_updated', data_type: 'integer', is_nullable: 'NO' },
+    ]);
+    const [key] = await sql<[{ columns: string }]>`
+      select string_agg(a.attname, ',') as columns
+        from pg_index i
+        join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+       where i.indrelid = 'public.accrual_runs'::regclass and i.indisprimary`;
+    expect(key.columns).toBe('period');
+  });
+
+  it('accepts only the first day of a month, once, with a non-negative count', async () => {
+    await expect(sql`insert into accrual_runs (period) values ('2030-01-15')`).rejects.toThrow(
+      /accrual_runs_period_first_of_month/,
+    );
+    await expect(
+      sql`insert into accrual_runs (period, balances_updated) values ('2030-01-01', -1)`,
+    ).rejects.toThrow(/check constraint/);
+    await sql`insert into accrual_runs (period) values ('2030-01-01')`;
+    await expect(sql`insert into accrual_runs (period) values ('2030-01-01')`).rejects.toThrow(
+      /duplicate key/,
+    );
+  });
+
+  it('keeps every run: DELETE and TRUNCATE are rejected', async () => {
+    await sql`insert into accrual_runs (period) values ('2030-02-01') on conflict do nothing`;
+    await expect(sql`delete from accrual_runs where period = '2030-02-01'`).rejects.toThrow(
+      /Hard delete is not allowed/,
+    );
+    await expect(sql`truncate accrual_runs`).rejects.toThrow(/Hard delete is not allowed/);
   });
 });

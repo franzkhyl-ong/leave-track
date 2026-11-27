@@ -65,6 +65,10 @@ insert into public.leave_balances (id, user_id, leave_type_id, balance, updated_
   ('30000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000017', '10000000-0000-4000-8000-000000000002', 5.81, '2026-11-01T02:00:00Z')
 on conflict (id) do nothing;
 
+insert into public.accrual_runs (period, ran_at, balances_updated) values
+  ('2026-11-01', '2026-11-01T02:00:00Z', 20)
+on conflict (period) do nothing;
+
 insert into public.leave_requests
   (id, user_id, leave_type_id, start_date, end_date, start_half_day, end_half_day, reason, status, decided_by, decided_at, decision_reason, is_deleted, created_at)
 values

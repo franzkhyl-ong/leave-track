@@ -142,6 +142,24 @@ Read [`AGENTS.md`](./AGENTS.md) first. Commits follow Conventional Commits; the 
 lints and formats staged files. CI runs lint, format check, typecheck, tests, build and
 `npm audit`, then applies migrations on `main` once Supabase secrets are configured.
 
+## Accrual job
+
+Monthly leave accrual (US-07) is `GET`/`POST /api/jobs/accrual`. Vercel Cron calls it daily at
+00:05 UTC (`vercel.json`). Only the first successful run of each month adds anything; later runs
+return `accrued: false`. The `accrual_runs` ledger is the record (ADR-LeaveTrack-E002).
+
+- **Vercel:** set `CRON_SECRET` (16+ characters) in the project's environment variables. Vercel Cron
+  sends it as `Authorization: Bearer …` on its own.
+- **Locally:** put `CRON_SECRET` in `.env.local`, then:
+
+  ```bash
+  curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/jobs/accrual
+  ```
+
+  The seed already counts November 2026 as accrued, so a run in that month is a no-op.
+
+Without `CRON_SECRET` the job returns 503 and does nothing; a missing or wrong token gets 401.
+
 ## Health check
 
 `GET /api/health` → `{ "success": true, "data": { "status": "ok", "checks": { "database": "not_configured" }, … } }`
