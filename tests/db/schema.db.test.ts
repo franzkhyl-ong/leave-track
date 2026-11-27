@@ -392,3 +392,46 @@ describe('accrual ledger — 20261127000000_accrual_runs (TASK-017, ADR-E002)', 
     await expect(sql`truncate accrual_runs`).rejects.toThrow(/Hard delete is not allowed/);
   });
 });
+
+describe('balance type guard — 20261127100000_balance_type_guard (TASK-018, US-08)', () => {
+  it('rejects a balance row for a type that doesn’t track one (Unpaid)', async () => {
+    await expect(
+      sql`
+        insert into leave_balances (user_id, leave_type_id, balance)
+        values (${USER_IDS.maya}, ${LEAVE_TYPE_IDS.unpaid}, 0)`,
+    ).rejects.toThrow(/Unpaid doesn't track a balance/);
+  });
+
+  it('rejects the same through an upsert, the way decisions and accrual write', async () => {
+    await expect(
+      sql`
+        insert into leave_balances (user_id, leave_type_id, balance)
+        values (${USER_IDS.maya}, ${LEAVE_TYPE_IDS.unpaid}, -1)
+        on conflict (user_id, leave_type_id) do update
+          set balance = leave_balances.balance + excluded.balance`,
+    ).rejects.toThrow(/Unpaid doesn't track a balance/);
+  });
+
+  it('rejects moving an existing balance to Unpaid', async () => {
+    await expect(
+      sql`
+        update leave_balances set leave_type_id = ${LEAVE_TYPE_IDS.unpaid}
+        where user_id = ${USER_IDS.liam} and leave_type_id = ${LEAVE_TYPE_IDS.sick}`,
+    ).rejects.toThrow(/Unpaid doesn't track a balance/);
+  });
+
+  it('still lets tracked balances change, and still allows an Unpaid policy', async () => {
+    const [row] = await sql<[{ balance: string }]>`
+      update leave_balances set balance = balance + 1
+      where user_id = ${USER_IDS.liam} and leave_type_id = ${LEAVE_TYPE_IDS.sick}
+      returning balance::text`;
+    expect(row).toBeDefined();
+    await sql`
+      insert into leave_policies (user_id, leave_type_id, accrual_per_month)
+      values (${USER_IDS.liam}, ${LEAVE_TYPE_IDS.unpaid}, 0)
+      on conflict (user_id, leave_type_id) do nothing`;
+    const [{ count }] = await sql<[{ count: number }]>`
+      select count(*)::int from leave_balances where leave_type_id = ${LEAVE_TYPE_IDS.unpaid}`;
+    expect(count).toBe(0);
+  });
+});

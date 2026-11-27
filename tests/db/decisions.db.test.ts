@@ -284,6 +284,70 @@ describe('decisions are made once (409)', () => {
   });
 });
 
+describe('TASK-018 AC1 — a decision touches only its own leave type (US-08)', () => {
+  /** Every balance row in the database, keyed by user and type, read as exact text. */
+  async function allBalances() {
+    const rows = await sql<
+      { userId: string; leaveTypeId: string; balance: string; updatedAt: Date | null }[]
+    >`
+      select user_id as "userId", leave_type_id as "leaveTypeId", balance::text as balance,
+             updated_at as "updatedAt"
+      from leave_balances`;
+    return new Map(
+      rows.map((row) => [
+        `${row.userId}/${row.leaveTypeId}`,
+        { balance: Number(row.balance), updatedAt: row.updatedAt?.toISOString() ?? null },
+      ]),
+    );
+  }
+
+  const MANAGER_PATH = { approver: daniel, requester: USER_IDS.aisha }; // Daniel's direct report
+  const HR_PATH = { approver: priya, requester: USER_IDS.sofia }; // no manager → HR decides
+
+  it.each([
+    ['Vacation', 'a manager', MANAGER_PATH, LEAVE_TYPE_IDS.vacation, '2028-03-06', false, 3],
+    ['Sick', 'a manager', MANAGER_PATH, LEAVE_TYPE_IDS.sick, '2028-03-13', false, 3],
+    ['Vacation', 'HR', HR_PATH, LEAVE_TYPE_IDS.vacation, '2028-03-20', false, 3],
+    ['Sick', 'HR', HR_PATH, LEAVE_TYPE_IDS.sick, '2028-03-27', false, 3],
+    ['Sick (half day)', 'a manager', MANAGER_PATH, LEAVE_TYPE_IDS.sick, '2028-04-03', true, 0.5],
+  ] as const)(
+    'approving %s, decided by %s, changes only that balance',
+    async (_, __, { approver, requester }, leaveTypeId, startDate, halfDay, days) => {
+      const endDate = halfDay
+        ? startDate
+        : new Date(Date.parse(`${startDate}T00:00:00Z`) + 2 * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+      const id = await submit(requester, {
+        leaveTypeId,
+        startDate,
+        endDate,
+        startHalfDay: halfDay,
+        reason: 'US-08 independence',
+      });
+      const [stored] = await sql<[{ days: number }]>`
+        select days::float8 as days from leave_requests where id = ${id}`;
+      expect(stored.days).toBe(days);
+      const before = await allBalances();
+
+      await decideLeaveRequest(approver, id, APPROVE, sql);
+
+      const after = await allBalances();
+      const own = `${requester}/${leaveTypeId}`;
+      expect(after.get(own)).toEqual({
+        balance: Math.round(((before.get(own)?.balance ?? 0) - days) * 100) / 100,
+        updatedAt: before.get(own)?.updatedAt ?? null, // a decision never moves "as of"
+      });
+      // Every other balance in the database — the requester's other types and everyone
+      // else's — is exactly as it was, and no row appeared for Unpaid.
+      after.delete(own);
+      before.delete(own);
+      expect(after).toEqual(before);
+      expect(after.has(`${requester}/${LEAVE_TYPE_IDS.unpaid}`)).toBe(false);
+    },
+  );
+});
+
 describe('balances (US-08, product decisions 2026-11-26)', () => {
   it('never creates or changes a balance for Unpaid', async () => {
     const id = await submit(USER_IDS.tomas, {

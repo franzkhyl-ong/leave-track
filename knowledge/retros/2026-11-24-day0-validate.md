@@ -334,3 +334,31 @@ Kept as is: the 503 "not configured" answer comes before the token check, so a c
 whether `CRON_SECRET` is set — a deliberate fail-closed choice with negligible impact.
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #40 One bad balance blocks the month for everyone.
+
+## TASK-018 decisions (product owner, 2026-11-27)
+
+- **Tests plus a database backstop:** `guard_balance_type` rejects any `leave_balances` row for a type
+  that doesn't track a balance (Unpaid), the way `guard_decision` backs the decision rules.
+- **Unpaid policies stay allowed:** accrual ignores them; the policies page shows "Not tracked".
+- **AC1 proved as a matrix:** Vacation and Sick × manager and HR deciders, plus a Sick half day —
+  every other balance in the database unchanged.
+- **AC2 proved in the data layer and over HTTP;** no new e2e case.
+- **No application code changes:** decisions, submit and accrual already followed the rule.
+
+## TASK-018 VALIDATE (2026-11-27)
+
+- AC1/AC2 pass against real Postgres: approving Vacation or Sick (by a manager or by HR, and a Sick
+  half day) moves only that balance — every other row in the database is unchanged; a month of
+  Unpaid submits with no warning and no balance write, even with an overdrawn Vacation and a stray
+  Unpaid policy, and doesn't count against Vacation's warning. Over HTTP: 201, warning null.
+- Mutation check: 9 changes — a decision writing a sibling type; an Unpaid decision writing a
+  balance and accrual ignoring `tracks_balance` (each with the trigger on and off); a warning on
+  Unpaid; pending Unpaid counted against Vacation; the trigger removed; the trigger on insert only —
+  each fails a test. Pattern: `knowledge/patterns/implement-and-test.md` step 8d.
+- The new migration applies on a seeded database (e2e reset) and every write path still works:
+  122 DB tests, 20 e2e.
+
+## Backlog — TASK-018
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #41 Changing `leave_types.tracks_balance` isn't
+guarded. Closed: none.

@@ -61,7 +61,8 @@ auditable, 3-year-retained decision record.
    same transaction as the balance updates (ADR-LeaveTrack-E002, Accepted; `lib/data/accrual.ts`).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
 6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
-   balance; Unpaid (`tracks_balance = false`) is never balance-checked.
+   balance; Unpaid (`tracks_balance = false`) is never balance-checked and never has a balance row —
+   the `guard_balance_type` trigger rejects one. Unpaid policies are allowed and ignored.
 
 ## Backend standards
 

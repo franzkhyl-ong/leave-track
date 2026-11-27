@@ -56,6 +56,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    connection (a row lock, or `lock table … in share row exclusive mode` to block writes but not
    reads), start both contenders, poll `pg_stat_activity` until both show `wait_event_type = 'Lock'`,
    then release. Prove it with the mutation the lock exists to stop.
+   8d. **Mutate with the backstop on and off.** When a database trigger backs up an application rule
+   (`guard_decision`, `guard_balance_type`), the trigger alone makes most app-level mutations fail —
+   which proves the trigger, not the tests. Run each app-level mutation a second time with the
+   trigger removed, so the tests of the rule itself are proven too (TASK-018).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

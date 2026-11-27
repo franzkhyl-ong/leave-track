@@ -82,6 +82,9 @@ if (rows.length === 0)
   still be `pending` (else 409) → update → balance (own leave type only, tracked types only, by the
   stored `days`) → audit row. The race test holds the row lock from a second connection
   (`tests/db/decisions.db.test.ts`).
+- Only types with `tracks_balance` have balance rows; the `guard_balance_type` trigger rejects any
+  other (TASK-018). Write balances with a `join leave_types … and tracks_balance` (or check the
+  locked request's `tracksBalance`), so the trigger stays a backstop, never the first line.
 - Balance writes outside accrual never touch `leave_balances.updated_at` — it is the "as of the last
   accrual" date. A row created by a decision has `updated_at = null` (never accrued).
 - The accrual job (`runMonthlyAccrual`, TASK-017) runs in one transaction: claim the month in

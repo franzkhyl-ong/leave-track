@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppError } from '@/lib/api/errors';
+import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { submitLeaveRequest } from '@/lib/data/leave-requests';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { countLeaveDays } from '@/lib/utils/dates';
@@ -127,6 +128,49 @@ describe('AC3 — over-balance warns but still submits', () => {
       endDate: '2027-06-30',
     });
     expect(result.warning).toBeNull();
+  });
+});
+
+describe('TASK-018 AC2 — Unpaid is never blocked by a balance check (US-08)', () => {
+  it('submits a month of Unpaid with an overdrawn Vacation and a stray Unpaid policy', async () => {
+    // Grace: Vacation overdrawn, and an Unpaid policy HR set by mistake (allowed, and ignored).
+    await sql`
+      update leave_balances set balance = -4
+      where user_id = ${USER_IDS.grace} and leave_type_id = ${LEAVE_TYPE_IDS.vacation}`;
+    await sql`
+      insert into leave_policies (user_id, leave_type_id, accrual_per_month)
+      values (${USER_IDS.grace}, ${LEAVE_TYPE_IDS.unpaid}, 2)`;
+    const vacationBefore = (await getBalanceSummaries(USER_IDS.grace, sql)).find(
+      (b) => b.leaveType.id === LEAVE_TYPE_IDS.vacation,
+    )!;
+    const balancesBefore = await sql`
+      select leave_type_id, balance, updated_at from leave_balances
+      where user_id = ${USER_IDS.grace} order by leave_type_id`;
+
+    const unpaid = await submit(USER_IDS.grace, {
+      leaveTypeId: LEAVE_TYPE_IDS.unpaid,
+      startDate: '2028-01-03',
+      endDate: '2028-01-31',
+    });
+    expect(unpaid.request.status).toBe('pending');
+    expect(unpaid.warning).toBeNull();
+    // Submitting writes no balance — not even an Unpaid row.
+    expect(
+      await sql`
+        select leave_type_id, balance, updated_at from leave_balances
+        where user_id = ${USER_IDS.grace} order by leave_type_id`,
+    ).toEqual(balancesBefore);
+
+    // And the pending Unpaid days never count against Vacation's warning.
+    const vacation = await submit(USER_IDS.grace, {
+      startDate: '2028-02-01',
+      endDate: '2028-02-01',
+    });
+    expect(vacation.warning).toEqual({
+      leaveTypeName: 'Vacation',
+      requested: 1,
+      remaining: vacationBefore.confirmed! - vacationBefore.pending,
+    });
   });
 });
 

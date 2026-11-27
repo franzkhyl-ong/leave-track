@@ -124,6 +124,20 @@ describe('POST /api/leave-requests', () => {
     });
   });
 
+  it('submits Unpaid with no balance check of its own — 201, warning null (TASK-018 AC2)', async () => {
+    getBalanceSummaries.mockClear();
+    const unpaid = { ...valid, leaveTypeId: LEAVE_TYPE_IDS.unpaid, endDate: '2027-01-29' };
+    const response = await post(unpaid);
+    expect(response.status).toBe(201);
+    expect((await response.json()).data.warning).toBeNull();
+    expect(submitLeaveRequest).toHaveBeenCalledWith(
+      USER_IDS.maya,
+      expect.objectContaining({ leaveTypeId: LEAVE_TYPE_IDS.unpaid }),
+    );
+    // The only balance logic is in lib/data, which skips untracked types; the route reads none.
+    expect(getBalanceSummaries).not.toHaveBeenCalled();
+  });
+
   it('is open to every role — managers and HR take leave too', async () => {
     for (const role of ['manager', 'hr_admin']) {
       cookieJar.role = role;
