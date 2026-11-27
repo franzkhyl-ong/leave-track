@@ -38,10 +38,10 @@ export function AuditFilters({ employees, values }: AuditFiltersProps) {
           </Select>
         )}
       </FormField>
-      <FormField id="audit-from" label="From">
+      <FormField id="audit-from" label="From" hint="UTC; this day is included">
         {(control) => <DateField {...control} name="from" defaultValue={values.from ?? ''} />}
       </FormField>
-      <FormField id="audit-to" label="To">
+      <FormField id="audit-to" label="To" hint="UTC; this day is included">
         {(control) => <DateField {...control} name="to" defaultValue={values.to ?? ''} />}
       </FormField>
       <div className="flex gap-2 sm:col-span-2 xl:col-span-1">

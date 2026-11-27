@@ -37,7 +37,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    dev database from the seed afterwards. When an action removes the element that has focus (a decided
    card leaving the queue), check where focus lands: move it to the status notice (`tabIndex={-1}`),
    never leave it on `<body>` (TASK-014). In the CDP driver, wrap `Runtime.evaluate` conditions in
-   `!!(…)` — returning a DOM node fails with "Object reference chain is too long".
+   `!!(…)` — returning a DOM node fails with "Object reference chain is too long". To check text in
+   server HTML with `curl | grep`, strip React's `<!-- -->` separators first (`sed 's/<!-- -->//g'`).
+   States the seed can't reach (a capped list) can be staged by inserting rows into the dev database
+   (`audit_log` allows inserts), auditing, then reseeding (TASK-015).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

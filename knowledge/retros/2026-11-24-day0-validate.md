@@ -188,3 +188,34 @@ No critical/high findings. Fixed (low):
   handler keeps the list from the click); the fallback "Request approved." now covers it anyway.
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #33 Two sources of a user's role (trigger vs session).
+
+## TASK-015 decisions (product owner, 2026-11-27)
+
+- **One event log** for the page and `GET /api/audit/:userId`: each submitted / approved / rejected row,
+  with who and when, carries its request's status, `decided_by`, decider and `decided_at` (US-05 AC1).
+- **The page** queries `lib/data` directly (All employees or one, plus dates); the API is per employee
+  (unknown → 404, bad ID → 400, not HR → 403).
+- **Newest 500**, with "Showing the newest 500 of N — narrow by employee or dates" (paging: #22).
+- **Dates are UTC calendar days**, both ends included; the filter hint says so.
+- **AC2 shown in the UI:** "N deleted requests are kept on record but left out of this report."
+- **#27 and #21 done here:** the HR dashboard panel and the policies page read Postgres; no page reads
+  mock data. `lib/mock` keeps only the fixtures and the mock sign-in user.
+- **"By (current role)"** — the role is today's; recording it at the time is #34.
+
+## TASK-015 VALIDATE (2026-11-27)
+
+- AC1/AC2 pass (DB tests, live API, browser). Closed #21, #27 (see the backlog's Resolved).
+- Browser: 120-load regression on real data (0 issues; HR tiles match the seed: 5 pending across all
+  teams, 15 audit records, 2 decided this month). Audit report states — all employees, one employee
+  with a retained deletion, an invalid date range (error alert), and a capped report (600 extra rows
+  staged: "Showing the newest 500 of 615") — plus policies and the HR dashboard × 5 widths ×
+  light/dark: 0 issues. No database: audit API 503; audit, policies and the HR panel show error
+  alerts.
+- Mutation check: 10 guards (soft-delete exclusion, employee filter, inclusive end date, UTC bounds,
+  cap, retained count, org stats, "no policy" ≠ 0, the API's HR guard and 404) — each fails a
+  specific test.
+
+## Backlog — TASK-015
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #34 Actor's role at the time · #35 "Your" in
+org-wide error messages. Closed: #21, #27.

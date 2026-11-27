@@ -86,7 +86,13 @@ if (rows.length === 0)
   accrual" date. A row created by a decision has `updated_at = null` (never accrued).
 - Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
   second copy of the columns.
-- Audit reports read soft-deleted-excluded rows; nothing ever purges.
+- Audit reports read soft-deleted-excluded rows; nothing ever purges. The report (`lib/data/audit.ts`)
+  counts the excluded ones separately (`retainedDeleted`) so HR can see they still exist.
+- Date filters are UTC calendar days, both ends included:
+  `occurred_at >= ($from::date)::timestamp at time zone 'UTC'` and
+  `occurred_at < ($to::date + 1)::timestamp at time zone 'UTC'` — index-friendly, no casts on the column.
+- Unbounded lists get a cap plus `count(*) over ()` for the true total (window functions run before
+  `LIMIT`), and the UI says when it is showing only the newest N.
 
 ## Database & migrations
 

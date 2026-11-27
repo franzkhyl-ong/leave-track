@@ -77,7 +77,9 @@ export function PolicyTable({
       cell: (row) => {
         const accrual = row.accruals[type.id];
         return accrual === null || accrual === undefined ? (
-          <span className="text-fg-muted">{type.tracksBalance ? 'No policy' : 'Not tracked'}</span>
+          <span className="text-fg-muted">
+            {type.tracksBalance ? 'No policy assigned' : 'Not tracked'}
+          </span>
         ) : (
           <span className="tabular-nums">{formatNumber(accrual)} d</span>
         );

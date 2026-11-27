@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ApprovalQueue } from '@/components/leave/approval-queue';
-import { AuditTable } from '@/components/leave/audit-table';
+import { AuditReportNotes, AuditTable, formatRecordCount } from '@/components/leave/audit-table';
 import { BalanceGrid } from '@/components/leave/balance-grid';
 import { PolicyTable } from '@/components/leave/policy-table';
 import { RequestList } from '@/components/leave/request-list';
@@ -76,5 +76,57 @@ describe('ApprovalQueue empty state', () => {
     );
     expect(screen.getByText(/people without a manager/i)).toBeInTheDocument();
     expect(screen.queryByText(/direct reports/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('audit report notes (TASK-015)', () => {
+  it('says nothing when the report is complete and nothing was deleted', () => {
+    const { container } = render(<AuditReportNotes />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('explains the cap and the retained deleted requests (US-05 AC2)', () => {
+    render(<AuditReportNotes truncated retainedDeleted={2} />);
+    expect(screen.getByText(/only the newest records are shown/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('2 deleted requests are kept on record but left out of this report.'),
+    ).toBeInTheDocument();
+  });
+
+  it('still shows retained deletions when no records match', () => {
+    render(<AuditTable entries={[]} retainedDeleted={1} />);
+    expect(screen.getByText(/no matching records/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('1 deleted request is kept on record but left out of this report.'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts records, and says when only the newest are shown', () => {
+    expect(formatRecordCount(1, 1)).toBe('1 record');
+    expect(formatRecordCount(12, 12)).toBe('12 records');
+    expect(formatRecordCount(500, 1234)).toBe('Showing the newest 500 of 1,234 records');
+  });
+});
+
+describe('PolicyTable (#21)', () => {
+  it('shows "No policy assigned" for a tracked type, never a 0', () => {
+    render(
+      <PolicyTable
+        rows={[
+          {
+            user: { id: 'u1', name: 'New Starter', email: 'new@example.com', role: 'employee' },
+            managerName: null,
+            accruals: { vacation: null, unpaid: null },
+          },
+        ]}
+        leaveTypes={[
+          { id: 'vacation', name: 'Vacation', tracksBalance: true },
+          { id: 'unpaid', name: 'Unpaid', tracksBalance: false },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText('No policy assigned').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Not tracked').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^0 d$/)).not.toBeInTheDocument();
   });
 });

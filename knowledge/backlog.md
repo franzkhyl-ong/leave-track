@@ -11,16 +11,9 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-26 (TASK-014). Next: #34.
+Last updated: 2026-11-27 (TASK-015). Next: #36.
 
 ## Scheduled with a task
-
-### TASK-015 — HR audit report
-
-| ID  | Item                                                                                                                                                                                     | From          |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| #27 | **HR dashboard org panel is mock** ("Pending requests", "Decided this month", headcount, audit records). It can disagree with HR's real approvals badge. Absorbs #20 and the rest of #6. | TASK-012, 013 |
-| #21 | **"0 days" vs "no policy".** A tracked type with no balance row reads as a real 0. Show "No policy assigned" on the HR policies page.                                                    | TASK-012      |
 
 ### TASK-017 — monthly accrual
 
@@ -58,23 +51,25 @@ Last updated: 2026-11-26 (TASK-014). Next: #34.
 
 ## Data & API
 
-| ID  | Item                                                                                                                                                                       | From     |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it.                             | TASK-012 |
-| #23 | **Leave-type order relies on seeded IDs** (`order by leave_types.id`). Add a `sort_order` column (or order by name) when HR can create leave types.                        | TASK-012 |
-| #25 | **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is ever exposed through the API.                                     | TASK-012 |
-| #29 | **Approvals page counts pending twice** (layout badge + page query). Two cheap queries; only share them if the page gets heavier.                                          | TASK-013 |
-| R6  | **Seed uses `on conflict (id)` only**; an email or `(user_id, leave_type_id)` collision aborts a re-run. Use bare `on conflict do nothing` and update the seed-sync regex. | Review 1 |
+| ID  | Item                                                                                                                                                                                                                                    | From     |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it. The audit report is capped at the newest 500 (TASK-015); page it with the same approach. | TASK-012 |
+| #34 | **Actor's role at the time.** The audit report shows each actor's _current_ role (`users.role`). If Legal needs the role when they acted, record it in `audit_log` (migration + ADR).                                                   | TASK-015 |
+| #23 | **Leave-type order relies on seeded IDs** (`order by leave_types.id`). Add a `sort_order` column (or order by name) when HR can create leave types.                                                                                     | TASK-012 |
+| #25 | **`getMyRequests({ limit: 0 })` returns everything.** No caller passes 0; validate `limit >= 1` if it is ever exposed through the API.                                                                                                  | TASK-012 |
+| #29 | **Approvals page counts pending twice** (layout badge + page query). Two cheap queries; only share them if the page gets heavier.                                                                                                       | TASK-013 |
+| R6  | **Seed uses `on conflict (id)` only**; an email or `(user_id, leave_type_id)` collision aborts a re-run. Use bare `on conflict do nothing` and update the seed-sync regex.                                                              | Review 1 |
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                       | From          |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together. | TASK-012, 013 |
-| #28 | See #24 (Approvals tabs).                                                                                                                                                                                  | TASK-013      |
-| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                            | TASK-014      |
-| #3  | **Date input locale.** Native date pickers follow the browser locale (e.g. `mm/dd/yyyy`) while the app formats en-GB. Decide a locale strategy before launch.                                              | Day 0         |
-| #5  | **BottomNav centring** — the raised "New" tab is centred only with 5 tabs. Managers and HR (since TASK-013) have 5; employees have 4, so it sits off-centre.                                               | Day 0         |
+| ID  | Item                                                                                                                                                                                                                                                | From          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together.                                          | TASK-012, 013 |
+| #28 | See #24 (Approvals tabs).                                                                                                                                                                                                                           | TASK-013      |
+| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                                                                     | TASK-014      |
+| #35 | **"Your" in org-wide error messages.** `loadOrError` says "…so your audit report / leave policies / organisation summary can't be shown". Fine for personal data, odd for HR's org-wide pages. Let callers pass the full phrase (or an owner word). | TASK-015      |
+| #3  | **Date input locale.** Native date pickers follow the browser locale (e.g. `mm/dd/yyyy`) while the app formats en-GB. Decide a locale strategy before launch.                                                                                       | Day 0         |
+| #5  | **BottomNav centring** — the raised "New" tab is centred only with 5 tabs. Managers and HR (since TASK-013) have 5; employees have 4, so it sits off-centre.                                                                                        | Day 0         |
 
 ## Decisions pending
 
@@ -86,18 +81,20 @@ Last updated: 2026-11-26 (TASK-014). Next: #34.
 
 ## Resolved
 
-| ID    | Item                                                                                    | Closed by          |
-| ----- | --------------------------------------------------------------------------------------- | ------------------ |
-| #13   | HR decides requests from people with no manager                                         | TASK-014           |
-| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger      | TASK-014           |
-| #15   | Approval decrements by the stored `leave_requests.days`                                 | TASK-014           |
-| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)               | TASK-014           |
-| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27 | TASK-013 (b15c143) |
-| #8    | Working-day rule — calendar days with half days                                         | TASK-011 (ec55d8d) |
-| #19   | Pre-submit balance warning read mock balances                                           | TASK-012 (a7b6375) |
-| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27      | TASK-013 (b15c143) |
-| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds    | 9f11de9            |
-| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock          | 927afa3            |
+| ID    | Item                                                                                         | Closed by          |
+| ----- | -------------------------------------------------------------------------------------------- | ------------------ |
+| #21   | "0 days" vs "no policy" — the policies page reads Postgres and shows "No policy assigned"    | TASK-015           |
+| #27   | HR dashboard org panel is real (pending across all teams, decided this month, audit records) | TASK-015           |
+| #13   | HR decides requests from people with no manager                                              | TASK-014           |
+| #14   | No self-approval — enforced by the decision scope and the `guard_decision` trigger           | TASK-014           |
+| #15   | Approval decrements by the stored `leave_requests.days`                                      | TASK-014           |
+| R4    | DB guard on status transitions and the decider (`guard_decision` trigger)                    | TASK-014           |
+| #6    | Time-relative mock data — "Out this week" is real since TASK-013; the rest moved to #27      | TASK-013 (b15c143) |
+| #8    | Working-day rule — calendar days with half days                                              | TASK-011 (ec55d8d) |
+| #19   | Pre-submit balance warning read mock balances                                                | TASK-012 (a7b6375) |
+| #20   | Dashboard mixes real and mock data — only the HR org panel is left, tracked as #27           | TASK-013 (b15c143) |
+| R1–R3 | Forged mock cookie, open redirect, mock auth on by default in unlabelled prod builds         | 9f11de9            |
+| C1–C3 | TASK-011 review: 403 for missing account, form reset, `FOR NO KEY UPDATE` lock               | 927afa3            |
 
 ## Notes (no action)
 

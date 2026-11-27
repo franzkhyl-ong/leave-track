@@ -17,13 +17,12 @@ import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
+import { getOrgStats } from '@/lib/data/audit';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
-// The HR org panel stays on mock data until TASK-015 (audit).
-import { getOrgStats } from '@/lib/mock';
-import { type ISODate } from '@/lib/types/domain';
+import { type ISODate, type OrgStats } from '@/lib/types/domain';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -137,31 +136,43 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
   );
 }
 
-function HrSummary() {
-  const stats = getOrgStats();
+async function HrSummary() {
+  const stats = await loadOrError(() => getOrgStats(), 'organisation summary');
   return (
     <section aria-labelledby="org-heading" className="mb-8">
       <h2 id="org-heading" className="sr-only">
         Organisation
       </h2>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile label="Headcount" value={stats.headcount} icon={Users} />
-        <StatTile label="Pending requests" value={stats.pending} icon={Hourglass} />
-        <StatTile
-          label="Audit records"
-          value={stats.auditEntries}
-          hint="Run a report"
-          href="/audit"
-          icon={FileClock}
-        />
-        <StatTile
-          label="Decided this month"
-          value={stats.decidedThisMonth}
-          hint="Manage policies"
-          href="/policies"
-          icon={SlidersHorizontal}
-        />
-      </div>
+      {stats.data ? <OrgTiles stats={stats.data} /> : null}
+      {stats.error ? (
+        <Alert variant="error" title="Couldn’t load the organisation summary">
+          {stats.error}
+        </Alert>
+      ) : null}
     </section>
+  );
+}
+
+function OrgTiles({ stats }: { stats: OrgStats }) {
+  return (
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatTile label="Headcount" value={stats.headcount} icon={Users} />
+      {/* Every team's pending requests — HR's own queue is the Approvals badge. */}
+      <StatTile label="Pending (all teams)" value={stats.pending} icon={Hourglass} />
+      <StatTile
+        label="Audit records"
+        value={stats.auditEntries}
+        hint="Run a report"
+        href="/audit"
+        icon={FileClock}
+      />
+      <StatTile
+        label="Decided this month"
+        value={stats.decidedThisMonth}
+        hint="Manage policies"
+        href="/policies"
+        icon={SlidersHorizontal}
+      />
+    </div>
   );
 }

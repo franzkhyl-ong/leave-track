@@ -156,9 +156,43 @@ export interface LeaveRequestView extends LeaveRequest {
 }
 
 export interface AuditEntryView extends AuditLogEntry {
+  /** `role` is the actor's current role, not necessarily their role when they acted. */
   actor: Pick<User, 'id' | 'name' | 'role'>;
   employee: Pick<User, 'id' | 'name'>;
-  request: Pick<LeaveRequest, 'startDate' | 'endDate' | 'status'> & { leaveType: LeaveType };
+  /** The request as it stands now — its status and decision (US-05 AC1). */
+  request: Pick<
+    LeaveRequest,
+    'id' | 'startDate' | 'endDate' | 'status' | 'decidedBy' | 'decidedAt'
+  > & {
+    leaveType: LeaveType;
+    decider: Pick<User, 'id' | 'name'> | null;
+  };
+}
+
+/** The HR audit report (TASK-015): newest first, capped, soft-deleted requests excluded. */
+export interface AuditReport {
+  entries: AuditEntryView[];
+  /** Entries matching the filters before the cap. */
+  total: number;
+  /** `true` when `total` is larger than `entries.length`. */
+  truncated: boolean;
+  /** Soft-deleted requests that match the filters: kept on record, left out of the report. */
+  retainedDeleted: number;
+}
+
+/** `data` of a 200 from GET /api/audit/:userId. */
+export interface AuditReportResult extends AuditReport {
+  employee: Pick<User, 'id' | 'name'>;
+}
+
+/** The HR dashboard's organisation panel. Counts exclude soft-deleted requests. */
+export interface OrgStats {
+  headcount: number;
+  /** Pending requests across every team — not only HR's own queue. */
+  pending: number;
+  /** Requests decided in the current UTC month. */
+  decidedThisMonth: number;
+  auditEntries: number;
 }
 
 export interface PolicyRow {

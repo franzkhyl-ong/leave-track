@@ -12,6 +12,7 @@ import {
   type AuditEntryView,
 } from '@/lib/types/domain';
 import { formatDateRange, formatDateTime } from '@/lib/utils/dates';
+import { formatNumber } from '@/lib/utils/format';
 
 const ACTION_VARIANT: Record<AuditAction, BadgeProps['variant']> = {
   submitted: 'info',
@@ -52,7 +53,8 @@ const columns: Column<AuditEntryView>[] = [
   },
   {
     key: 'actor',
-    header: 'By',
+    // The role is the person's role today, not necessarily when they acted (backlog #34).
+    header: 'By (current role)',
     cell: (row) => (
       <span>
         {row.actor.name}
@@ -62,13 +64,52 @@ const columns: Column<AuditEntryView>[] = [
   },
 ];
 
-interface AuditTableProps {
+/** "12 records", or "Showing the newest 500 of 1,234 records" when the report is capped. */
+export function formatRecordCount(shown: number, total: number): string {
+  const noun = total === 1 ? 'record' : 'records';
+  return shown < total
+    ? `Showing the newest ${formatNumber(shown)} of ${formatNumber(total)} ${noun}`
+    : `${formatNumber(total)} ${noun}`;
+}
+
+interface AuditReportNotesProps {
+  truncated?: boolean;
+  retainedDeleted?: number;
+}
+
+/** What the report leaves out: older entries past the cap, and soft-deleted requests (US-05 AC2). */
+export function AuditReportNotes({
+  truncated = false,
+  retainedDeleted = 0,
+}: AuditReportNotesProps) {
+  if (!truncated && retainedDeleted === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 border-t border-border px-4 py-3 text-sm text-fg-muted md:px-6">
+      {truncated ? <p>Only the newest records are shown — narrow by employee or dates.</p> : null}
+      {retainedDeleted > 0 ? (
+        <p>
+          {retainedDeleted === 1
+            ? '1 deleted request is kept on record but left out of this report.'
+            : `${formatNumber(retainedDeleted)} deleted requests are kept on record but left out of this report.`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+interface AuditTableProps extends AuditReportNotesProps {
   entries: AuditEntryView[];
   isLoading?: boolean;
   error?: string | null;
 }
 
-export function AuditTable({ entries, isLoading = false, error = null }: AuditTableProps) {
+export function AuditTable({
+  entries,
+  isLoading = false,
+  error = null,
+  truncated,
+  retainedDeleted,
+}: AuditTableProps) {
   if (error) {
     return (
       <div className="p-4 md:p-6">
@@ -89,19 +130,25 @@ export function AuditTable({ entries, isLoading = false, error = null }: AuditTa
   }
   if (entries.length === 0) {
     return (
-      <EmptyState
-        icon={FileSearch}
-        title="No matching records"
-        description="Try a different employee or a wider date range."
-      />
+      <>
+        <EmptyState
+          icon={FileSearch}
+          title="No matching records"
+          description="Try a different employee or a wider date range."
+        />
+        <AuditReportNotes retainedDeleted={retainedDeleted} />
+      </>
     );
   }
   return (
-    <ResponsiveTable
-      caption="Leave decision audit trail"
-      columns={columns}
-      rows={entries}
-      getRowKey={(row) => row.id}
-    />
+    <>
+      <ResponsiveTable
+        caption="Leave decision audit trail"
+        columns={columns}
+        rows={entries}
+        getRowKey={(row) => row.id}
+      />
+      <AuditReportNotes truncated={truncated} retainedDeleted={retainedDeleted} />
+    </>
   );
 }

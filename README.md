@@ -3,8 +3,8 @@
 Self-service leave management: employees request leave and check balances, managers approve
 their direct reports' requests, and HR gets an auditable decision record.
 
-> **Status: Day 0 scaffold.** The UI runs on sample data with a **mock sign-in** — pick any role
-> on `/login`. Real authentication and database wiring land in Day 1 (see `docs/dev-tasks/`).
+> **Status: Day 1 in progress.** Every page reads Postgres (see below); sign-in is still a **mock** —
+> pick any role on `/login`. Real authentication lands in Day 1 (see `docs/dev-tasks/`).
 
 ## Quick start
 
@@ -59,8 +59,8 @@ optional on Day 0 and documented in that file; `lib/env.ts` validates them at ru
 "My balance" / "Recent requests" read Postgres, and submitting writes to it (TASK-011/012).
 Without `DATABASE_URL` those pages show a "The database isn't configured" error state instead.
 Approvals, the nav badge and the manager dashboard read Postgres too (TASK-013), and approving or
-rejecting writes the decision, the balance change and the audit row (TASK-014). Only the audit,
-policy and HR dashboard panels still read mock data until TASK-015.
+rejecting writes the decision, the balance change and the audit row (TASK-014). The HR audit
+report, leave policies and HR dashboard panel read it as well (TASK-015) — no page reads mock data.
 The mock users' IDs match the seed, so sign in with any role once the database is seeded.
 
 With the Supabase CLI:
@@ -115,7 +115,7 @@ components/leave     Domain components (balance card, request form, approval car
 lib/auth             Route rules (proxy + pages) and session helpers
 lib/api              Error codes, response envelope, route wrapper
 lib/db               Pooled Postgres client (lazy)
-lib/mock             Day 0 fixtures + selectors (mirrors supabase/seed.sql)
+lib/mock             Fixtures (generate supabase/seed.sql) + the mock sign-in user per role
 proxy.ts             Route guard (Next.js 16 proxy)
 supabase/            Migrations, seed, CLI config
 knowledge/           Standards, design system, prompt templates, patterns
