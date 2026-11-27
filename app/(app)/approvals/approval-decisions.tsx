@@ -11,6 +11,7 @@ import { formatDays } from '@/lib/utils/format';
 import { type DecisionPayload } from '@/lib/validation/decision';
 
 const NETWORK_ERROR = 'We couldn’t reach LeaveTrack. Check your connection and try again.';
+const UNREADABLE_RESPONSE = 'Something went wrong. Please try again.';
 
 export type DecisionResponse =
   { ok: true; outcome: DecisionOutcome } | { ok: false; code?: string; error: string };
@@ -20,16 +21,22 @@ export async function postDecision(
   requestId: string,
   payload: DecisionPayload,
 ): Promise<DecisionResponse> {
-  let body: ApiResponse<DecisionOutcome>;
+  let response: Response;
   try {
-    const response = await fetch(`/api/leave-requests/${encodeURIComponent(requestId)}/decision`, {
+    response = await fetch(`/api/leave-requests/${encodeURIComponent(requestId)}/decision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    body = (await response.json()) as ApiResponse<DecisionOutcome>;
   } catch {
     return { ok: false, error: NETWORK_ERROR };
+  }
+  let body: ApiResponse<DecisionOutcome>;
+  try {
+    body = (await response.json()) as ApiResponse<DecisionOutcome>;
+  } catch {
+    // The server answered, but not with our envelope (e.g. a proxy's 502 HTML page).
+    return { ok: false, error: UNREADABLE_RESPONSE };
   }
   if (body.success) return { ok: true, outcome: body.data };
   if (body.error.code === 'UNAUTHORIZED') {
@@ -42,7 +49,9 @@ export async function postDecision(
   return { ok: false, code: body.error.code, error: body.error.message };
 }
 
-function successMessage(request: TeamRequestView, outcome: DecisionOutcome): string {
+function successMessage(request: TeamRequestView | undefined, outcome: DecisionOutcome): string {
+  // The list may have been refreshed while the decision was in flight.
+  if (!request) return outcome.status === 'approved' ? 'Request approved.' : 'Request rejected.';
   const whose = `${request.requester.name}’s ${request.leaveType.name} request`;
   if (outcome.status === 'rejected') return `Rejected ${whose}. Their balance hasn’t changed.`;
   return outcome.balance === null
@@ -78,7 +87,7 @@ export function ApprovalDecisions({ requests, variant, ...queueProps }: Approval
     const request = requests.find((item) => item.id === requestId);
     const result = await postDecision(requestId, payload);
     if (result.ok) {
-      if (request) setNotice({ variant: 'success', text: successMessage(request, result.outcome) });
+      setNotice({ variant: 'success', text: successMessage(request, result.outcome) });
       // The card leaves the pending list; the notice above keeps the outcome on screen.
       router.refresh();
       return { ok: true };
@@ -94,9 +103,10 @@ export function ApprovalDecisions({ requests, variant, ...queueProps }: Approval
   const pending = variant === 'pending';
   return (
     <>
+      {/* The one live region for decision outcomes: it stays mounted, so its changes are announced. */}
       <div ref={noticeRef} tabIndex={-1} aria-live="polite" aria-atomic="true">
         {notice ? (
-          <Alert variant={notice.variant} className="mb-4">
+          <Alert variant={notice.variant} live={false} className="mb-4">
             {notice.text}
           </Alert>
         ) : null}

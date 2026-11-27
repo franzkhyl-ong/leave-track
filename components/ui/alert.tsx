@@ -27,13 +27,25 @@ interface AlertProps extends VariantProps<typeof alertVariants> {
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /**
+   * `false` drops the alert/status role — for an Alert placed inside a live region that already
+   * announces it (one announcement, not two).
+   */
+  live?: boolean;
 }
 
-export function Alert({ variant = 'info', title, children, action, className }: AlertProps) {
+export function Alert({
+  variant = 'info',
+  title,
+  children,
+  action,
+  className,
+  live = true,
+}: AlertProps) {
   const Icon = ICONS[variant ?? 'info'];
   return (
     <div
-      role={variant === 'error' ? 'alert' : 'status'}
+      role={live ? (variant === 'error' ? 'alert' : 'status') : undefined}
       className={cn(alertVariants({ variant }), className)}
     >
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />

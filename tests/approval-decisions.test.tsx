@@ -104,6 +104,17 @@ describe('postDecision', () => {
     const result = await postDecision(REQUEST_ID, { decision: 'approve' });
     expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/couldn’t reach/) });
   });
+
+  it('doesn’t blame the connection when the server answers with something other than JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502 })),
+    );
+    expect(await postDecision(REQUEST_ID, { decision: 'approve' })).toEqual({
+      ok: false,
+      error: 'Something went wrong. Please try again.',
+    });
+  });
 });
 
 describe('ApprovalDecisions', () => {
@@ -121,7 +132,31 @@ describe('ApprovalDecisions', () => {
     ).toBeInTheDocument();
     expect(refresh).toHaveBeenCalledTimes(1);
     // The card is about to leave the queue: focus moves to the notice, not the page top.
-    expect(screen.getByRole('status').parentElement).toHaveFocus();
+    const region = screen.getByText(/^Approved Maya Patel/).closest('[aria-live]');
+    expect(region).toHaveFocus();
+    // One announcement: the live region, not a second status role inside it.
+    expect(within(region as HTMLElement).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('still confirms a decision when the list changed while it was in flight', async () => {
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise<Response>((done) => (resolve = done))),
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(<ApprovalDecisions requests={[request()]} variant="pending" />);
+
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    rerender(<ApprovalDecisions requests={[]} variant="pending" />);
+    resolve(new Response(JSON.stringify(success('approved', 2)), { status: 200 }));
+
+    // The handler keeps the list from the click, so the confirmation still names the request.
+    expect(
+      await screen.findByText(
+        'Approved Maya Patel’s Vacation request. Their Vacation balance is now 2 days.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('rejects with the reason from the dialog', async () => {

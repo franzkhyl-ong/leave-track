@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-26 (TASK-014). Next: #33.
+Last updated: 2026-11-26 (TASK-014). Next: #34.
 
 ## Scheduled with a task
 
@@ -30,11 +30,12 @@ Last updated: 2026-11-26 (TASK-014). Next: #33.
 
 ## Security & hardening
 
-| ID  | Item                                                                                                                                                                                                                                          | From     |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                                                                              | Day 0    |
-| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests` (and the decision endpoint). Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.                                                     | TASK-011 |
-| R5  | **App connects as the table owner**, which can disable triggers or set `session_replication_role=replica`. Use a dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log`. Deferred to Day 1 DB setup (decision 2026-11-26). | Review 1 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                        | From            |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                                                                                                                                                                                            | Day 0           |
+| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests` (and the decision endpoint). Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.                                                                                                                                                                   | TASK-011        |
+| R5  | **App connects as the table owner**, which can disable triggers or set `session_replication_role=replica`. Use a dedicated non-owner role and revoke UPDATE/DELETE/TRUNCATE on `audit_log`. Deferred to Day 1 DB setup (decision 2026-11-26).                                                                                                               | Review 1        |
+| #33 | **Two sources of a user's role.** The `guard_decision` trigger checks the decider's `users.role` (database); the app scopes by the session role. They agree today (mock users are seeded with matching roles). When Day 1 auth replaces the session, derive the role from `users` — or test that the two match — so the API and the trigger can't disagree. | Review TASK-014 |
 
 ## Reliability & operations
 

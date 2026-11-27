@@ -175,3 +175,16 @@ Logged in [`knowledge/backlog.md`](../backlog.md): #28 Approvals tab counts show
 Logged in [`knowledge/backlog.md`](../backlog.md): #31 Real notifications · #32 Reject dialog focuses its
 first button, not the reason field. Closed: #13, #14, #15, R4. Moved: R5 to Security (Day 1), #26 to
 Decisions.
+
+## Code review — TASK-014 (2026-11-27, after commit ad78669)
+
+No critical/high findings. Fixed (low):
+
+- The decision notice was announced twice: an `aria-live` wrapper around an `Alert` that also had
+  `role="status"`. `Alert` takes `live={false}`; the persistent wrapper is the one live region.
+- A non-JSON reply (e.g. a proxy's 502 page) showed "We couldn't reach LeaveTrack". Network failures
+  and unreadable replies are now separate messages.
+- The success notice was skipped if the request wasn't in the list. That can't happen today (the
+  handler keeps the list from the click); the fallback "Request approved." now covers it anyway.
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #33 Two sources of a user's role (trigger vs session).
