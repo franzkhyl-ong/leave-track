@@ -19,11 +19,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
         ).data ?? 0);
 
   return (
-    <AppShell
-      user={session.user}
-      isMockSession={session.isMock}
-      pendingApprovals={pendingApprovals}
-    >
+    <AppShell user={session.user} pendingApprovals={pendingApprovals}>
       {children}
     </AppShell>
   );

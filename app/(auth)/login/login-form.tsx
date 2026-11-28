@@ -1,35 +1,86 @@
 'use client';
 
-import { Briefcase, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
 import { useActionState } from 'react';
 import { signIn, type SignInState } from '@/app/(auth)/login/actions';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/form-controls';
 import { FormField } from '@/components/ui/form-field';
-import { ROLE_LABELS, type Role } from '@/lib/types/domain';
-import { cn } from '@/lib/utils/cn';
-
-const ROLE_OPTIONS: { role: Role; icon: LucideIcon; description: string }[] = [
-  { role: 'employee', icon: UserRound, description: 'Request leave and check your balance' },
-  { role: 'manager', icon: Briefcase, description: 'Approve requests from your direct reports' },
-  { role: 'hr_admin', icon: ShieldCheck, description: 'Run audit reports and manage policies' },
-];
 
 interface LoginFormProps {
   next?: string;
   disabled?: boolean;
 }
 
+/**
+ * Two steps (ADR-LeaveTrack-E003): email → 6-digit code. One server action; the button pressed
+ * sends its `intent`. In the code step the first button is "Sign in", so Enter verifies.
+ */
 export function LoginForm({ next, disabled = false }: LoginFormProps) {
-  const [state, formAction, isPending] = useActionState<SignInState, FormData>(signIn, {});
+  const [state, formAction, isPending] = useActionState<SignInState, FormData>(signIn, {
+    step: 'email',
+  });
+
+  if (state.step === 'code' && state.email) {
+    return (
+      <form action={formAction} className="flex flex-col gap-5">
+        {next ? <input type="hidden" name="next" value={next} /> : null}
+        <input type="hidden" name="email" value={state.email} />
+        {state.notice ? <Alert variant="info">{state.notice}</Alert> : null}
+
+        <FormField
+          id="code"
+          label="6-digit code"
+          hint={`Sent to ${state.email}`}
+          error={state.error}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="code"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9 ]*"
+              maxLength={7}
+              placeholder="123456"
+              required
+              disabled={disabled}
+            />
+          )}
+        </FormField>
+
+        <Button
+          type="submit"
+          name="intent"
+          value="verify"
+          size="lg"
+          fullWidth
+          isLoading={isPending}
+          disabled={disabled}
+        >
+          {isPending ? 'Signing in…' : 'Sign in'}
+        </Button>
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button type="submit" name="intent" value="send" variant="ghost" formNoValidate>
+            Send a new code
+          </Button>
+          <Button type="submit" name="intent" value="restart" variant="ghost" formNoValidate>
+            Use a different email
+          </Button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form action={formAction} className="flex flex-col gap-5">
       {next ? <input type="hidden" name="next" value={next} /> : null}
-      {state.error ? <Alert variant="error">{state.error}</Alert> : null}
-
-      <FormField id="email" label="Work email" hint="Any value works in demo mode.">
+      <FormField
+        id="email"
+        label="Work email"
+        hint="We’ll email you a 6-digit code. No password needed."
+        error={state.error}
+      >
         {(control) => (
           <Input
             {...control}
@@ -38,42 +89,23 @@ export function LoginForm({ next, disabled = false }: LoginFormProps) {
             autoComplete="email"
             inputMode="email"
             placeholder="you@company.com"
+            defaultValue={state.email}
+            required
             disabled={disabled}
           />
         )}
       </FormField>
 
-      <fieldset disabled={disabled} className="flex flex-col gap-2">
-        <legend className="mb-1.5 text-sm font-medium text-fg">Sign in as</legend>
-        {ROLE_OPTIONS.map(({ role, icon: Icon, description }, index) => (
-          <label
-            key={role}
-            className={cn(
-              'flex cursor-pointer items-center gap-3 rounded-md border border-border-strong bg-surface p-3 transition-colors',
-              'hover:bg-surface-muted has-checked:border-primary has-checked:bg-primary-subtle',
-              'has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring',
-            )}
-          >
-            <input
-              type="radio"
-              name="role"
-              value={role}
-              defaultChecked={index === 0}
-              className="peer sr-only"
-            />
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-surface-muted text-fg-muted peer-checked:bg-primary peer-checked:text-primary-fg">
-              <Icon aria-hidden className="size-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-fg">{ROLE_LABELS[role]}</span>
-              <span className="block text-sm text-fg-muted">{description}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-
-      <Button type="submit" size="lg" fullWidth isLoading={isPending} disabled={disabled}>
-        {isPending ? 'Signing in…' : 'Continue'}
+      <Button
+        type="submit"
+        name="intent"
+        value="send"
+        size="lg"
+        fullWidth
+        isLoading={isPending}
+        disabled={disabled}
+      >
+        {isPending ? 'Sending…' : 'Email me a code'}
       </Button>
     </form>
   );

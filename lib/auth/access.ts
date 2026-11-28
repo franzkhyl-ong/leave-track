@@ -5,8 +5,11 @@ import { ROLES, type Role } from '@/lib/types/domain';
  * server components (defence in depth — pages re-check with requireRole()).
  */
 
-/** Day 0 mock session cookie (ADR-LeaveTrack-E001). Day 1 replaces how it is set, not its role. */
-export const SESSION_COOKIE = 'mock-role';
+/**
+ * The session cookie: an opaque random token, looked up in `sessions` on every request
+ * (ADR-LeaveTrack-E003). It carries no role — the role is read from `users`.
+ */
+export const SESSION_COOKIE = 'lt_session';
 export const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
 
 export const LOGIN_PATH = '/login';

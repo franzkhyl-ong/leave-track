@@ -29,17 +29,19 @@ auditable, 3-year-retained decision record.
 - **zod** for validation, **pino** for logging, **Vitest** + Testing Library for tests.
 - Migrations: SQL files in `supabase/migrations/`, applied with the Supabase CLI.
 
-## ⚠ Mock authentication — Day 0 only
+## Authentication (ADR-LeaveTrack-E003)
 
-> **`/login` accepts any input. It is NOT authentication.** (ADR-LeaveTrack-E001)
->
-> - The `mock-role` httpOnly cookie (8h) holds `employee | manager | hr_admin`.
-> - Mock auth is never active in production: `signIn` refuses, and `getSession()` and `proxy.ts`
->   ignore any `mock-role` cookie (a forged cookie grants nothing). `ENABLE_MOCK_AUTH` cannot override
->   this. Unset `APP_ENV` fails closed: a production build counts as production. Staging must opt in.
-> - **Never ship past the scaffold stage with mock auth enabled.** Day 1 replaces how the
->   cookie/session is issued in `app/(auth)/login/actions.ts` and `lib/auth/session.ts`.
->   `proxy.ts`, `lib/auth/access.ts`, and every `requireSession()/requireRole()` caller stay unchanged.
+- **Sign-in is an emailed 6-digit code** through Supabase Auth, called server-side only
+  (`lib/auth/supabase.ts`, `app/(auth)/login/actions.ts`). There is no browser Supabase client.
+- **Sessions are opaque and live in the database.** The `lt_session` httpOnly cookie (8h) holds a
+  random token; `sessions` stores only its SHA-256. `proxy.ts` and `getSession()` look it up joined
+  to `users` on every request, so **the role always comes from `users`** — never from the cookie or
+  the request. Sign-out revokes the row.
+- Accounts match on `users.email`. Never reveal whether an address has an account; never log an
+  email, a code or a token. Attempt limits: 3 code requests and 5 wrong codes per email per 15 min.
+- There is no mock sign-in in any environment. Tests sign in by creating real sessions
+  (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
+- Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).
 
 ## Non-negotiable rules
 

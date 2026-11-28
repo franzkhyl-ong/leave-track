@@ -65,7 +65,7 @@ describe('/api/jobs/accrual', () => {
     ['a secret of a different length', { authorization: `Bearer ${SECRET}x` }],
     ['the bare secret, without "Bearer"', { authorization: SECRET }],
     ['another scheme', { authorization: `Basic ${SECRET}` }],
-    ['an HR session cookie and no token', { cookie: 'mock-role=hr_admin' }],
+    ['an HR session cookie and no token', { cookie: 'lt_session=hr_admin' }],
   ])('returns 401 for %s and runs nothing', async (_, headers) => {
     const { GET, POST } = await loadRoute({ APP_ENV: 'development', CRON_SECRET: SECRET });
     for (const handler of [GET, POST]) {

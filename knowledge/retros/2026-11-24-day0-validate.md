@@ -379,3 +379,45 @@ through it; `search_path` is hardened; the cost is one lookup per row. Fixed (lo
 
 Kept: the matrix's explicit "no Unpaid row" check — redundant with the full snapshot, but it states
 AC2 where a reader looks for it.
+
+## TASK-019 decisions (product owner, 2026-11-28) — ADR-LeaveTrack-E003
+
+- **Emailed 6-digit code through Supabase Auth** (no passwords; works for phone-only staff).
+- **Opaque database session**: the cookie holds a random token, `sessions` its hash; every request
+  reads the user and role from `users` (closes #33). Sign-out revokes the row.
+- **Match on `users.email`**, and never reveal whether an address has an account.
+- **Tests create real sessions** (or fake the lookup); local development uses `supabase start` with
+  Mailpit for the codes. No real Supabase in CI.
+- **The mock is gone everywhere**: no role picker, no `mock-role` cookie, no `ENABLE_MOCK_AUTH`.
+- **Attempt limits**: 3 code requests and 5 wrong codes per email per 15 minutes.
+
+## TASK-019 VALIDATE (2026-11-28)
+
+- AC1–AC4 pass. A **real sign-in on local Supabase** (CLI 3.3.0, codes read from Mailpit): a
+  signed-out visit goes to `/login?next=…`; a known email gets a code email, a wrong code is
+  refused, the right one lands on the next path with an httpOnly/Lax 43-character cookie; a used
+  code is refused in a fresh browser; an unknown email gets the same notice and no email; HR reaches
+  `/audit`, an employee is sent to `/forbidden`. Sign-out at 375px (through the drawer) and 1280px
+  revokes the session: replaying the old cookie gets `/login` and API 401.
+- The sign-in page, both steps and their errors × 5 widths × light/dark: 40 loads, 0 issues.
+- Mutation check: 16 changes — revoked/expired sessions accepted, token hash changed, successes
+  counted as failures, the proxy trusting the cookie as the role or looking up public paths, codes
+  sent to unknown addresses, no send cap, no wrong-code lock, the verified email not compared,
+  sign-out not revoking, a script-readable cookie, an open redirect, an email in the log, unconfigured
+  sign-in allowed, any cookie as a session — each fails a test.
+- Found and fixed:
+  - **`supabase/config.toml` didn't load:** CLI 3.3.0 rejects `[inbucket]` (now `[local_smtp]`) and
+    `enable_signup` under `[auth.email]` (now `enabled`). Checked against `supabase init` from the
+    same version; the stack then started and applied every migration and the seed (closes #9).
+    Pattern: `knowledge/patterns/implement-and-test.md` step 8e.
+  - **Supabase's default limits** (2 emails an hour per project) stopped the third local sign-in;
+    raised for local development only. Production is #42, now with the numbers.
+  - **Unconfigured sign-in had no direct test** (the "not configured" mutation passed): added
+    `tests/auth-supabase.test.ts`.
+  - **An email-step error wiped the typed address** (React resets the form after an action): the
+    action now echoes it back.
+
+## Backlog — TASK-019
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #42 Supabase SMTP and rate limits (TASK-021) ·
+#43 Prune old sessions and attempts · #44 Revoke a leaver's sessions (TASK-020). Closed: #33, #9.

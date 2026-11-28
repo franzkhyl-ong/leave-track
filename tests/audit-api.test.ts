@@ -13,7 +13,7 @@ const cookieJar = vi.hoisted(() => ({ role: undefined as string | undefined }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) =>
-      name === 'mock-role' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
+      name === 'lt_session' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
   }),
 }));
 
@@ -22,7 +22,9 @@ const getEmployee = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/audit', () => ({ getAuditReport }));
 vi.mock('@/lib/data/users', () => ({ getEmployee }));
 
-vi.stubEnv('APP_ENV', 'development');
+vi.mock('@/lib/data/sessions', async () => ({
+  findSession: (await import('./support/fake-sessions')).findSessionByRole,
+}));
 const { GET } = await import('@/app/api/audit/[userId]/route');
 
 const REPORT = { entries: [], total: 0, truncated: false, retainedDeleted: 0 };

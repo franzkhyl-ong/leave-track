@@ -15,7 +15,7 @@ const cookieJar = vi.hoisted(() => ({ role: undefined as string | undefined }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) =>
-      name === 'mock-role' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
+      name === 'lt_session' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
   }),
 }));
 
@@ -27,7 +27,9 @@ vi.mock('@/lib/data/leave-balances', () => ({ getBalanceSummaries }));
 const getTeamRequests = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ getTeamRequests }));
 
-vi.stubEnv('APP_ENV', 'development');
+vi.mock('@/lib/data/sessions', async () => ({
+  findSession: (await import('./support/fake-sessions')).findSessionByRole,
+}));
 const { GET, POST } = await import('@/app/api/leave-requests/route');
 
 const valid = {

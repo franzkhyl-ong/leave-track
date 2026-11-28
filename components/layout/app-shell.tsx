@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react';
 import { BottomNav } from '@/components/layout/bottom-nav';
-import { MockAuthBanner } from '@/components/layout/mock-auth-banner';
 import { NavDrawerProvider } from '@/components/layout/nav-drawer';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopBar } from '@/components/layout/top-bar';
@@ -9,12 +8,11 @@ import { type User } from '@/lib/types/domain';
 
 interface AppShellProps {
   user: User;
-  isMockSession: boolean;
   pendingApprovals: number;
   children: ReactNode;
 }
 
-export function AppShell({ user, isMockSession, pendingApprovals, children }: AppShellProps) {
+export function AppShell({ user, pendingApprovals, children }: AppShellProps) {
   return (
     <NavDrawerProvider>
       <div className="flex min-h-dvh flex-col">
@@ -24,7 +22,6 @@ export function AppShell({ user, isMockSession, pendingApprovals, children }: Ap
         >
           Skip to content
         </a>
-        {isMockSession ? <MockAuthBanner /> : null}
         <div className="flex flex-1">
           <Sidebar user={user} pendingApprovals={pendingApprovals} />
           <div className="flex min-w-0 flex-1 flex-col">

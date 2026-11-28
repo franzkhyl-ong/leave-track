@@ -65,7 +65,7 @@ describe('AC1 — migrations run clean on an empty database', () => {
 });
 
 describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
-  it('creates exactly the 6 arch-doc tables, plus the accrual ledger (ADR-E002)', async () => {
+  it('creates exactly the 6 arch-doc tables, plus the accrual ledger and sign-in tables', async () => {
     const tables = await sql<{ table_name: string }[]>`
       select table_name from information_schema.tables
        where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -77,6 +77,8 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_policies',
       'leave_requests',
       'leave_types',
+      'sessions',
+      'sign_in_attempts',
       'users',
     ]);
   });
@@ -108,6 +110,9 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       audit_log: ['id', 'leave_request_id', 'actor_id', 'action', 'occurred_at'],
       // 20261127000000_accrual_runs (TASK-017, ADR-E002)
       accrual_runs: ['period', 'ran_at', 'balances_updated'],
+      // 20261128000000_sessions (TASK-019, ADR-E003)
+      sessions: ['id', 'token_hash', 'user_id', 'created_at', 'expires_at', 'revoked_at'],
+      sign_in_attempts: ['id', 'email', 'kind', 'succeeded', 'attempted_at'],
     };
     const columns = await sql<{ table_name: string; column_name: string }[]>`
       select table_name, column_name from information_schema.columns
@@ -119,7 +124,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('declares exactly the foreign keys in the arch doc', async () => {
+  it('declares exactly the foreign keys in the arch doc (plus sessions → users)', async () => {
     const fks = await sql<{ fk: string }[]>`
       select kcu.table_name || '.' || kcu.column_name || ' -> ' ||
              ccu.table_name || '.' || ccu.column_name as fk
@@ -140,6 +145,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_requests.decided_by -> users.id',
       'leave_requests.leave_type_id -> leave_types.id',
       'leave_requests.user_id -> users.id',
+      'sessions.user_id -> users.id', // TASK-019
       'users.manager_id -> users.id',
     ]);
   });
@@ -229,7 +235,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(7);
+    expect(tables).toHaveLength(9);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;
@@ -433,5 +439,38 @@ describe('balance type guard — 20261127100000_balance_type_guard (TASK-018, US
     const [{ count }] = await sql<[{ count: number }]>`
       select count(*)::int from leave_balances where leave_type_id = ${LEAVE_TYPE_IDS.unpaid}`;
     expect(count).toBe(0);
+  });
+});
+
+describe('sign-in tables — 20261128000000_sessions (TASK-019, ADR-E003)', () => {
+  it('stores a 32-byte token hash, once, for a real user, expiring after it starts', async () => {
+    const hash = Buffer.alloc(32, 7);
+    await expect(
+      sql`insert into sessions (token_hash, user_id, expires_at)
+          values (${Buffer.alloc(16)}, ${USER_IDS.maya}, now() + interval '1 hour')`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      sql`insert into sessions (token_hash, user_id, expires_at)
+          values (${hash}, ${USER_IDS.maya}, now() - interval '1 hour')`,
+    ).rejects.toThrow(/sessions_expiry_after_creation/);
+    await expect(
+      sql`insert into sessions (token_hash, user_id, expires_at)
+          values (${hash}, '00000000-0000-4000-8000-00000000dead', now() + interval '1 hour')`,
+    ).rejects.toThrow(/foreign key/);
+    await sql`insert into sessions (token_hash, user_id, expires_at)
+              values (${hash}, ${USER_IDS.maya}, now() + interval '1 hour')`;
+    await expect(
+      sql`insert into sessions (token_hash, user_id, expires_at)
+          values (${hash}, ${USER_IDS.liam}, now() + interval '1 hour')`,
+    ).rejects.toThrow(/duplicate key/);
+  });
+
+  it('keeps attempts lower-case and to the two kinds', async () => {
+    await expect(
+      sql`insert into sign_in_attempts (email, kind, succeeded) values ('A@example.com', 'send', true)`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      sql`insert into sign_in_attempts (email, kind, succeeded) values ('a@example.com', 'login', true)`,
+    ).rejects.toThrow(/check constraint/);
   });
 });

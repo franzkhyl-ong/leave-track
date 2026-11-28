@@ -4,32 +4,44 @@ import {
   FORBIDDEN_PATH,
   HOME_PATH,
   isPublicPath,
-  isRole,
   LOGIN_PATH,
   SESSION_COOKIE,
 } from '@/lib/auth/access';
 import { fail } from '@/lib/api/response';
-import { isMockAuthEnabled } from '@/lib/env';
+import { findSession } from '@/lib/data/sessions';
+import { logger } from '@/lib/logger';
+import { type Role } from '@/lib/types/domain';
 
 /**
- * Route guard (Next.js 16 proxy). Day 0: reads the mock-role cookie
- * (ADR-LeaveTrack-E001). Day 1 changes how the cookie is issued, not this guard.
+ * Route guard (Next.js 16 proxy, Node.js runtime). Looks the session cookie up in the
+ * database (ADR-LeaveTrack-E003): the role comes from `users`, never from the cookie.
  *
  * Pages re-check access with requireSession()/requireRole() — never rely on
  * the proxy alone.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const rawRole = request.cookies.get(SESSION_COOKIE)?.value;
-  // Same rule as getSession(): the mock cookie means nothing when mock auth is off.
-  const role = isMockAuthEnabled() && isRole(rawRole) ? rawRole : null;
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
   const isApi = pathname.startsWith('/api/');
 
-  if (isPublicPath(pathname)) {
-    if (pathname === LOGIN_PATH && role) {
-      return NextResponse.redirect(new URL(HOME_PATH, request.url));
+  // Public paths need no session; /login only uses one to send a signed-in user home.
+  if (isPublicPath(pathname) && pathname !== LOGIN_PATH) return NextResponse.next();
+
+  let role: Role | null = null;
+  if (token !== undefined) {
+    try {
+      role = (await findSession(token))?.user.role ?? null;
+    } catch (error) {
+      // No database: an API caller gets a 503; a page (or /login) goes on to render, and
+      // requireSession() shows the error page instead of a login loop.
+      logger.error({ err: error, path: pathname }, 'Proxy: session lookup failed');
+      if (isApi) return fail('SERVICE_UNAVAILABLE', 'Service unavailable');
+      return NextResponse.next();
     }
-    return NextResponse.next();
+  }
+
+  if (pathname === LOGIN_PATH) {
+    return role ? NextResponse.redirect(new URL(HOME_PATH, request.url)) : NextResponse.next();
   }
 
   if (!role) {
@@ -37,7 +49,7 @@ export function proxy(request: NextRequest) {
     const loginUrl = new URL(LOGIN_PATH, request.url);
     if (pathname !== '/') loginUrl.searchParams.set('next', `${pathname}${search}`);
     const response = NextResponse.redirect(loginUrl);
-    if (rawRole !== undefined) response.cookies.delete(SESSION_COOKIE);
+    if (token !== undefined) response.cookies.delete(SESSION_COOKIE);
     return response;
   }
 

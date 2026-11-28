@@ -1,5 +1,5 @@
 # Supabase CLI config for local development (`npm run db:start`, `npm run db:reset`).
-# Requires Docker. The app itself never needs this — Day 0 runs on mock data.
+# Requires Docker. Gives local sign-in (Supabase Auth) and a Mailpit inbox for the codes.
 project_id = "leave-track"
 
 [api]
@@ -25,3 +25,41 @@ sql_paths = ["./seed.sql"]
 [studio]
 enabled = true
 port = 54323
+
+# ── Sign-in (TASK-019, ADR-LeaveTrack-E003) ──────────────────────────────────
+# The app asks Supabase Auth for a 6-digit email code and checks it server-side.
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+enable_signup = true
+
+[auth.email]
+enabled = true
+enable_confirmations = false
+otp_length = 6
+otp_expiry = 600
+max_frequency = "60s"
+
+# Local limits only. Supabase's defaults (2 emails an hour for the whole project, 30 code checks per
+# 5 minutes per IP) would stop local testing after two sign-ins. Production limits are set in the
+# Supabase project (backlog #42): every call comes from our server, so its IP is everyone's IP.
+[auth.rate_limit]
+email_sent = 100
+sign_in_sign_ups = 100
+token_verifications = 100
+
+# A first sign-in sends the "confirmation" email, later ones the "magic_link" email: both show
+# the code ({{ .Token }}), never a link.
+[auth.email.template.confirmation]
+subject = "Your LeaveTrack sign-in code"
+content_path = "./supabase/templates/otp.html"
+
+[auth.email.template.magic_link]
+subject = "Your LeaveTrack sign-in code"
+content_path = "./supabase/templates/otp.html"
+
+# Local inbox for those emails (Mailpit): http://localhost:54324
+[local_smtp]
+enabled = true
+port = 54324
+
