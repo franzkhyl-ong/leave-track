@@ -11,11 +11,14 @@ import { expect, test, type Page } from '@playwright/test';
 type Role = 'employee' | 'manager' | 'hr_admin';
 
 async function signInAs(page: Page, role: Role) {
-  // The mock sign-in is a cookie (Day 0, ADR-LeaveTrack-E001); setting it is the same as /login.
+  // A real session the global setup created for this role's seeded user (ADR-LeaveTrack-E003) —
+  // the same cookie the app sets once a sign-in code is checked.
+  const token = process.env[`E2E_SESSION_${role.toUpperCase()}`];
+  if (!token) throw new Error(`No e2e session for ${role} — did the global setup run?`);
   await page
     .context()
     .addCookies([
-      { name: 'mock-role', value: role, url: test.info().project.use.baseURL!, httpOnly: true },
+      { name: 'lt_session', value: token, url: test.info().project.use.baseURL!, httpOnly: true },
     ]);
 }
 
@@ -168,6 +171,30 @@ test.describe('touch targets on the other employee pages', () => {
       await expectTouchTargets(page);
     });
   }
+});
+
+test.describe('sign-in page (TASK-019)', () => {
+  test('asks for an email only, with 40px controls and no accessibility violations', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to LeaveTrack');
+    await expect(page.getByLabel('Work email')).toBeEnabled();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
+  test('sends a signed-out visitor to /login, and a signed-in one past it', async ({ page }) => {
+    await page.goto('/balance');
+    await expect(page).toHaveURL(/\/login\?next=%2Fbalance$/);
+    await signInAs(page, 'employee');
+    await page.goto('/login');
+    await expect(page).toHaveURL(/\/dashboard$/);
+    // The session is the seeded employee's, read from the database (not from the cookie).
+    await expect(page.locator('main h1')).toHaveText(/Maya/);
+  });
 });
 
 test.describe('bottom nav (#5)', () => {

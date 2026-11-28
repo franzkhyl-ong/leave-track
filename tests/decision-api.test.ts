@@ -15,14 +15,16 @@ const cookieJar = vi.hoisted(() => ({ role: undefined as string | undefined }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) =>
-      name === 'mock-role' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
+      name === 'lt_session' && cookieJar.role ? { name, value: cookieJar.role } : undefined,
   }),
 }));
 
 const decideLeaveRequest = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ decideLeaveRequest }));
 
-vi.stubEnv('APP_ENV', 'development');
+vi.mock('@/lib/data/sessions', async () => ({
+  findSession: (await import('./support/fake-sessions')).findSessionByRole,
+}));
 const { POST } = await import('@/app/api/leave-requests/[id]/decision/route');
 
 const REQUEST_ID = '00000000-0000-4000-8000-000000000401';

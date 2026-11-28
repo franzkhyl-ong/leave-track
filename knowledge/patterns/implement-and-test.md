@@ -42,8 +42,8 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    States the seed can't reach (a capped list) can be staged by inserting rows into the dev database
    (`audit_log` allows inserts), auditing, then reseeding (TASK-015).
    8b. **Mobile e2e (Playwright, TASK-016)** — `npm run test:e2e` builds the app, serves it on port
-   3100 with `APP_ENV=development`, and rebuilds the `leavetrack_e2e` database in its global setup;
-   sign in by adding the `mock-role` cookie. Wait for the page's `main h1` before measuring:
+   3100, and rebuilds the `leavetrack_e2e` database in its global setup; sign in by adding the
+   `lt_session` cookie the global setup minted for that role (real sessions, TASK-019). Wait for the page's `main h1` before measuring:
    pages stream in behind `loading.tsx`, and at the `load` event the real content can still be hidden
    (0×0) — size and scroll checks then pass without looking at anything. Make "every X is ≥ N"
    checks also assert they measured something. Closed overlays (the nav drawer `<dialog>`) are
@@ -60,6 +60,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    (`guard_decision`, `guard_balance_type`), the trigger alone makes most app-level mutations fail —
    which proves the trigger, not the tests. Run each app-level mutation a second time with the
    trigger removed, so the tests of the rule itself are proven too (TASK-018).
+   8e. **Run tool config, don't just write it.** A config file for a CLI (Supabase's `config.toml`,
+   a workflow, a cron schedule) can't be trusted until that exact version loads it. TASK-019's
+   `[inbucket]` section passed review but Supabase CLI 3.3.0 rejects it (`local_smtp` now). Check keys
+   against `npx <tool>@<pinned> init` in a scratch directory, then start it once.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

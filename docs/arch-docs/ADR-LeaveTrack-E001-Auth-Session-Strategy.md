@@ -1,6 +1,6 @@
 # ADR-LeaveTrack-E001 — Auth & Session Strategy
 
-**Status:** Accepted
+**Status:** Accepted — sign-in superseded by ADR-LeaveTrack-E003 (2026-11-28). The route-guard shape below still stands.
 
 ## Context
 

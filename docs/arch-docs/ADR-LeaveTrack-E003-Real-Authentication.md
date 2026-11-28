@@ -1,0 +1,57 @@
+# ADR-LeaveTrack-E003 — Real Authentication
+
+**Status:** Accepted (2026-11-28, TASK-019). Supersedes the sign-in part of ADR-LeaveTrack-E001; the
+route-guard shape E001 chose stays.
+
+## Context
+
+Day 0 shipped a mock sign-in (any email, pick a role; ADR-E001) so role-gating could be built before
+a provider existed. LeaveTrack can't go live with it. The BRD sets the constraints: about 800 staff,
+roughly 30% of them phone-only (no company laptop), and decision records that must be attributable.
+The app already routes every page and API through `proxy.ts`, `getSession()`, `requireSession()`,
+`requireRole()` and `requireApiSession()`; those must keep working unchanged for their callers.
+
+## Decision
+
+1. **Email one-time code through Supabase Auth.** Staff type their email, receive a 6-digit code
+   (10 minutes), and enter it. No passwords; works on any phone. Supabase only sends and verifies the
+   code, server-side (`lib/auth/supabase.ts`); its own tokens are discarded and there is no browser
+   Supabase client, so the CSP is unchanged.
+2. **An opaque database session.** A random 32-byte token goes in an httpOnly cookie (`lt_session`,
+   SameSite=Lax, Secure in production, 8 hours); only its SHA-256 is stored in `sessions`. Every
+   request — in `proxy.ts` (Node.js runtime) and in `getSession()` — looks the token up joined to
+   `users`, so **the role always comes from `users`** (closes backlog #33). Sign-out revokes the row
+   server-side.
+3. **Accounts match on `users.email`** (lower-case, unique). A code is only sent for an existing user,
+   and a session only created for one; the page always says "If that email is registered, we've sent
+   a code", so it never reveals who has an account.
+4. **Tests and local development:** tests create real sessions directly in a test database
+   (`tests/support/sessions.ts`); the code flow is tested with Supabase mocked. Local development runs
+   `supabase start`, whose Mailpit inbox shows the codes.
+5. **The mock is removed** in every environment: no role picker, no `mock-role` cookie,
+   `ENABLE_MOCK_AUTH` and the demo banner are gone.
+6. **Attempt limits:** at most 3 code requests and 5 wrong codes per email per 15 minutes, counted in
+   `sign_in_attempts`; Supabase's own limits stay on. Each attempt is claimed atomically (a per-email
+   advisory lock) before Supabase is called, so parallel requests can't get past the limit. A
+   registered and an unknown address take the same time to answer: the code is sent after the
+   response (`after()`), and a code for an unknown address is still checked with Supabase.
+
+## Options considered
+
+- **Sign-in:** Microsoft/Google SSO (only if every staff member, phone-only staff included, has a
+  company account) or both SSO and codes (more to build and test). Rejected for now; SSO can be added
+  later without changing the session model.
+- **Session:** a signed stateless cookie (no lookup, but sign-out can't revoke a stolen cookie and the
+  role can be 8 hours stale), or Supabase's own session cookies via `@supabase/ssr` with the role as a
+  custom claim (more moving parts in the proxy, and the role is a second copy again). Rejected.
+
+## Consequences
+
+- One indexed lookup per request (in the proxy, and again in the page or route). Acceptable at 800
+  staff; revisit with TASK-024's load test.
+- **Production needs custom SMTP** in Supabase: its built-in sender allows only a few emails an hour.
+- **Supabase's per-IP limits count our server's IP**, because the calls are server-side: the code
+  send and verify limits must be raised for the whole organisation. Both are TASK-021 configuration.
+- `sessions` and `sign_in_attempts` grow without bound until pruned (backlog). Neither is a decision
+  record, so the BR-04 retention rule doesn't apply to them.
+- A leaver's sessions must be revoked when TASK-020 deactivates them.

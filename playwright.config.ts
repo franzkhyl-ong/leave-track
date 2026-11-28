@@ -5,7 +5,9 @@ import { E2E_BASE_URL, E2E_DATABASE, E2E_PORT } from './tests/e2e/config';
 /**
  * Mobile end-to-end checks (TASK-016, US-06 / BR-05). Needs TEST_DATABASE_URL (any Postgres 17
  * server — see README); the global setup rebuilds the `leavetrack_e2e` database from the seed.
- * The app runs as a production build with APP_ENV=development, which allows the mock sign-in.
+ * The app runs as a production build. Tests sign in with real sessions the global setup creates
+ * (ADR-LeaveTrack-E003); the Supabase settings below only let /login render its form — no code is
+ * ever requested.
  */
 export default defineConfig({
   testDir: './tests/e2e',
@@ -49,6 +51,8 @@ export default defineConfig({
     env: {
       APP_ENV: 'development',
       DATABASE_URL: namedDatabaseUrl(E2E_DATABASE),
+      SUPABASE_URL: 'http://127.0.0.1:54321',
+      SUPABASE_ANON_KEY: 'e2e-placeholder-anon-key',
     },
   },
 });

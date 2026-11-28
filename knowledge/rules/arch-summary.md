@@ -26,6 +26,8 @@ Day 0 (`/scaffold`) must produce a running app with zero external credentials �
 
 ## Decision
 
+_Superseded for sign-in by ADR-LeaveTrack-E003 (TASK-019); the route-guard shape stands._
+
 Option 2 — mock cookie session, per nexus's Day 0 convention (`/scaffold`'s "Mock auth pattern"). Cookie holds `mock-role`, 8h expiry. Route guard (Next.js `proxy.ts`) reads the cookie and redirects unauthenticated requests to login. Server components read the cookie directly for the current session — no Context provider needed.
 
 ## Consequences
@@ -45,7 +47,7 @@ Traces to: `docs/prd/PRD-LeaveTrack-v1.0.md`
 
 - **Frontend/Backend:** Next.js 16 (App Router), TypeScript.
 - **Database:** Postgres via Supabase.
-- **Auth (Day 0):** mock cookie session — see `ADR-LeaveTrack-E001`. Real provider wired in Day 1.
+- **Auth:** emailed 6-digit code via Supabase Auth, then an opaque database session — see `ADR-LeaveTrack-E003` (the Day 0 mock in `ADR-LeaveTrack-E001` is gone).
 - **Deployment target:** Vercel (app), Supabase (managed Postgres).
 
 Rationale: the team already runs Next.js + Supabase on other projects (fits nexus's Day 0 mock-auth-mock-data pattern directly); no NFR here demands anything heavier.
@@ -88,7 +90,7 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 ## Security
 
 - Every manager-scoped endpoint enforces the `manager_id` filter in the query itself, not in application logic that could be bypassed — this is the direct implementation of PRD NFR "enforced server-side, never client-side only."
-- Session cookie is httpOnly, 8h expiry (Day 0 mock auth pattern; unchanged shape when real auth replaces it in Day 1).
+- Session cookie (`lt_session`) is httpOnly, SameSite=Lax, Secure in production, 8h expiry; it holds an opaque token whose hash is looked up in `sessions` joined to `users` on every request (ADR-LeaveTrack-E003).
 
 ## Deployment Topology
 

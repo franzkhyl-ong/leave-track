@@ -3,27 +3,39 @@
 Self-service leave management: employees request leave and check balances, managers approve
 their direct reports' requests, and HR gets an auditable decision record.
 
-> **Status: features done, not production-ready.** EPIC-1 (US-01 to US-08) is complete and every page
-> reads Postgres, but sign-in is still a **mock**: pick any role on `/login`. Real authentication and
-> the rest of the road to production are EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`).
+> **Status: features done, not production-ready.** EPIC-1 (US-01 to US-08) is complete, every page
+> reads Postgres, and sign-in is real: an emailed 6-digit code (TASK-019, ADR-LeaveTrack-E003). The
+> rest of the road to production is EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`).
 
 ## Quick start
 
-Requires **Node 24** (`.nvmrc`).
+Requires **Node 24** (`.nvmrc`) and **Docker** (for the local Supabase stack: database, sign-in
+codes and an inbox to read them).
 
 ```bash
 npm install
-npm run dev
+npm run db:start   # local Supabase; prints the API URL, anon key and database URLs
+npm run db:reset   # migrations + supabase/seed.sql
 ```
 
-Open <http://localhost:3000>, choose **Employee**, **Manager** or **HR Admin**, and continue.
-No environment variables or external services are needed.
+Create `.env.local` with what `db:start` printed:
 
-| Sign in as              | You'll see                                     |
-| ----------------------- | ---------------------------------------------- |
-| Employee (Maya Santos)  | Dashboard, balance, request form, own requests |
-| Manager (Daniel Okafor) | + Approvals queue for his 5 direct reports     |
-| HR Admin (Priya Raman)  | + Audit report and leave policies              |
+```bash
+DATABASE_URL=<the pooler URL db:start prints, port 54329>
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_ANON_KEY=<anon key>
+```
+
+Then `npm run dev`, open <http://localhost:3000>, enter one of the seeded emails below and press
+**Email me a code**. The code arrives in the local inbox, Mailpit: <http://localhost:54324>.
+
+| Email                       | Role     | You'll see                                     |
+| --------------------------- | -------- | ---------------------------------------------- |
+| `maya.santos@example.com`   | Employee | Dashboard, balance, request form, own requests |
+| `daniel.okafor@example.com` | Manager  | + Approvals queue for his 5 direct reports     |
+| `priya.raman@example.com`   | HR Admin | + Audit report and leave policies              |
+
+Any other address gets the same "If that email is registered…" message and no code.
 
 ## Scripts
 
@@ -41,16 +53,15 @@ No environment variables or external services are needed.
 
 ## Configuration
 
-Copy `.env.example` to `.env.local` when you need to override defaults. Every variable is
-optional on Day 0 and documented in that file; `lib/env.ts` validates them at runtime.
+Copy `.env.example` to `.env.local`. Every variable is documented in that file and validated at
+runtime by `lib/env.ts`; the app builds without any of them, but signing in needs the database and
+Supabase Auth.
 
 - `APP_ENV` — `development | staging | production`. When unset it is inferred and fails closed:
   `VERCEL_ENV` on Vercel, otherwise **any production build (`next start`, Docker) counts as
-  production**. Mock sign-in is never available in production, and the `mock-role` cookie is
-  ignored there. To try a local production build with demo sign-in, run
-  `APP_ENV=development npm start` (or set it in `.env.local`).
-- `ENABLE_MOCK_AUTH` — demo sign-in is on by default only in development. Staging/preview
-  deployments must opt in with `ENABLE_MOCK_AUTH=true`.
+  production**.
+- `SUPABASE_URL` / `SUPABASE_ANON_KEY` — Supabase Auth, which sends and checks sign-in codes
+  (server-side only). Unset → the sign-in page says sign-in isn't configured.
 - `DATABASE_URL` — Supabase **pooler** URL (port 6543). When set, `/api/health` pings the DB.
 - `DIRECT_URL` — direct connection for migrations only.
 
@@ -62,19 +73,10 @@ Without `DATABASE_URL` those pages show a "The database isn't configured" error 
 Approvals, the nav badge and the manager dashboard read Postgres too (TASK-013), and approving or
 rejecting writes the decision, the balance change and the audit row (TASK-014). The HR audit
 report, leave policies and HR dashboard panel read it as well (TASK-015) — no page reads mock data.
-The mock users' IDs match the seed, so sign in with any role once the database is seeded.
 
-With the Supabase CLI:
+The Quick start sets it up with the Supabase CLI; check <http://localhost:3000/api/health>.
 
-```bash
-npm run db:start   # prints local credentials
-npm run db:reset   # applies supabase/migrations + supabase/seed.sql
-```
-
-Then set `DATABASE_URL` in `.env.local` to the local pooler URL printed by `db:start`
-(port 54329) and check <http://localhost:3000/api/health>.
-
-Or with plain Docker (reuses the test container):
+For the database alone (no sign-in), plain Docker works too (reuses the test container):
 
 ```bash
 npm run db:test:up
@@ -103,9 +105,9 @@ npm run db:test:down
 
 `npm run test:e2e` (Playwright, Chromium) checks the submit form and the balance page on a 375px
 iPhone profile and a 320px phone: no horizontal scroll, touch targets of at least 40px, the bottom
-nav, and an axe accessibility scan (US-06). It builds the app, starts it on port 3100 with the mock
-sign-in, and rebuilds a `leavetrack_e2e` database from the seed on the same server as the database
-tests:
+nav, the sign-in page, and an axe accessibility scan (US-06). It builds the app, starts it on port
+3100, rebuilds a `leavetrack_e2e` database from the seed on the same server as the database tests,
+and signs in by creating real sessions for the seeded employee, manager and HR admin:
 
 ```bash
 npx playwright install chromium   # once
@@ -122,16 +124,16 @@ CI runs the same suite against a Postgres service container before migrations ca
 ## Project layout
 
 ```
-app/(auth)/login     Mock sign-in (server action sets the mock-role cookie)
+app/(auth)/login     Sign-in: email → 6-digit code (Supabase Auth) → session cookie
 app/(app)/…          Authenticated pages inside the app shell
 app/api/health       Liveness/readiness probe
 components/ui        Design-system primitives (Tideline)
 components/layout    App shell: sidebar, top bar, bottom nav, drawer
 components/leave     Domain components (balance card, request form, approval card, …)
-lib/auth             Route rules (proxy + pages) and session helpers
+lib/auth             Route rules (proxy + pages), session helpers, Supabase Auth client
 lib/api              Error codes, response envelope, route wrapper
 lib/db               Pooled Postgres client (lazy)
-lib/mock             Fixtures (generate supabase/seed.sql) + the mock sign-in user per role
+lib/mock             Fixtures (generate supabase/seed.sql; the unit tests' seeded users)
 proxy.ts             Route guard (Next.js 16 proxy)
 supabase/            Migrations, seed, CLI config
 knowledge/           Standards, design system, prompt templates, patterns

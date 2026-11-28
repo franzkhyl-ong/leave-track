@@ -1,11 +1,10 @@
 import { type Metadata } from 'next';
 import { LoginForm } from '@/app/(auth)/login/login-form';
 import { LogoMark } from '@/components/layout/logo';
-import { MockAuthBanner } from '@/components/layout/mock-auth-banner';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { safeRedirectPath } from '@/lib/auth/access';
-import { isMockAuthEnabled } from '@/lib/env';
+import { isSignInConfigured } from '@/lib/auth/supabase';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
@@ -16,11 +15,10 @@ interface LoginPageProps {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { next } = await searchParams;
   const nextPath = typeof next === 'string' ? safeRedirectPath(next) : undefined;
-  const enabled = isMockAuthEnabled();
+  const enabled = isSignInConfigured();
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <MockAuthBanner />
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-md">
           <div className="mb-8 flex flex-col items-center text-center">
@@ -34,8 +32,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </div>
           <Card className="p-5 md:p-6">
             {enabled ? null : (
-              <Alert variant="warning" className="mb-5" title="Demo sign-in is disabled">
-                Real authentication hasn’t been configured for this environment yet.
+              <Alert variant="warning" className="mb-5" title="Sign-in isn’t configured">
+                This environment has no Supabase Auth settings, so nobody can sign in. See the
+                README’s sign-in section.
               </Alert>
             )}
             <LoginForm next={nextPath} disabled={!enabled} />

@@ -139,7 +139,7 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 ### Layout — `components/layout/`
 
 `AppShell` · `Sidebar` · `TopBar` (+ drawer) · `BottomNav` · `NavList` · `UserMenu` ·
-`MockAuthBanner` · `PageHeader` · `Logo`/`LogoMark`. Navigation config: `nav-items.ts`
+`PageHeader` · `Logo`/`LogoMark`. Navigation config: `nav-items.ts`
 (must agree with `ROUTE_ROLES` — enforced by `tests/access.test.ts`).
 
 ### Domain — `components/leave/`

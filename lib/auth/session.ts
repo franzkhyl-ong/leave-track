@@ -1,40 +1,41 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import {
   FORBIDDEN_PATH,
-  isRole,
   LOGIN_PATH,
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
 } from '@/lib/auth/access';
 import { AppError } from '@/lib/api/errors';
-import { isMockAuthEnabled } from '@/lib/env';
-import { getMockUserForRole } from '@/lib/mock';
+import { findSession } from '@/lib/data/sessions';
 import { type Role, type User } from '@/lib/types/domain';
 
 /**
- * ⚠ DAY 0 MOCK SESSION — not authentication. See ADR-LeaveTrack-E001.
- * Day 1 replaces how the session is established; callers of getSession()/
- * requireSession()/requireRole() do not change.
+ * The signed-in user (ADR-LeaveTrack-E003). The cookie holds an opaque token; the session and
+ * the user — role included — are read from the database on every request, so a role change or a
+ * revoked session takes effect at once. Callers of getSession()/requireSession()/requireRole()/
+ * requireApiSession() don't change (ADR-LeaveTrack-E001).
  */
 export interface Session {
   role: Role;
   user: User;
-  isMock: true;
+  sessionId: string;
 }
 
-export async function getSession(): Promise<Session | null> {
+/**
+ * Cached per request (React `cache`): the layout and the page both ask, but the session is
+ * looked up once. The proxy's own lookup is separate (ADR-LeaveTrack-E003).
+ */
+export const getSession = cache(async (): Promise<Session | null> => {
   // Read cookies FIRST: it marks every caller as request-dependent. Returning
   // before this let `next build` prerender authenticated pages as static — with
   // the build machine's env baked in (a permanent redirect to /login).
   const store = await cookies();
-  // A mock-role cookie is only a session while mock auth is enabled — never in
-  // production, even if someone sends a forged cookie.
-  if (!isMockAuthEnabled()) return null;
-  const role = store.get(SESSION_COOKIE)?.value;
-  if (!isRole(role)) return null;
-  return { role, user: getMockUserForRole(role), isMock: true };
-}
+  const found = await findSession(store.get(SESSION_COOKIE)?.value);
+  if (!found) return null;
+  return { role: found.user.role, user: found.user, sessionId: found.sessionId };
+});
 
 export async function requireSession(): Promise<Session> {
   const session = await getSession();

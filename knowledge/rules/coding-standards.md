@@ -110,7 +110,7 @@ if (rows.length === 0)
 - Forward-only. Never edit an applied migration.
 - Every FK gets an index if it is filtered or joined on. Name constraints explicitly.
 - Keep `supabase/seed.sql` idempotent (`on conflict do nothing`) and in sync with `lib/mock/fixtures.ts`
-  until the mocks are retired.
+  (the fixtures stay: they generate the seed and the unit tests' users).
 - Money-like quantities (days) are `numeric`, never `float`.
 
 ## Server vs client
@@ -167,6 +167,14 @@ These came out of the browser audit; follow them so the same issues don't come b
   in two columns until `xl` when the sidebar is visible.
 - **Selectors in tests/automation must be scoped** (`main form …`). The sidebar's Sign out form is
   hidden on mobile but still in the DOM, and an unscoped `form button[type=submit]` matches it first.
+- **Sessions (ADR-LeaveTrack-E003):** read the user and role only through `getSession()` and the
+  `require*` helpers — they look the `lt_session` token up in `sessions` joined to `users`. Never
+  trust a role from a cookie, body or query. Session lookups check the token's shape before touching
+  the database, so a request without a cookie never needs one.
+- Sign-in code: answer "send me a code" the same way for every address, in words and in time (send
+  with `after()`; check unknown addresses with Supabase too). Claim the attempt with `claimAttempt`
+  **before** calling Supabase — a count-then-record check lets parallel requests past the limit.
+  Log user IDs only — never an email, a code or a token.
 - **Session helpers must touch request data before any early return.** `getSession()` calls
   `cookies()` first. If it returns early (for example when auth is disabled) without reading
   cookies/headers, `next build` treats the authenticated pages as static and bakes the build

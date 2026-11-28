@@ -9,14 +9,13 @@ const envSchema = z.object({
   APP_ENV: z.enum(['development', 'staging', 'production']).optional(),
   VERCEL_ENV: z.enum(['development', 'preview', 'production']).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  ENABLE_MOCK_AUTH: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .optional(),
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   DATABASE_URL: z.url().optional(),
   DIRECT_URL: z.url().optional(),
   CRON_SECRET: z.string().min(16).optional(),
+  // Supabase Auth sends and verifies sign-in codes, server-side only (ADR-LeaveTrack-E003).
+  SUPABASE_URL: z.url().optional(),
+  SUPABASE_ANON_KEY: z.string().min(20).optional(),
   VERCEL_GIT_COMMIT_SHA: z.string().optional(),
 });
 
@@ -56,16 +55,4 @@ function inferAppEnv(vercelEnv: Env['VERCEL_ENV'], nodeEnv: Env['NODE_ENV']): Ap
   if (vercelEnv === 'preview') return 'staging';
   if (vercelEnv === 'development') return 'development';
   return nodeEnv === 'production' ? 'production' : 'development';
-}
-
-/**
- * Mock sign-in (ADR-LeaveTrack-E001) must never be reachable in production —
- * the APP_ENV check cannot be overridden by ENABLE_MOCK_AUTH. It is on by
- * default only in development; staging must opt in with ENABLE_MOCK_AUTH=true.
- * Gates both issuing the mock-role cookie and honouring it (session + proxy).
- */
-export function isMockAuthEnabled(): boolean {
-  const env = getEnv();
-  if (env.APP_ENV === 'production') return false;
-  return env.ENABLE_MOCK_AUTH ?? env.APP_ENV === 'development';
 }
