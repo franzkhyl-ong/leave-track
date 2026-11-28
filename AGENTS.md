@@ -38,7 +38,10 @@ auditable, 3-year-retained decision record.
   to `users` on every request, so **the role always comes from `users`** — never from the cookie or
   the request. Sign-out revokes the row.
 - Accounts match on `users.email`. Never reveal whether an address has an account; never log an
-  email, a code or a token. Attempt limits: 3 code requests and 5 wrong codes per email per 15 min.
+  email, a code or a token — not in words, not in time: codes are sent after the response
+  (`after()`), and a code for an unknown address is still checked with Supabase. Attempt limits
+  (3 code requests, 5 wrong codes per email per 15 min) are claimed atomically before Supabase is
+  called (`claimAttempt`, a per-email advisory lock).
 - There is no mock sign-in in any environment. Tests sign in by creating real sessions
   (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
 - Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).
@@ -116,7 +119,7 @@ auditable, 3-year-retained decision record.
 
 - RLS is enabled with **no policies** on every table → Supabase's REST API (anon key) can read nothing.
   The app connects server-side only. Do not add permissive policies without an ADR.
-- Never put secrets in `NEXT_PUBLIC_*`. `SUPABASE_SERVICE_ROLE_KEY` and `DIRECT_URL` are server/CI only.
+- Never put secrets in `NEXT_PUBLIC_*`. `SUPABASE_ANON_KEY`, `CRON_SECRET` and `DIRECT_URL` are server/CI only.
 - API is **same-origin only** — no CORS headers are emitted. Don't add `Access-Control-Allow-Origin: *`.
 - Security headers (CSP, HSTS, frame-ancestors, nosniff, referrer, permissions) live in `next.config.ts`.
 - Post-login redirects go through `safeRedirectPath()` (no open redirects).

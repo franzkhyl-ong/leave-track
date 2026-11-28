@@ -42,8 +42,8 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    States the seed can't reach (a capped list) can be staged by inserting rows into the dev database
    (`audit_log` allows inserts), auditing, then reseeding (TASK-015).
    8b. **Mobile e2e (Playwright, TASK-016)** — `npm run test:e2e` builds the app, serves it on port
-   3100 with `APP_ENV=development`, and rebuilds the `leavetrack_e2e` database in its global setup;
-   sign in by adding the `mock-role` cookie. Wait for the page's `main h1` before measuring:
+   3100, and rebuilds the `leavetrack_e2e` database in its global setup; sign in by adding the
+   `lt_session` cookie the global setup minted for that role (real sessions, TASK-019). Wait for the page's `main h1` before measuring:
    pages stream in behind `loading.tsx`, and at the `load` event the real content can still be hidden
    (0×0) — size and scroll checks then pass without looking at anything. Make "every X is ≥ N"
    checks also assert they measured something. Closed overlays (the nav drawer `<dialog>`) are

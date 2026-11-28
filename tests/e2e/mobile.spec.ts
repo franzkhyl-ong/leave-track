@@ -192,6 +192,8 @@ test.describe('sign-in page (TASK-019)', () => {
     await signInAs(page, 'employee');
     await page.goto('/login');
     await expect(page).toHaveURL(/\/dashboard$/);
+    // The session is the seeded employee's, read from the database (not from the cookie).
+    await expect(page.locator('main h1')).toHaveText(/Maya/);
   });
 });
 

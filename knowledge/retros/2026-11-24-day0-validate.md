@@ -421,3 +421,24 @@ AC2 where a reader looks for it.
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #42 Supabase SMTP and rate limits (TASK-021) ·
 #43 Prune old sessions and attempts · #44 Revoke a leaver's sessions (TASK-020). Closed: #33, #9.
+
+## Code review — TASK-019 (2026-11-28, before the PR, after commit 01759ca)
+
+No way found to get a session without proving control of a registered email; the token, hash,
+cookie flags, `next` check and Next's server-action origin check were confirmed. Fixed:
+
+- **Medium: the wrong-code limit wasn't race-safe.** It counted, asked Supabase, then recorded —
+  parallel guesses all saw a count under 5. Now `claimAttempt` records the attempt before Supabase is
+  asked, under a per-email advisory lock (the same for code requests, which also stops parallel
+  email floods). A race test forces six claims to queue on a table lock; without the advisory lock
+  all six got through (limit 5), with it exactly five do.
+- **Medium: timing revealed registered addresses.** Sending waited for Supabase only for a
+  registered address, and the code check skipped Supabase for unknown ones. The code is now sent
+  after the response (`after()`), and every code is checked with Supabase.
+- **Low:** a dead session cookie on `/login` is now cleared; `getSession` is cached per request
+  (`React.cache`), so the layout and page share one lookup; stale mock references fixed in the
+  e2e pattern, the design system, the arch summary and AGENTS.md (`SUPABASE_SERVICE_ROLE_KEY`).
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #45 Targeted sign-in lockout (per-IP limits) ·
+#46 Pre-create Supabase accounts, `shouldCreateUser: false`. Kept: an unknown `intent` is treated as
+a code request (harmless).

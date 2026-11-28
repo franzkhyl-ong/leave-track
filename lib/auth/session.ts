@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import {
   FORBIDDEN_PATH,
   LOGIN_PATH,
@@ -22,7 +23,11 @@ export interface Session {
   sessionId: string;
 }
 
-export async function getSession(): Promise<Session | null> {
+/**
+ * Cached per request (React `cache`): the layout and the page both ask, but the session is
+ * looked up once. The proxy's own lookup is separate (ADR-LeaveTrack-E003).
+ */
+export const getSession = cache(async (): Promise<Session | null> => {
   // Read cookies FIRST: it marks every caller as request-dependent. Returning
   // before this let `next build` prerender authenticated pages as static — with
   // the build machine's env baked in (a permanent redirect to /login).
@@ -30,7 +35,7 @@ export async function getSession(): Promise<Session | null> {
   const found = await findSession(store.get(SESSION_COOKIE)?.value);
   if (!found) return null;
   return { role: found.user.role, user: found.user, sessionId: found.sessionId };
-}
+});
 
 export async function requireSession(): Promise<Session> {
   const session = await getSession();

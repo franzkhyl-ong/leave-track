@@ -41,7 +41,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname === LOGIN_PATH) {
-    return role ? NextResponse.redirect(new URL(HOME_PATH, request.url)) : NextResponse.next();
+    if (role) return NextResponse.redirect(new URL(HOME_PATH, request.url));
+    const response = NextResponse.next();
+    // An ended session lands here: drop its cookie so later requests don't look it up again.
+    if (token !== undefined) response.cookies.delete(SESSION_COOKIE);
+    return response;
   }
 
   if (!role) {

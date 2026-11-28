@@ -2,15 +2,16 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { LOGIN_PATH, safeRedirectPath, SESSION_COOKIE } from '@/lib/auth/access';
 import { sessionCookieOptions } from '@/lib/auth/session';
 import { getAuthClient } from '@/lib/auth/supabase';
 import {
-  countRecentAttempts,
+  claimAttempt,
   createSession,
   findUserByEmail,
-  recordAttempt,
+  markAttemptSucceeded,
   revokeSession,
 } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
@@ -18,8 +19,11 @@ import { logger } from '@/lib/logger';
 /**
  * Sign-in with an emailed 6-digit code (TASK-019, ADR-LeaveTrack-E003). Supabase Auth sends and
  * checks the code; LeaveTrack then starts its own session for the matching `users` row.
- * - The answer to "send me a code" is the same whether or not the email has an account.
- * - At most 3 code requests and 5 wrong codes per email per 15 minutes.
+ * - The answer to "send me a code" is the same whether or not the email has an account — in
+ *   words and in time: the code is sent after the response (`after()`), and a code for an
+ *   unknown address is still checked with Supabase.
+ * - At most 3 code requests and 5 wrong codes per email per 15 minutes, claimed atomically
+ *   before Supabase is called, so parallel requests can't get past the limit.
  * - Logs never contain the email address or the code.
  */
 
@@ -77,21 +81,28 @@ async function requestCode(formData: FormData): Promise<SignInState> {
   const email = parsed.data;
 
   try {
-    // Counted for every address, registered or not, so the limit says nothing either.
-    if ((await countRecentAttempts(email, 'send', ATTEMPT_WINDOW_MINUTES)) >= MAX_CODE_REQUESTS) {
+    // Claimed for every address, registered or not, so the limit says nothing either.
+    const claimed = await claimAttempt(email, 'send', {
+      limit: MAX_CODE_REQUESTS,
+      windowMinutes: ATTEMPT_WINDOW_MINUTES,
+    });
+    if (!claimed) {
       log.warn('Code request limit reached');
       return { step: 'code', email, notice: SENT_NOTICE };
     }
-    await recordAttempt(email, 'send', true);
 
     const user = await findUserByEmail(email);
     if (user) {
-      const { error } = await client.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: true },
+      // After the response: waiting for Supabase here would make a registered address
+      // measurably slower to answer than an unknown one.
+      after(async () => {
+        const { error } = await client.auth.signInWithOtp({
+          email,
+          options: { shouldCreateUser: true },
+        });
+        // Never shown to the caller: that would reveal the address has an account.
+        if (error) log.error({ status: error.status, code: error.code }, 'Sign-in code not sent');
       });
-      // Not shown to the caller: that would reveal the address has an account.
-      if (error) log.error({ status: error.status, code: error.code }, 'Sign-in code not sent');
     }
   } catch (error) {
     log.error({ err: error }, 'Code request failed');
@@ -112,22 +123,27 @@ async function verifyCode(previous: SignInState, formData: FormData): Promise<Si
 
   let token: string;
   try {
-    const failures = await countRecentAttempts(email.data, 'verify', ATTEMPT_WINDOW_MINUTES);
-    if (failures >= MAX_WRONG_CODES) {
+    // Recorded as a wrong code until it checks out, so parallel guesses all count.
+    const claimed = await claimAttempt(email.data, 'verify', {
+      limit: MAX_WRONG_CODES,
+      windowMinutes: ATTEMPT_WINDOW_MINUTES,
+    });
+    if (!claimed) {
       log.warn('Wrong-code limit reached');
       return { ...back, error: 'Too many wrong codes. Send a new code in 15 minutes.' };
     }
 
-    // No account → no code was sent, and no session can be started (TASK-019 AC2).
-    const user = await findUserByEmail(email.data);
-    const verified =
-      user && (await client.auth.verifyOtp({ email: email.data, token: code.data, type: 'email' }));
-    if (!user || !verified || verified.error || verified.data.user?.email !== email.data) {
-      await recordAttempt(email.data, 'verify', false);
+    // Asked even for an address with no account, so both take the same time. Without a users
+    // row no session can start, whatever Supabase says (TASK-019 AC2).
+    const [user, verified] = await Promise.all([
+      findUserByEmail(email.data),
+      client.auth.verifyOtp({ email: email.data, token: code.data, type: 'email' }),
+    ]);
+    if (!user || verified.error || verified.data.user?.email !== email.data) {
       return { ...back, error: WRONG_CODE };
     }
 
-    await recordAttempt(email.data, 'verify', true);
+    await markAttemptSucceeded(claimed.attemptId);
     ({ token } = await createSession(user.id));
     log.info({ userId: user.id }, 'Signed in');
   } catch (error) {

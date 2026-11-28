@@ -26,6 +26,8 @@ Day 0 (`/scaffold`) must produce a running app with zero external credentials �
 
 ## Decision
 
+_Superseded for sign-in by ADR-LeaveTrack-E003 (TASK-019); the route-guard shape stands._
+
 Option 2 — mock cookie session, per nexus's Day 0 convention (`/scaffold`'s "Mock auth pattern"). Cookie holds `mock-role`, 8h expiry. Route guard (Next.js `proxy.ts`) reads the cookie and redirects unauthenticated requests to login. Server components read the cookie directly for the current session — no Context provider needed.
 
 ## Consequences

@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  countRecentAttempts,
+  claimAttempt,
   createSession,
   findSession,
   findUserByEmail,
-  recordAttempt,
+  markAttemptSucceeded,
   revokeSession,
 } from '@/lib/data/sessions';
 import { USER_IDS } from '@/lib/mock/fixtures';
@@ -22,7 +22,8 @@ let db: TestDatabase;
 let sql: postgres.Sql;
 
 beforeAll(async () => {
-  db = await createTestDatabase();
+  // 8 connections: the race test holds a lock, runs six claims and polls, all at once.
+  db = await createTestDatabase({ max: 8 });
   sql = db.sql;
   await db.applySeed();
 }, 60_000);
@@ -106,24 +107,73 @@ describe('accounts by email', () => {
 });
 
 describe('sign-in attempts', () => {
-  it('counts every code request, but only failed code entries, per email', async () => {
-    const email = 'counted@example.com';
-    await recordAttempt(email, 'send', true, sql);
-    await recordAttempt('COUNTED@example.com', 'send', true, sql);
-    await recordAttempt(email, 'verify', false, sql);
-    await recordAttempt(email, 'verify', true, sql);
-    await recordAttempt('other@example.com', 'verify', false, sql);
+  const LIMITS = { limit: 5, windowMinutes: 15 };
 
-    expect(await countRecentAttempts(email, 'send', 15, sql)).toBe(2);
-    expect(await countRecentAttempts(email, 'verify', 15, sql)).toBe(1);
+  it('allows the limit, then refuses — counting every code request, but only unconfirmed codes', async () => {
+    const email = 'counted@example.com';
+    for (let i = 0; i < 3; i += 1) {
+      expect(
+        await claimAttempt(email, 'send', { limit: 3, windowMinutes: 15 }, sql),
+      ).not.toBeNull();
+    }
+    expect(
+      await claimAttempt('COUNTED@example.com', 'send', { limit: 3, windowMinutes: 15 }, sql),
+    ).toBeNull();
+
+    // A code that checks out stops counting; one that doesn't (or is still being checked) counts.
+    const good = await claimAttempt(email, 'verify', LIMITS, sql);
+    await markAttemptSucceeded(good!.attemptId, sql);
+    for (let i = 0; i < 5; i += 1)
+      expect(await claimAttempt(email, 'verify', LIMITS, sql)).not.toBeNull();
+    expect(await claimAttempt(email, 'verify', LIMITS, sql)).toBeNull();
+    expect(await claimAttempt('other@example.com', 'verify', LIMITS, sql)).not.toBeNull();
   });
 
   it('forgets attempts older than the window', async () => {
     const email = 'old@example.com';
     await sql`
       insert into sign_in_attempts (email, kind, succeeded, attempted_at)
-      values (${email}, 'verify', false, now() - interval '16 minutes')`;
-    await recordAttempt(email, 'verify', false, sql);
-    expect(await countRecentAttempts(email, 'verify', 15, sql)).toBe(1);
+      select ${email}, 'verify', false, now() - interval '16 minutes' from generate_series(1, 5)`;
+    expect(await claimAttempt(email, 'verify', LIMITS, sql)).not.toBeNull();
+  });
+
+  it('holds the limit when six guesses arrive at once (code review, TASK-019)', async () => {
+    // Make the race real: a third connection blocks writes to the table, so all six claims start
+    // before any can record itself. Reads still go through, so a "count, then insert" claim would
+    // see 0 everywhere and let all six past a limit of 5.
+    const email = 'raced@example.com';
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let signalLocked!: () => void;
+    const locked = new Promise<void>((resolve) => (signalLocked = resolve));
+    const holder = sql.begin(async (tx) => {
+      await tx`lock table sign_in_attempts in share row exclusive mode`;
+      signalLocked();
+      await gate;
+    });
+    await locked;
+
+    const claims = Promise.all(
+      Array.from({ length: 6 }, () => claimAttempt(email, 'verify', LIMITS, sql)),
+    );
+    try {
+      const deadline = Date.now() + 5_000;
+      for (let waiting = 0; waiting < 6;) {
+        if (Date.now() > deadline) throw new Error(`Only ${waiting} of 6 claims reached a lock`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        [{ waiting }] = await sql<[{ waiting: number }]>`
+          select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+      }
+    } finally {
+      release();
+      await holder;
+    }
+
+    const results = await claims;
+    expect(results.filter(Boolean)).toHaveLength(5);
+    const [{ count }] = await sql<[{ count: number }]>`
+      select count(*)::int as count from sign_in_attempts where email = ${email}`;
+    expect(count).toBe(5);
   });
 });

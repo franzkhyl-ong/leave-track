@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-11-28 (TASK-019). Next: #45.
+Last updated: 2026-11-28 (TASK-019 review). Next: #47.
 
 ## Scheduled with a task
 
@@ -19,9 +19,10 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ### TASK-020 — staff and org-chart import
 
-| ID  | Item                                                                                                                                                                                                                                                                                    | From     |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #44 | **Revoke a leaver's sessions.** Sessions are checked against `users` on every request, but nothing marks a user as gone yet. When the import deactivates someone, set `revoked_at` on their open `sessions` rows in the same transaction, and make `findSession` refuse inactive users. | TASK-019 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                    | From            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| #44 | **Revoke a leaver's sessions.** Sessions are checked against `users` on every request, but nothing marks a user as gone yet. When the import deactivates someone, set `revoked_at` on their open `sessions` rows in the same transaction, and make `findSession` refuse inactive users.                                                                                                 | TASK-019        |
+| #46 | **Pre-create Supabase accounts and turn `shouldCreateUser` off?** Today the first code request creates the person's Supabase Auth user (gated: only for a `users` row), so the project's "Allow new users to sign up" must stay on, and a leaver keeps a Supabase identity. Option: create (and delete) Supabase users from the import, then send codes with `shouldCreateUser: false`. | TASK-019 review |
 
 ### TASK-021 — production environment
 
@@ -47,10 +48,11 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ## Security & hardening
 
-| ID  | Item                                                                                                                                                                                      | From                                                                                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests` (and the decision endpoint). Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth. | TASK-011 Sign-in attempts are capped since TASK-019 (3 codes / 5 wrong codes per email per 15 min); the API itself isn't. | Review 1 |
-| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                          | Day 0                                                                                                                     |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                               | From                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| #45 | **Anyone can lock a colleague out of sign-in.** The limits are per email only: 3 code requests or 5 wrong codes for someone's address block their sign-in for 15 minutes, with no sign-in needed. Every request also writes a `sign_in_attempts` row (see #43). Decide with #17/#42: add a per-IP limit (Vercel's `x-forwarded-for`), let a correct code through a send-only lock, and alert on repeated lockouts. | TASK-019 review                                                                                                           |
+| #17 | **Request body limits / rate limiting** on `POST /api/leave-requests` (and the decision endpoint). Vercel caps bodies at 4.5 MB; add a size check and per-user rate limit with real auth.                                                                                                                                                                                                                          | TASK-011 Sign-in attempts are capped since TASK-019 (3 codes / 5 wrong codes per email per 15 min); the API itself isn't. | Review 1 |
+| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                                                                                                                                                                                                                                                   | Day 0                                                                                                                     |
 
 ## Reliability & operations
 

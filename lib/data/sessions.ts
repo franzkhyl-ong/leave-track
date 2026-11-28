@@ -73,29 +73,38 @@ export async function findUserByEmail(
   return user ?? null;
 }
 
-/** Failed attempts of `kind` for `email` in the last `windowMinutes` (sends count all). */
-export async function countRecentAttempts(
+/**
+ * Claims one sign-in attempt for `email`, atomically: a per-email advisory lock serialises
+ * concurrent claims, so `limit` holds even when many requests arrive at once (code review,
+ * TASK-019). Counted in the window: every code request ('send'); for 'verify', every attempt not
+ * yet marked as succeeded — including ones still in flight. Over the limit → `null`, nothing
+ * written. Otherwise the attempt is recorded (a 'verify' as failed until `markAttemptSucceeded`).
+ */
+export async function claimAttempt(
   email: string,
   kind: AttemptKind,
-  windowMinutes: number,
+  { limit, windowMinutes }: { limit: number; windowMinutes: number },
   sql: postgres.Sql = getDb(),
-): Promise<number> {
-  const [row] = await sql<[{ count: number }]>`
-    select count(*)::int as count from sign_in_attempts
-    where email = ${email.trim().toLowerCase()}
-      and kind = ${kind}
-      and (kind = 'send' or not succeeded)
-      and attempted_at > now() - make_interval(mins => ${windowMinutes})`;
-  return row.count;
+): Promise<{ attemptId: string } | null> {
+  const address = email.trim().toLowerCase();
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`sign-in:${kind}:${address}`}, 0))`;
+    const [{ count }] = await tx<[{ count: number }]>`
+      select count(*)::int as count from sign_in_attempts
+      where email = ${address}
+        and kind = ${kind}
+        and (kind = 'send' or not succeeded)
+        and attempted_at > now() - make_interval(mins => ${windowMinutes})`;
+    if (count >= limit) return null;
+    const [row] = await tx<[{ id: string }]>`
+      insert into sign_in_attempts (email, kind, succeeded)
+      values (${address}, ${kind}, ${kind === 'send'})
+      returning id`;
+    return { attemptId: row.id };
+  });
 }
 
-export async function recordAttempt(
-  email: string,
-  kind: AttemptKind,
-  succeeded: boolean,
-  sql: postgres.Sql = getDb(),
-): Promise<void> {
-  await sql`
-    insert into sign_in_attempts (email, kind, succeeded)
-    values (${email.trim().toLowerCase()}, ${kind}, ${succeeded})`;
+/** A code that checked out: it no longer counts toward the wrong-code limit. */
+export async function markAttemptSucceeded(attemptId: string, sql: postgres.Sql = getDb()) {
+  await sql`update sign_in_attempts set succeeded = true where id = ${attemptId}`;
 }

@@ -31,7 +31,10 @@ The app already routes every page and API through `proxy.ts`, `getSession()`, `r
 5. **The mock is removed** in every environment: no role picker, no `mock-role` cookie,
    `ENABLE_MOCK_AUTH` and the demo banner are gone.
 6. **Attempt limits:** at most 3 code requests and 5 wrong codes per email per 15 minutes, counted in
-   `sign_in_attempts`; Supabase's own limits stay on.
+   `sign_in_attempts`; Supabase's own limits stay on. Each attempt is claimed atomically (a per-email
+   advisory lock) before Supabase is called, so parallel requests can't get past the limit. A
+   registered and an unknown address take the same time to answer: the code is sent after the
+   response (`after()`), and a code for an unknown address is still checked with Supabase.
 
 ## Options considered
 

@@ -171,8 +171,10 @@ These came out of the browser audit; follow them so the same issues don't come b
   `require*` helpers — they look the `lt_session` token up in `sessions` joined to `users`. Never
   trust a role from a cookie, body or query. Session lookups check the token's shape before touching
   the database, so a request without a cookie never needs one.
-- Sign-in code: answer "send me a code" the same way for every address, count attempts in
-  `sign_in_attempts`, and log user IDs only — never an email, a code or a token.
+- Sign-in code: answer "send me a code" the same way for every address, in words and in time (send
+  with `after()`; check unknown addresses with Supabase too). Claim the attempt with `claimAttempt`
+  **before** calling Supabase — a count-then-record check lets parallel requests past the limit.
+  Log user IDs only — never an email, a code or a token.
 - **Session helpers must touch request data before any early return.** `getSession()` calls
   `cookies()` first. If it returns early (for example when auth is disabled) without reading
   cookies/headers, `next build` treats the authenticated pages as static and bakes the build

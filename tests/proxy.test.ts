@@ -101,9 +101,17 @@ describe('proxy route guard', () => {
     expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/dashboard');
   });
 
-  it('shows the login page to someone whose session has ended', async () => {
+  it('shows the login page to someone whose session has ended, and drops the dead cookie', async () => {
     const response = await proxy(request('/login', 'no-such-session'));
     expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('set-cookie')).toContain(`${SESSION_COOKIE}=;`);
+  });
+
+  it('leaves a visitor with no cookie alone on the login page', async () => {
+    const response = await proxy(request('/login'));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(findSession).not.toHaveBeenCalled();
   });
 
   describe('when the database is down', () => {
