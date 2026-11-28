@@ -3,8 +3,9 @@
 Self-service leave management: employees request leave and check balances, managers approve
 their direct reports' requests, and HR gets an auditable decision record.
 
-> **Status: Day 1 in progress.** Every page reads Postgres (see below); sign-in is still a **mock** —
-> pick any role on `/login`. Real authentication lands in Day 1 (see `docs/dev-tasks/`).
+> **Status: features done, not production-ready.** EPIC-1 (US-01 to US-08) is complete and every page
+> reads Postgres, but sign-in is still a **mock**: pick any role on `/login`. Real authentication and
+> the rest of the road to production are EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`).
 
 ## Quick start
 
