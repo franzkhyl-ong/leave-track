@@ -442,3 +442,73 @@ cookie flags, `next` check and Next's server-action origin check were confirmed.
 Logged in [`knowledge/backlog.md`](../backlog.md): #45 Targeted sign-in lockout (per-IP limits) ·
 #46 Pre-create Supabase accounts, `shouldCreateUser: false`. Kept: an unknown `intent` is treated as
 a code request (harmless).
+
+## TASK-020 decisions (product owner, 2026-11-29)
+
+- **The file is the whole staff list**: people in it are added or updated; current staff missing
+  from it become leavers. A preview comes first; nothing changes until HR confirms, and the confirm
+  carries the preview's fingerprint. A file that would mark more than 10% (and at least 5) as
+  leavers is refused.
+- **Leavers get `users.deactivated_at`**, never deleted: their sessions are revoked (#44), they
+  stop accruing and leave current-staff lists; history and queues keep them, marked "Left". A
+  later file listing them brings them back.
+- **A manager must be an active manager or HR admin**; a leaving manager's reports must be
+  re-pointed in the same file.
+- **New staff start on Vacation 1.25 / Sick 0.83**; existing policies aren't touched (TASK-022).
+- **At least 2 HR admins, and no self-lockout** (#26).
+- **Supabase accounts (#46) wait for TASK-021.**
+- Added: a `staff_imports` record of every import, and README steps for the first two HR admins in
+  an empty database.
+
+## TASK-020 VALIDATE (2026-11-29)
+
+- AC1–AC4 pass. Against real Postgres: a valid file adds people with new managers in one
+  transaction (with default policies and a `staff_imports` record); an invalid file writes nothing
+  whatever fingerprint is sent; the same file again changes nothing; re-pointing a manager moves the
+  request to the new queue. A leaver can't sign in (even with a session made after leaving), stops
+  accruing and leaves current-staff lists, but stays in the audit filter and the queue ("Left"); a
+  returner can sign in again. A stale preview gets 409; two imports at once run one after the other.
+  Over HTTP: employee and manager 403; no file, empty, over 1 MB, a bad mode → 400.
+- Browser, on a fresh database: the Staff page idle / invalid / preview × 5 widths × light/dark (31
+  loads, axe clean), then a real import (1 added; header 10 → 11), "Nothing to change" on the same
+  file, an employee sent to `/forbidden` and 403 from the API.
+- Mutation check: 18 changes (cycles, employee as manager, unknown manager, duplicates, < 2 HR,
+  self-removal, the 10% stop, the fingerprint, the lock, leaver sessions kept, leavers not marked,
+  `findSession` ignoring leavers, leavers accruing, leavers on the policies page, no default
+  policies, an invalid file applied, managers allowed to import, no size limit) — each fails a test.
+- Found and fixed:
+  - **A preview showed only the first kind of problem** (a bad role stopped checking): it now
+    reports every row and file error at once.
+  - **`findSession`'s leaver check had no test of its own** (the import also revokes sessions):
+    added a session made after leaving.
+  - **The preview's `<details>` toggles were 20px** on phones; the e2e touch check didn't count
+    `summary`. Both fixed (the e2e now fails with the old toggles).
+  - A missing fingerprint answered with zod's technical message; now "Preview the file before
+    importing it".
+    Pattern: `knowledge/patterns/implement-and-test.md` step 8f.
+
+## Backlog — TASK-020
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #47 An email change makes a new person · #48 No
+database backstop for the org chart. Closed: #44. Moved: #46 to TASK-021.
+
+## Code review — TASK-020 (2026-11-29, before the PR, after commit 6844b0a)
+
+No critical/high findings: authorization (HR only, role read from the database), SQL parameters,
+confusable emails, the fingerprint and lock, apply ordering, counts and AC3 idempotency, and the
+leaver filter were confirmed. Fixed:
+
+- **Medium: a pending request could be stranded.** A manager and a report leaving in the same file
+  left the report's request pointing at a gone manager — in no queue, and not decidable by HR. The
+  import now clears `manager_id` for any leaver whose manager has also left, so HR reviews them; a
+  test has HR decide such a request (it fails without the fix).
+- **Medium: a NUL character in a name passed the preview, then failed the import with a 500.**
+  Names with control characters are now a row error.
+- **Low:** row numbers now match the spreadsheet with blank lines and multi-line quoted names
+  (counted from papaparse's positions); an unreadable role no longer adds "fewer than 2 HR admins",
+  "your own role" or "manager is an employee" noise; a stale preview says the file _or_ the staff
+  list changed; the Staff page counts staff with one query; AGENTS.md rule 7 says "the only writer
+  in the app" and states the leaver floor.
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #49 Escape formula-like cells in any future
+export. Kept: the leaver floor of 5 (it only matters for very small orgs).

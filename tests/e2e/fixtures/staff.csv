@@ -1,0 +1,12 @@
+name,email,role,manager_email
+Priya Raman,priya.raman@example.com,hr_admin,
+Daniel Okafor,daniel.okafor@example.com,manager,
+Sofia Lindqvist,sofia.lindqvist@example.com,manager,
+Maya Santos,maya.santos@example.com,employee,daniel.okafor@example.com
+Liam Chen,liam.chen@example.com,employee,daniel.okafor@example.com
+Aisha Bello,aisha.bello@example.com,employee,daniel.okafor@example.com
+Tomás Rivera,tomas.rivera@example.com,employee,daniel.okafor@example.com
+Hannah Kim,hannah.kim@example.com,employee,daniel.okafor@example.com
+Noah Fischer,noah.fischer@example.com,employee,sofia.lindqvist@example.com
+Grace Mensah,grace.mensah@example.com,employee,sofia.lindqvist@example.com
+Hugo Hale,hugo.hale@example.com,hr_admin,

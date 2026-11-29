@@ -69,6 +69,14 @@ auditable, 3-year-retained decision record.
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies
    are allowed and ignored. Changing a type's `tracks_balance` later is not guarded (backlog #41).
+7. **Leavers are marked, never deleted** (TASK-020). The staff import sets `users.deactivated_at`.
+   Reads of _current staff_ (sign-in and sessions, accrual, the policies page, team counts,
+   headcount) filter `deactivated_at is null`; reads of _history_ (the audit report, requests in a
+   queue) never do. A leaver's pending requests stay with their manager ("Left" badge); if the
+   manager has left too, the import clears the leaver's `manager_id` so HR reviews them. The import
+   is the only writer of `users` in the app (validated, then one locked transaction); outside it,
+   only the seed and the README's first-HR-admins SQL insert users. Its leaver safety stop refuses a
+   file marking more than 10% of current staff as leavers, once that is at least 5 people.
 
 ## Backend standards
 

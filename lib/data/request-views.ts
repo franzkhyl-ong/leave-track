@@ -27,6 +27,7 @@ export interface RequestViewRow {
   createdAt: Date;
   requesterName: string;
   requesterEmail: string;
+  requesterLeft: boolean;
 }
 
 /** `select … from leave_requests r join users u (requester) …` — append a WHERE that scopes it. */
@@ -51,7 +52,8 @@ export function selectRequestViews(sql: postgres.Sql) {
       r.decision_reason as "decisionReason",
       r.created_at as "createdAt",
       u.name as "requesterName",
-      u.email as "requesterEmail"
+      u.email as "requesterEmail",
+      u.deactivated_at is not null as "requesterLeft"
     from leave_requests r
     join users u on u.id = r.user_id
     join leave_types lt on lt.id = r.leave_type_id
@@ -75,7 +77,12 @@ export function toRequestView(row: RequestViewRow): LeaveRequestView {
     // Every view query excludes soft-deleted rows.
     isDeleted: false,
     createdAt: row.createdAt.toISOString(),
-    requester: { id: row.userId, name: row.requesterName, email: row.requesterEmail },
+    requester: {
+      id: row.userId,
+      name: row.requesterName,
+      email: row.requesterEmail,
+      left: row.requesterLeft,
+    },
     leaveType: { id: row.leaveTypeId, name: row.leaveTypeName, tracksBalance: row.tracksBalance },
     days: row.days,
     decider: row.decidedBy && row.deciderName ? { id: row.decidedBy, name: row.deciderName } : null,

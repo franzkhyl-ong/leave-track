@@ -65,7 +65,7 @@ describe('AC1 — migrations run clean on an empty database', () => {
 });
 
 describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
-  it('creates exactly the 6 arch-doc tables, plus the accrual ledger and sign-in tables', async () => {
+  it('creates exactly the 6 arch-doc tables, plus the accrual ledger, sign-in and import tables', async () => {
     const tables = await sql<{ table_name: string }[]>`
       select table_name from information_schema.tables
        where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -79,13 +79,15 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_types',
       'sessions',
       'sign_in_attempts',
+      'staff_imports',
       'users',
     ]);
   });
 
   it('has the arch-doc columns (plus documented additions [A1], half days and the ledger)', async () => {
     const expected: Record<string, string[]> = {
-      users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at'],
+      // deactivated_at: 20261129000000_staff_import (TASK-020)
+      users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at', 'deactivated_at'],
       leave_types: ['id', 'name', 'tracks_balance'],
       leave_policies: ['id', 'user_id', 'leave_type_id', 'accrual_per_month'],
       leave_balances: ['id', 'user_id', 'leave_type_id', 'balance', 'updated_at'],
@@ -113,6 +115,16 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       // 20261128000000_sessions (TASK-019, ADR-E003)
       sessions: ['id', 'token_hash', 'user_id', 'created_at', 'expires_at', 'revoked_at'],
       sign_in_attempts: ['id', 'email', 'kind', 'succeeded', 'attempted_at'],
+      staff_imports: [
+        'id',
+        'imported_by',
+        'imported_at',
+        'file_sha256',
+        'added',
+        'updated',
+        'reactivated',
+        'deactivated',
+      ],
     };
     const columns = await sql<{ table_name: string; column_name: string }[]>`
       select table_name, column_name from information_schema.columns
@@ -124,7 +136,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('declares exactly the foreign keys in the arch doc (plus sessions → users)', async () => {
+  it('declares exactly the foreign keys in the arch doc (plus sessions and staff imports → users)', async () => {
     const fks = await sql<{ fk: string }[]>`
       select kcu.table_name || '.' || kcu.column_name || ' -> ' ||
              ccu.table_name || '.' || ccu.column_name as fk
@@ -146,6 +158,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_requests.leave_type_id -> leave_types.id',
       'leave_requests.user_id -> users.id',
       'sessions.user_id -> users.id', // TASK-019
+      'staff_imports.imported_by -> users.id', // TASK-020
       'users.manager_id -> users.id',
     ]);
   });
@@ -235,7 +248,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(9);
+    expect(tables).toHaveLength(10);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;
@@ -472,5 +485,32 @@ describe('sign-in tables — 20261128000000_sessions (TASK-019, ADR-E003)', () =
     await expect(
       sql`insert into sign_in_attempts (email, kind, succeeded) values ('a@example.com', 'login', true)`,
     ).rejects.toThrow(/check constraint/);
+  });
+});
+
+describe('staff import — 20261129000000_staff_import (TASK-020)', () => {
+  it('marks leavers with a nullable deactivated_at — everyone starts as current staff', async () => {
+    const [column] = await sql<[{ is_nullable: string; data_type: string }]>`
+      select is_nullable, data_type from information_schema.columns
+       where table_schema = 'public' and table_name = 'users' and column_name = 'deactivated_at'`;
+    expect(column).toEqual({ is_nullable: 'YES', data_type: 'timestamp with time zone' });
+    const [{ n }] = await sql<[{ n: number }]>`
+      select count(*)::int as n from users where deactivated_at is not null`;
+    expect(n).toBe(0);
+  });
+
+  it('keeps every import: a real SHA-256, no negative counts, no DELETE or TRUNCATE', async () => {
+    await expect(
+      sql`insert into staff_imports (imported_by, file_sha256, added, updated, reactivated, deactivated)
+          values (${USER_IDS.priya}, 'not-a-hash', 0, 0, 0, 0)`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      sql`insert into staff_imports (imported_by, file_sha256, added, updated, reactivated, deactivated)
+          values (${USER_IDS.priya}, ${'a'.repeat(64)}, -1, 0, 0, 0)`,
+    ).rejects.toThrow(/check constraint/);
+    await sql`insert into staff_imports (imported_by, file_sha256, added, updated, reactivated, deactivated)
+              values (${USER_IDS.priya}, ${'b'.repeat(64)}, 1, 0, 0, 0)`;
+    await expect(sql`delete from staff_imports`).rejects.toThrow(/Hard delete is not allowed/);
+    await expect(sql`truncate staff_imports`).rejects.toThrow(/Hard delete is not allowed/);
   });
 });

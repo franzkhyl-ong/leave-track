@@ -94,6 +94,9 @@ if (rows.length === 0)
   check "already accrued" outside that transaction — the primary key is the guard. Tests pass `at`
   to walk months forward; the race test makes both runs queue on a ledger lock before either can
   claim (`tests/db/accrual.db.test.ts`).
+- Current staff vs history (TASK-020): a read that means "who works here now" adds
+  `deactivated_at is null`; a read of what happened (audit, a request's requester) doesn't, and
+  surfaces `left` instead. Only `lib/data/staff-import.ts` writes `users`.
 - Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
   second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges. The report (`lib/data/audit.ts`)

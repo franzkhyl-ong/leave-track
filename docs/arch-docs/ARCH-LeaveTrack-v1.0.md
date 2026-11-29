@@ -14,7 +14,8 @@ Rationale: the team already runs Next.js + Supabase on other projects (fits nexu
 ## Data Model
 
 ```
-users            (id, name, email, role[employee|manager|hr_admin], manager_id nullable FK -> users.id)
+users            (id, name, email, role[employee|manager|hr_admin], manager_id nullable FK -> users.id,
+                  deactivated_at nullable)                    -- leavers, TASK-020
 leave_types      (id, name, tracks_balance boolean)          -- seeded: Vacation, Sick, Unpaid
 leave_policies   (id, user_id FK, leave_type_id FK, accrual_per_month numeric)
 leave_balances   (id, user_id FK, leave_type_id FK, balance numeric, updated_at)
@@ -22,6 +23,8 @@ leave_requests   (id, user_id FK, leave_type_id FK, start_date, end_date, reason
                   status[pending|approved|rejected], decided_by FK -> users.id nullable,
                   decided_at nullable, is_deleted boolean default false, created_at)
 audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
+staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
+                  added, updated, reactivated, deactivated)   -- TASK-020
 ```
 
 - `leave_requests.is_deleted` — **soft delete only**, per BR-04 (3-year retention). No hard-delete path exists anywhere in the codebase.

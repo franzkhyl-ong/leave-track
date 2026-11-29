@@ -241,6 +241,7 @@ describe('directory and policies', () => {
     expect(await getEmployee(USER_IDS.maya, sql)).toEqual({
       id: USER_IDS.maya,
       name: 'Maya Santos',
+      left: false, // still on the staff list (TASK-020)
     });
     expect(await getEmployee('00000000-0000-4000-8000-00000000beef', sql)).toBeNull();
   });

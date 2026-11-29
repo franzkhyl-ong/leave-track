@@ -1,0 +1,5 @@
+name,email,role,manager_email
+Ada Example,ada.example@yourcompany.com,hr_admin,
+Ben Example,ben.example@yourcompany.com,hr_admin,
+Chloe Example,chloe.example@yourcompany.com,manager,
+Dev Example,dev.example@yourcompany.com,employee,chloe.example@yourcompany.com

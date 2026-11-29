@@ -105,7 +105,8 @@ export async function getTeamSummary(
   const [pendingCount, [reports], onLeave] = await Promise.all([
     countPendingApprovals(manager, sql),
     sql<[{ count: number }]>`
-      select count(*)::int as count from users where manager_id = ${managerId}`,
+      select count(*)::int as count from users
+      where manager_id = ${managerId} and deactivated_at is null`,
     sql<RequestViewRow[]>`
       ${selectRequestViews(sql)}
       where u.manager_id = ${managerId}

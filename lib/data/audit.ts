@@ -141,7 +141,7 @@ export async function getOrgStats(
       select date_trunc('month', ${now}::timestamptz at time zone 'UTC') as start
     )
     select
-      (select count(*) from users)::int as headcount,
+      (select count(*) from users where deactivated_at is null)::int as headcount,
       (select count(*) from leave_requests
         where status = 'pending' and not is_deleted)::int as pending,
       (select count(*) from leave_requests, month

@@ -35,7 +35,10 @@ export async function createSession(
   return { token, expiresAt: row.expiresAt };
 }
 
-/** The signed-in user for `token`, or `null` when it is malformed, unknown, expired or revoked. */
+/**
+ * The signed-in user for `token`, or `null` when it is malformed, unknown, expired or revoked —
+ * or when the user has left (TASK-020): a leaver's sessions stop working at once.
+ */
 export async function findSession(
   token: string | undefined,
   sql?: postgres.Sql,
@@ -47,6 +50,7 @@ export async function findSession(
     from sessions s
     join users u on u.id = s.user_id
     where s.token_hash = ${hashToken(token)}
+      and u.deactivated_at is null
       and s.revoked_at is null
       and s.expires_at > now()`;
   if (!row) return null;
@@ -62,14 +66,14 @@ export async function revokeSession(token: string | undefined, sql?: postgres.Sq
     where token_hash = ${hashToken(token)} and revoked_at is null`;
 }
 
-/** The user with this email (case-insensitive), or `null`. */
+/** The current staff member with this email (case-insensitive), or `null` — leavers can't sign in. */
 export async function findUserByEmail(
   email: string,
   sql: postgres.Sql = getDb(),
 ): Promise<User | null> {
   const [user] = await sql<User[]>`
     select id, name, email, role, manager_id as "managerId"
-    from users where email = ${email.trim().toLowerCase()}`;
+    from users where email = ${email.trim().toLowerCase()} and deactivated_at is null`;
   return user ?? null;
 }
 

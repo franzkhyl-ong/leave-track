@@ -6,6 +6,7 @@ import {
   ListChecks,
   Plus,
   SlidersHorizontal,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: 'admin',
     roles: ['hr_admin'],
   },
+  { href: '/staff', label: 'Staff', icon: Users, group: 'admin', roles: ['hr_admin'] },
 ];
 
 export const NAV_GROUP_LABELS: Record<NavItem['group'], string> = {

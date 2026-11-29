@@ -145,6 +145,37 @@ Read [`AGENTS.md`](./AGENTS.md) first. Commits follow Conventional Commits; the 
 lints and formats staged files. CI runs lint, format check, typecheck, tests, build and
 `npm audit`, then applies migrations on `main` once Supabase secrets are configured.
 
+## Importing staff
+
+HR keeps the staff list in LeaveTrack by uploading it as CSV on **Staff** (HR admins only). The
+file is the **whole** staff list — `name,email,role,manager_email` (download the template on the
+page). Roles are `employee`, `manager` or `hr_admin`; leave `manager_email` empty for people HR
+reviews.
+
+- **Preview first:** the page shows who would be added, updated, brought back or marked as leaving,
+  and every problem in the file by row. Nothing changes until you press **Import staff list**.
+- **The whole file or nothing:** any bad row (unknown manager, duplicate email, a manager loop, an
+  unknown role, a manager who is an employee) rejects the file.
+- **Leavers:** anyone missing from the file is marked as a leaver. Their sign-in stops at once; their
+  requests and history stay. Listing them again brings them back.
+- **Safeguards:** the file must keep at least 2 HR admins and the person importing it, and is refused
+  if it would mark more than 10% of staff (and at least 5 people) as leavers.
+- New people start on Vacation 1.25 and Sick 0.83 days a month.
+
+**A brand-new database has nobody who can sign in**, so nobody can import. Create the first two HR
+admins once, in the database's SQL editor, then import the full list as one of them:
+
+```sql
+insert into users (name, email, role) values
+  ('First Admin', 'first.admin@yourcompany.com', 'hr_admin'),
+  ('Second Admin', 'second.admin@yourcompany.com', 'hr_admin');
+insert into leave_policies (user_id, leave_type_id, accrual_per_month)
+select u.id, t.id, case t.name when 'Vacation' then 1.25 else 0.83 end
+from users u join leave_types t on t.tracks_balance
+where u.role = 'hr_admin'
+on conflict (user_id, leave_type_id) do nothing;
+```
+
 ## Accrual job
 
 Monthly leave accrual (US-07) is `GET`/`POST /api/jobs/accrual`. Vercel Cron calls it daily at

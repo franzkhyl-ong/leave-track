@@ -156,7 +156,8 @@ export interface LeaveBalanceSummary {
 }
 
 export interface LeaveRequestView extends LeaveRequest {
-  requester: Pick<User, 'id' | 'name' | 'email'>;
+  /** `left`: the requester is no longer on the staff list (TASK-020); their requests stay. */
+  requester: Pick<User, 'id' | 'name' | 'email'> & { left?: boolean };
   leaveType: LeaveType;
   /** Days the request costs: calendar days, weekends included, minus half days. */
   days: number;
@@ -227,3 +228,42 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   approved: 'Approved',
   rejected: 'Rejected',
 };
+
+// ── Staff import (TASK-020) ──────────────────────────────────────────────────
+
+export type StaffColumn = 'name' | 'email' | 'role' | 'manager_email';
+
+/** A problem on one row of the staff file; `line` is the spreadsheet row (header = 1). */
+export interface RowError {
+  line: number;
+  column: StaffColumn | null;
+  message: string;
+}
+
+export interface PersonRef {
+  name: string;
+  email: string;
+}
+
+export interface StaffChange extends PersonRef {
+  changes: string[];
+}
+
+export type StaffImportPreview =
+  | { valid: false; fileErrors: string[]; rowErrors: RowError[] }
+  | {
+      valid: true;
+      added: PersonRef[];
+      updated: StaffChange[];
+      reactivated: StaffChange[];
+      leaving: PersonRef[];
+      unchanged: number;
+      fingerprint: string;
+    };
+
+export interface StaffImportResult {
+  added: number;
+  updated: number;
+  reactivated: number;
+  deactivated: number;
+}
