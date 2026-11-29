@@ -58,6 +58,7 @@ export async function runMonthlyAccrual(
       select p.user_id, p.leave_type_id, p.accrual_per_month, now()
       from leave_policies p
       join leave_types t on t.id = p.leave_type_id and t.tracks_balance
+      join users u on u.id = p.user_id and u.deactivated_at is null -- leavers stop accruing
       on conflict (user_id, leave_type_id) do update
         set balance = leave_balances.balance + excluded.balance,
             updated_at = excluded.updated_at`;

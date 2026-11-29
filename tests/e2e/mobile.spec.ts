@@ -45,7 +45,9 @@ async function expectNoHorizontalScroll(page: Page) {
 async function expectTouchTargets(page: Page) {
   const { small, inMain } = await page.evaluate(() => {
     const controls = [
-      ...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea'),
+      ...document.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, summary',
+      ),
     ].filter(
       (el) =>
         // Not rendered (display:none, the closed drawer), or visually hidden until focused
@@ -194,6 +196,38 @@ test.describe('sign-in page (TASK-019)', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
     // The session is the seeded employee's, read from the database (not from the cookie).
     await expect(page.locator('main h1')).toHaveText(/Maya/);
+  });
+});
+
+test.describe('staff import (TASK-020)', () => {
+  test('HR previews the staff list on a phone: 40px controls, no scroll, no axe violations', async ({
+    page,
+  }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/staff');
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+
+    // The seeded org plus a second HR admin: one person to add, nothing else. Preview only —
+    // the other tests rely on the seeded staff.
+    await page.getByLabel('Staff list (CSV)').setInputFiles('tests/e2e/fixtures/staff.csv');
+    await page.getByRole('button', { name: 'Preview changes' }).tap();
+    await expect(page.getByRole('button', { name: 'Import staff list' })).toBeVisible();
+    await expect(page.getByText('Added', { exact: true }).locator('..')).toContainText('1');
+    await expect(page.getByText('Unchanged', { exact: true }).locator('..')).toContainText('10');
+    // The "Added (1)" disclosure is a control too.
+    await page.getByText('Added (1)').tap();
+    await expect(page.getByText('hugo.hale@example.com')).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
+  test('an employee can’t open the staff page', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await page.goto('/staff');
+    await expect(page).toHaveURL(/\/forbidden$/);
   });
 });
 

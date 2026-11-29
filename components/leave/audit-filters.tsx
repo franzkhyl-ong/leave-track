@@ -11,7 +11,7 @@ export interface AuditFilterValues {
 }
 
 interface AuditFiltersProps {
-  employees: Pick<User, 'id' | 'name'>[];
+  employees: (Pick<User, 'id' | 'name'> & { left?: boolean })[];
   values: AuditFilterValues;
 }
 
@@ -32,7 +32,7 @@ export function AuditFilters({ employees, values }: AuditFiltersProps) {
             <option value="">All employees</option>
             {employees.map((employee) => (
               <option key={employee.id} value={employee.id}>
-                {employee.name}
+                {employee.left ? `${employee.name} (left)` : employee.name}
               </option>
             ))}
           </Select>

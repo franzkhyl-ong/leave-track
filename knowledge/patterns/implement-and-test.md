@@ -64,6 +64,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    a workflow, a cron schedule) can't be trusted until that exact version loads it. TASK-019's
    `[inbucket]` section passed review but Supabase CLI 3.3.0 rejects it (`local_smtp` now). Check keys
    against `npx <tool>@<pinned> init` in a scratch directory, then start it once.
+   8f. **Count every control, and report every error.** The e2e touch-target check now includes
+   `summary` (a `<details>` toggle was 20px and slipped past `a, button, input, select, textarea`).
+   And a validator that stops at the first kind of problem makes users fix a file one upload at a
+   time: collect row and file errors together (TASK-020's first preview showed 1 of 6 problems).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

@@ -69,6 +69,10 @@ auditable, 3-year-retained decision record.
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies
    are allowed and ignored. Changing a type's `tracks_balance` later is not guarded (backlog #41).
+7. **Leavers are marked, never deleted** (TASK-020). The staff import sets `users.deactivated_at`.
+   Reads of _current staff_ (sign-in and sessions, accrual, the policies page, team counts,
+   headcount) filter `deactivated_at is null`; reads of _history_ (the audit report, requests in a
+   queue) never do. The import is the only writer of `users`: validated, then one locked transaction.
 
 ## Backend standards
 

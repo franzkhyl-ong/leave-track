@@ -1,11 +1,12 @@
 'use client';
 
-import { Check, X } from 'lucide-react';
+import { Check, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { StatusBadge } from '@/components/leave/status-badge';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
@@ -77,7 +78,15 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
               <h3 id={titleId} className="font-semibold text-fg">
                 {request.requester.name}
               </h3>
-              <StatusBadge status={request.status} />
+              <span className="flex flex-wrap items-center gap-1.5">
+                {request.requester.left ? (
+                  <Badge>
+                    <UserX aria-hidden />
+                    Left
+                  </Badge>
+                ) : null}
+                <StatusBadge status={request.status} />
+              </span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <LeaveTypeTag name={request.leaveType.name} />

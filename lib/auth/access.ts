@@ -30,6 +30,9 @@ export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[]
   { prefix: '/audit', roles: ['hr_admin'] },
   { prefix: '/policies', roles: ['hr_admin'] },
   { prefix: '/api/audit', roles: ['hr_admin'] },
+  // The staff list and its import (TASK-020).
+  { prefix: '/staff', roles: ['hr_admin'] },
+  { prefix: '/api/staff', roles: ['hr_admin'] },
 ];
 
 export function isRole(value: unknown): value is Role {

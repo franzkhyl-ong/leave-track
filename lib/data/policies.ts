@@ -39,6 +39,7 @@ export async function getPolicyTable(sql: postgres.Sql = getDb()): Promise<Polic
           where p.user_id = u.id) as accruals
       from users u
       left join users m on m.id = u.manager_id
+      where u.deactivated_at is null -- current staff only (TASK-020)
       order by u.name, u.id`,
   ]);
 
