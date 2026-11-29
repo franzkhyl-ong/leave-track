@@ -75,13 +75,22 @@ describe('reading the file', () => {
     const big = csv(
       ...Array.from({ length: 5_001 }, (_, i) => `P${i},p${i}@example.com,employee,`),
     );
-    expect(parseStaffCsv(big).fileErrors[0]).toMatch(/5001 rows; the limit is 5000/);
+    expect(parseStaffCsv(big).fileErrors[0]).toMatch(/more than 5000 rows/);
   });
 
   it('rejects an unknown role on its row', () => {
     expect(parseStaffCsv(csv('Eli,eli@example.com,boss,')).rowErrors).toEqual([
       { line: 2, column: 'role', message: expect.stringMatching(/Unknown role “boss”/) },
     ]);
+  });
+});
+
+describe('row numbers match the spreadsheet (code review)', () => {
+  it('counts blank lines and line breaks inside quoted names', () => {
+    const text = `${HEADER}\n\nAna,ana@example.com,employee,\n"Bo\nBo",bo@example.com,employee,\n\r\nCy,cy@example.com,boss,\n`;
+    const parsed = parseStaffCsv(text);
+    expect(parsed.rows.map((row) => row.line)).toEqual([3, 4, 7]);
+    expect(parsed.rowErrors).toEqual([{ line: 7, column: 'role', message: expect.any(String) }]);
   });
 });
 
@@ -114,6 +123,32 @@ describe('rules that reject the whole file (TASK-020 AC2)', () => {
   ])('reports %s on its row', (_, line, column, message) => {
     const { rowErrors } = errorsOf(csv(...ORG, line));
     expect(rowErrors).toEqual([{ line: 7, column, message: expect.stringMatching(message) }]);
+  });
+
+  it('rejects a name with a hidden control character (a NUL would fail in the database)', () => {
+    const { rowErrors } = errorsOf(csv(...ORG, 'Xa\u0000vier,x@example.com,employee,'));
+    expect(rowErrors).toEqual([
+      { line: 7, column: 'name', message: 'Name contains a hidden control character' },
+    ]);
+  });
+
+  it('doesn’t pile role-based errors on top of an unreadable role (code review)', () => {
+    // Hana is the importer and one of the two HR admins; her role is a typo. Mona's reports
+    // would otherwise be told their manager is "an employee".
+    const parsed = parseStaffCsv(
+      csv(
+        'Hana HR,hana@example.com,hr admn,',
+        ...ORG.slice(1, 2),
+        'Mona Manager,mona@example.com,mangaer,',
+        ...ORG.slice(3),
+      ),
+    );
+    const validated = validateRoster(parsed.rows, 'hana@example.com', parsed.badRoleEmails);
+    expect(parsed.rowErrors.map((error) => `${error.line} ${error.column}`)).toEqual([
+      '2 role',
+      '4 role',
+    ]);
+    expect(validated).toEqual({ fileErrors: [], rowErrors: [] });
   });
 
   it('reports a duplicate email (any case) on the later row', () => {

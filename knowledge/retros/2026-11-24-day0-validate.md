@@ -491,3 +491,24 @@ a code request (harmless).
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #47 An email change makes a new person · #48 No
 database backstop for the org chart. Closed: #44. Moved: #46 to TASK-021.
+
+## Code review — TASK-020 (2026-11-29, before the PR, after commit 6844b0a)
+
+No critical/high findings: authorization (HR only, role read from the database), SQL parameters,
+confusable emails, the fingerprint and lock, apply ordering, counts and AC3 idempotency, and the
+leaver filter were confirmed. Fixed:
+
+- **Medium: a pending request could be stranded.** A manager and a report leaving in the same file
+  left the report's request pointing at a gone manager — in no queue, and not decidable by HR. The
+  import now clears `manager_id` for any leaver whose manager has also left, so HR reviews them; a
+  test has HR decide such a request (it fails without the fix).
+- **Medium: a NUL character in a name passed the preview, then failed the import with a 500.**
+  Names with control characters are now a row error.
+- **Low:** row numbers now match the spreadsheet with blank lines and multi-line quoted names
+  (counted from papaparse's positions); an unreadable role no longer adds "fewer than 2 HR admins",
+  "your own role" or "manager is an employee" noise; a stale preview says the file _or_ the staff
+  list changed; the Staff page counts staff with one query; AGENTS.md rule 7 says "the only writer
+  in the app" and states the leaver floor.
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #49 Escape formula-like cells in any future
+export. Kept: the leaver floor of 5 (it only matters for very small orgs).

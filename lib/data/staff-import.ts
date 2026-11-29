@@ -72,6 +72,8 @@ interface ParsedFile {
   rows: RosterRow[];
   fileErrors: string[];
   rowErrors: RowError[];
+  /** Rows whose role couldn't be read: their role-based checks would only add noise. */
+  badRoleEmails: Set<string>;
 }
 
 const ROLE_ALIASES: Record<string, Role> = {
@@ -89,42 +91,79 @@ function parseRole(value: string): Role | null {
   return ROLE_ALIASES[key] ?? null;
 }
 
-/** Reads the CSV. Unknown extra columns are ignored; a byte-order mark and CRLF are fine. */
+/**
+ * Reads the CSV. Unknown extra columns are ignored; a byte-order mark and CRLF are fine. Each row
+ * keeps its real spreadsheet row number — counted from the file, so blank lines and names with a
+ * line break inside quotes don't shift the numbers HR is shown.
+ */
 export function parseStaffCsv(text: string): ParsedFile {
-  const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, ''), {
+  const clean = text.replace(/^\uFEFF/, '');
+  // Line numbers from character positions: papaparse reports where each row ends.
+  let counted = 0;
+  let newlines = 0;
+  const lineAt = (position: number) => {
+    for (; counted < position; counted += 1) if (clean[counted] === '\n') newlines += 1;
+    return newlines + 1;
+  };
+  const records: { record: Record<string, string>; line: number }[] = [];
+  const rowErrors: RowError[] = [];
+  let fields: string[] = [];
+  let rowStart = clean.indexOf('\n') + 1;
+  let tooMany = false;
+  Papa.parse<Record<string, string>>(clean, {
     header: true,
     skipEmptyLines: 'greedy',
     transformHeader: (header) => header.trim().toLowerCase().replace(/\s+/g, '_'),
+    step: (result, parser) => {
+      fields = result.meta.fields ?? fields;
+      let start = rowStart;
+      while (clean[start] === '\r' || clean[start] === '\n') start += 1;
+      const line = lineAt(start);
+      rowStart = result.meta.cursor;
+      if (records.length >= MAX_ROWS) {
+        tooMany = true;
+        parser.abort();
+        return;
+      }
+      records.push({ record: result.data, line });
+      for (const error of result.errors) {
+        rowErrors.push({ line, column: null, message: `Couldn’t read this row: ${error.message}` });
+      }
+    },
   });
-  const fields = parsed.meta.fields ?? [];
+  if (rowStart === 0 || fields.length === 0) {
+    fields =
+      Papa.parse<string[]>(clean, { preview: 1 }).data[0]?.map((header) =>
+        header.trim().toLowerCase().replace(/\s+/g, '_'),
+      ) ?? [];
+  }
   const missing = REQUIRED_COLUMNS.filter((column) => !fields.includes(column));
   if (missing.length > 0) {
     return {
       rows: [],
       rowErrors: [],
+      badRoleEmails: new Set(),
       fileErrors: [
         `Missing column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}. The first row must be: ${REQUIRED_COLUMNS.join(',')}`,
       ],
     };
   }
-  if (parsed.data.length > MAX_ROWS) {
+  if (tooMany) {
     return {
       rows: [],
       rowErrors: [],
-      fileErrors: [`The file has ${parsed.data.length} rows; the limit is ${MAX_ROWS}.`],
+      badRoleEmails: new Set(),
+      fileErrors: [`The file has more than ${MAX_ROWS} rows, the limit.`],
     };
   }
 
-  const rowErrors: RowError[] = parsed.errors.map((error) => ({
-    line: (error.row ?? 0) + 2,
-    column: null,
-    message: `Couldn’t read this row: ${error.message}`,
-  }));
   const rows: RosterRow[] = [];
-  parsed.data.forEach((record, index) => {
-    const line = index + 2;
+  const badRoleEmails = new Set<string>();
+  for (const { record, line } of records) {
     const role = parseRole(record.role ?? '');
+    const email = (record.email ?? '').trim().toLowerCase();
     if (!role) {
+      badRoleEmails.add(email);
       rowErrors.push({
         line,
         column: 'role',
@@ -134,15 +173,16 @@ export function parseStaffCsv(text: string): ParsedFile {
     rows.push({
       line,
       name: (record.name ?? '').trim().replace(/\s+/g, ' '),
-      email: (record.email ?? '').trim().toLowerCase(),
+      email,
       role: role ?? 'employee',
       managerEmail: (record.manager_email ?? '').trim().toLowerCase() || null,
     });
-  });
+  }
   return {
     rows,
     rowErrors,
-    fileErrors: parsed.data.length === 0 ? ['The file has no staff rows.'] : [],
+    badRoleEmails,
+    fileErrors: records.length === 0 ? ['The file has no staff rows.'] : [],
   };
 }
 
@@ -152,6 +192,8 @@ export function parseStaffCsv(text: string): ParsedFile {
 export function validateRoster(
   rows: RosterRow[],
   importerEmail: string,
+  /** Rows whose role couldn't be read (already reported): skip checks that depend on it. */
+  badRoleEmails: ReadonlySet<string> = new Set(),
 ): { fileErrors: string[]; rowErrors: RowError[] } {
   const rowErrors: RowError[] = [];
   const firstLine = new Map<string, number>();
@@ -159,7 +201,14 @@ export function validateRoster(
 
   for (const row of rows) {
     if (!row.name) rowErrors.push({ line: row.line, column: 'name', message: 'Name is required' });
-    else if (row.name.length > 200) {
+    else if (/[\u0000-\u001f\u007f]/.test(row.name)) {
+      // Postgres text can't hold a NUL; other control characters are never meant.
+      rowErrors.push({
+        line: row.line,
+        column: 'name',
+        message: 'Name contains a hidden control character',
+      });
+    } else if (row.name.length > 200) {
       rowErrors.push({ line: row.line, column: 'name', message: 'Name is over 200 characters' });
     }
     if (!emailCheck.safeParse(row.email).success) {
@@ -194,7 +243,7 @@ export function validateRoster(
         column: 'manager_email',
         message: `Manager ${row.managerEmail} isn’t in the file — the file must list everyone`,
       });
-    } else if (!MANAGER_ROLES.includes(manager.role)) {
+    } else if (!badRoleEmails.has(manager.email) && !MANAGER_ROLES.includes(manager.role)) {
       rowErrors.push({
         line: row.line,
         column: 'manager_email',
@@ -231,8 +280,10 @@ export function validateRoster(
   }
 
   const fileErrors: string[] = [];
+  // With an unreadable role somewhere, the HR count and your own role aren't known yet.
+  const rolesKnown = badRoleEmails.size === 0;
   const hrAdmins = [...byEmail.values()].filter((row) => row.role === 'hr_admin').length;
-  if (rows.length > 0 && hrAdmins < MIN_HR_ADMINS) {
+  if (rolesKnown && rows.length > 0 && hrAdmins < MIN_HR_ADMINS) {
     fileErrors.push(
       `The file lists ${hrAdmins} HR admin${hrAdmins === 1 ? '' : 's'}; at least ${MIN_HR_ADMINS} are needed, so HR leave always has a reviewer.`,
     );
@@ -240,7 +291,7 @@ export function validateRoster(
   const importer = byEmail.get(importerEmail);
   if (rows.length > 0 && !importer) {
     fileErrors.push('You aren’t in the file — an import can’t remove the HR admin running it.');
-  } else if (importer && importer.role !== 'hr_admin') {
+  } else if (rolesKnown && importer && importer.role !== 'hr_admin') {
     fileErrors.push(
       'The file changes your own role — an import can’t take HR access from the person running it.',
     );
@@ -326,27 +377,8 @@ function check(text: string, current: CurrentStaffMember[], importerId: string):
   }
   // Every problem at once, so HR fixes the file in one go — not one error per upload.
   const importerEmail = current.find((member) => member.id === importerId)?.email ?? '';
-  const validated = validateRoster(parsed.rows, importerEmail);
-  // A row with an unreadable role was read as an employee: don't also blame its reports for
-  // having "an employee" as their manager.
-  const badRoleLines = new Set(
-    parsed.rowErrors.filter((error) => error.column === 'role').map((error) => error.line),
-  );
-  const badRoleEmails = new Set(
-    parsed.rows.filter((row) => badRoleLines.has(row.line)).map((row) => row.email),
-  );
-  const managerOf = new Map(parsed.rows.map((row) => [row.line, row.managerEmail]));
-  const rowErrors = [
-    ...parsed.rowErrors,
-    ...validated.rowErrors.filter(
-      (error) =>
-        !(
-          error.column === 'manager_email' &&
-          error.message.includes('listed as an employee') &&
-          badRoleEmails.has(managerOf.get(error.line) ?? '')
-        ),
-    ),
-  ].sort((a, b) => a.line - b.line);
+  const validated = validateRoster(parsed.rows, importerEmail, parsed.badRoleEmails);
+  const rowErrors = [...parsed.rowErrors, ...validated.rowErrors].sort((a, b) => a.line - b.line);
   const diff = diffRoster(parsed.rows, current);
   const tooMany =
     rowErrors.length === 0
@@ -400,7 +432,10 @@ export async function applyStaffImport(
       throw new AppError('VALIDATION_ERROR', 'The file is no longer valid — preview it again');
     }
     if (preview.fingerprint !== fingerprint) {
-      throw new AppError('CONFLICT', 'Staff changed since the preview — preview the file again');
+      throw new AppError(
+        'CONFLICT',
+        'The file or the staff list changed since the preview — preview it again',
+      );
     }
 
     const added = diff.added.length
@@ -445,6 +480,15 @@ export async function applyStaffImport(
         where user_id = any(${tx.array(leavers.map((leaver) => leaver.id))}::uuid[])
           and revoked_at is null`;
     }
+
+    // A leaver whose manager has also left would sit in nobody's queue (managers see only their
+    // own reports; HR sees people with no manager): HR reviews their pending requests instead.
+    await tx`
+      update users u set manager_id = null
+      from users m
+      where u.manager_id = m.id
+        and u.deactivated_at is not null
+        and m.deactivated_at is not null`;
 
     if (added.length > 0) {
       await tx`

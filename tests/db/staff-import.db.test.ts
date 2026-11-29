@@ -6,7 +6,7 @@ import { submitLeaveRequest } from '@/lib/data/leave-requests';
 import { getPolicyTable } from '@/lib/data/policies';
 import { createSession, findSession, findUserByEmail } from '@/lib/data/sessions';
 import { applyStaffImport, previewStaffImport } from '@/lib/data/staff-import';
-import { getTeamRequests, getTeamSummary } from '@/lib/data/team';
+import { decideLeaveRequest, getTeamRequests, getTeamSummary } from '@/lib/data/team';
 import { listEmployees } from '@/lib/data/users';
 import { LEAVE_TYPE_IDS, USER_IDS, users } from '@/lib/mock/fixtures';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
@@ -173,8 +173,9 @@ describe('staff import', () => {
       '6 manager_email',
       '7 manager_email',
     ]);
-    // Only 1 HR admin in the file — reported alongside the row errors.
-    expect(preview.fileErrors).toEqual([expect.stringMatching(/lists 1 HR admin/)]);
+    // The HR-admin count waits until every role can be read (row 4's could have been one);
+    // tests/staff-import.test.ts covers it on its own.
+    expect(preview.fileErrors).toEqual([]);
   });
 
   it('re-points managers, so requests move to the new approver’s queue', async () => {
@@ -319,5 +320,35 @@ describe('staff import', () => {
       [{ n: number }]
     >`select count(*)::int as n from users where email = 'pia@example.com'`;
     expect(n).toBe(1);
+  });
+
+  it('sends a leaver to HR when their manager leaves too — no request is stranded (code review)', async () => {
+    // Liam has a pending request; he and his manager Daniel both leave in the same file.
+    const { request } = await submitLeaveRequest(
+      USER_IDS.liam,
+      {
+        leaveTypeId: LEAVE_TYPE_IDS.vacation,
+        startDate: '2028-08-07',
+        endDate: '2028-08-07',
+        startHalfDay: false,
+        endHalfDay: false,
+        reason: 'Last week',
+      },
+      sql,
+    );
+    const sofia = emailOf.get(USER_IDS.sofia)!;
+    const lines = [...seededLines(), 'Pia Parallel,pia@example.com,employee,']
+      .filter((line) => !line.startsWith('Daniel Okafor,') && !line.startsWith('Liam Chen,'))
+      .map((line) => line.replace(/,daniel\.okafor@example\.com$/, `,${sofia}`));
+    const { result } = await importFile(file(lines));
+    expect(result.deactivated).toBe(2);
+
+    const [liam] = await sql`select manager_id from users where id = ${USER_IDS.liam}`;
+    expect(liam?.manager_id).toBeNull();
+    const priya = { id: PRIYA, role: 'hr_admin' } as const;
+    const hrQueue = (await getTeamRequests(priya, 'pending', sql)).map((r) => r.id);
+    expect(hrQueue).toContain(request.id);
+    // …and HR can decide it (the guard_decision trigger accepts HR for no-manager requesters).
+    await decideLeaveRequest(priya, request.id, { decision: 'reject', reason: 'Has left' }, sql);
   });
 });

@@ -4,22 +4,22 @@ import { PageHeader } from '@/components/layout/page-header';
 import { StaffImport } from '@/components/staff/staff-import';
 import { Card } from '@/components/ui/card';
 import { requireRole } from '@/lib/auth/session';
-import { getOrgStats } from '@/lib/data/audit';
 import { loadOrError } from '@/lib/data/load';
+import { countActiveStaff } from '@/lib/data/users';
 
 export const metadata: Metadata = { title: 'Staff' };
 
 export default async function StaffPage() {
   await requireRole('hr_admin');
-  const stats = await loadOrError(() => getOrgStats(), 'staff count');
+  const headcount = await loadOrError(() => countActiveStaff(), 'staff count');
 
   return (
     <>
       <PageHeader
         title="Staff"
         description={
-          stats.data
-            ? `${stats.data.headcount} current staff. Import the staff list to add people, change roles and managers, and mark leavers.`
+          headcount.data !== null
+            ? `${headcount.data} current staff. Import the staff list to add people, change roles and managers, and mark leavers.`
             : 'Import the staff list to add people, change roles and managers, and mark leavers.'
         }
       />
