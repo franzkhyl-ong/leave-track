@@ -575,3 +575,11 @@ The merge's db-push failed: Supabase CLI 3.x pushes to the **local** database un
 local stack, so the remote push command was never exercised before production. Fixed by adding
 `--remote` to the dry run and the push (`fix/ci-db-push-remote`); checked against `db push --help`
 for 3.3.0. Same lesson as step 8e: run the exact command, with the exact flags, that CI will run.
+
+Then: `IPv6 is not supported on your current network`. GitHub's runners are IPv4-only and a Free
+project's direct address is IPv6-only; `supabase link` didn't set up the IPv4 pooler fallback
+(likely the narrowly scoped access token). Rather than widen the token, db-push now takes one
+secret, `SUPABASE_DB_URL` (the **Session pooler** string, port 5432), and runs
+`supabase db push --remote="$SUPABASE_DB_URL"` — no link, no access token. Tested the exact
+command (`--remote=<url> --dry-run`) against the local stack first: it targets the URL and logs
+only host and port.

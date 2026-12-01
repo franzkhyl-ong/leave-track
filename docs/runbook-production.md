@@ -24,9 +24,8 @@ You will create these values on the way — note each one in your password manag
 
 | Value                       | Created in | Goes to                        |
 | --------------------------- | ---------- | ------------------------------ |
-| Database password           | Step 1     | GitHub secret                  |
-| Project ref                 | Step 1     | GitHub variable, Vercel        |
-| Supabase access token       | Step 2     | GitHub secret                  |
+| Database password           | Step 1     | `SUPABASE_DB_URL` (step 2)     |
+| Project ref                 | Step 1     | Vercel (in URLs)               |
 | App role password           | Step 4     | Supabase SQL, Vercel           |
 | Gmail app password          | Step 6     | Supabase SMTP settings         |
 | Anon key, project URL       | Step 8     | Vercel                         |
@@ -61,35 +60,26 @@ You will create these values on the way — note each one in your password manag
 ## 2. Let GitHub apply the database migrations
 
 The repo's CI applies every migration to the database after each merge to `main` (the
-`Apply migrations (Supabase)` job). It needs three values.
+`Apply migrations (Supabase)` job). It needs **one** value: the database's address with its
+password in it. GitHub's servers only speak IPv4, and on the free plan the database's direct
+address is IPv6-only — so CI uses Supabase's **Session pooler**, which works over IPv4.
 
-1. Supabase: click your avatar (top right) → **Account preferences** → **Access Tokens** →
-   **Generate new token** → name it `leave-track-ci`:
-   - **Preset:** **No access** (not "Read-only" — that also exposes API keys and secrets for every
-     project; not "Full access" — that controls your whole account).
-   - **Scope:** only the `leave-track` project.
-   - Turn on **Read** for **Project Settings**, **API Keys** and **API Key Secrets** — what
-     `supabase link` needs. `supabase db push` signs in with the database password, so the token's
-     permissions don't limit it.
-   - **Expiry:** shortly after your presentation, if offered.
-   - Generate it and copy it.
-2. GitHub: open the repo → **Settings → Secrets and variables → Actions**.
-   - **Secrets** tab → **New repository secret**:
-     - `SUPABASE_ACCESS_TOKEN` = the token from 2.1
-     - `SUPABASE_DB_PASSWORD` = the database password from step 1
-   - **Variables** tab (next to Secrets — not a secret) → **New repository variable**:
-     - `SUPABASE_PROJECT_REF` = the project ref from step 1
-   - All three under **Actions** (the menu also lists Codespaces and Dependabot).
-   - Not sure one took? In the CI run, open **Apply migrations (Supabase)** → the step **Skip when
-     Supabase is not configured**: its `env:` block shows `***` for each secret that is set, the
-     ref in plain text, and nothing after the colon for a missing one.
-3. Run the job: **Actions → CI** → the latest run on `main` → **Re-run all jobs**.
-4. Open the **Apply migrations (Supabase)** job. **Pending migrations (dry run)** lists every
-   migration file; **Push migrations** applies them.
+1. Supabase → **Connect** (top of the project dashboard) → **Session pooler** (port **5432** —
+   not the Transaction pooler, which is for the app). Copy the connection string. It looks like
+   `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`.
+2. Replace `[YOUR-PASSWORD]` (brackets included) with the **database password** from step 1.
+   If that password has characters other than letters and digits, set a simpler one first:
+   **Project Settings → Database → Reset database password**, using `openssl rand -hex 24`.
+3. GitHub: open the repo → **Settings → Secrets and variables → Actions** → **Secrets** tab →
+   **New repository secret**: `SUPABASE_DB_URL` = the full string from 2.2.
+4. Merge to `main` (or **Actions → CI** → the latest run on `main` → **Re-run all jobs**).
+5. Open the **Apply migrations (Supabase)** job. **Pending migrations (dry run)** lists every
+   migration file; **Push migrations** applies them. The log shows the host and port, never the
+   password.
 
 ✅ Supabase → **Table Editor** now shows `users`, `leave_requests`, `audit_log` and the other
 tables, all empty. (The demo seed never runs here — that's on purpose.) If the job shows a yellow
-**"Migrations not applied"** warning instead, it names the value that's missing.
+**"Migrations not applied"** warning instead, the `SUPABASE_DB_URL` secret is missing or misnamed.
 
 ## 3. (Nothing to do) Why the app has its own database login
 
@@ -247,4 +237,6 @@ That's TASK-021's checklist: migrations through CI, the health check, two HR adm
 | No code email                                       | SMTP settings, Gmail app password, or rate limit     | Step 7.2; Supabase → **Logs → Auth** shows the error                               |
 | Email arrives with a link, not a code               | Template not replaced                                | Step 7.3, in **both** templates                                                    |
 | Cron log: 503 "Accrual job is not configured"       | `CRON_SECRET` missing in Production                  | Step 8.5, then redeploy                                                            |
-| CI: `Apply migrations` says "skipping"              | A GitHub secret or variable is missing or misnamed   | Step 2.2 — names are exact                                                         |
+| CI: `Apply migrations` says "skipping"              | The `SUPABASE_DB_URL` secret is missing or misnamed  | Step 2.3 — the name is exact                                                       |
+| CI: `password authentication failed` in db push     | `[YOUR-PASSWORD]` not replaced, or a special character | Step 2.2 — reset to a letters-and-digits password                                |
+| CI: `IPv6 is not supported`                         | A direct (`db.<ref>.supabase.co`) URL was used       | Step 2.1 — use the **Session pooler** string                                       |
