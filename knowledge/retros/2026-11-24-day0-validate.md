@@ -588,3 +588,23 @@ Third try: connected through the pooler and found 8 migrations, but the real pus
 CLI's confirmation prompt ("This run can't ask because stdout is not a terminal. Nothing was
 changed."). Only the dry run had been tested. Added `--yes` to the push, after running the exact
 command on a fresh database: all 8 applied, no seed, history recorded, a second run "up to date".
+
+## TASK-021 VALIDATE — live (2026-12-01)
+
+All five ACs pass on the deployed showcase (Supabase Free + Vercel Hobby, Singapore):
+
+- **AC1:** migrations reached production only through CI — after three fixes (`--remote`, the
+  Session pooler URL, `--yes`; see above), the run on `main` applied all 8; 10 tables.
+- **AC2:** `/api/health` → `"environment": "production"`, `"database": "ok"`, version `1eb6aa4`.
+- **AC3:** the app runs as `leavetrack_app` through the Transaction pooler (verified locally on
+  Supabase's own Postgres, and live: every page and sign-in work under it).
+- **AC4:** the cron ran from Vercel: "Accrual completed", December, 24 balances (12 people × 2).
+- **AC5:** two HR admins (step 5), then the demo staff import: 10 added, 2 unchanged.
+
+Found while the product owner followed the runbook (all now in it): Supabase's new project screen
+(Data API options) and scoped access tokens; the project ref saved as a secret; "Deploy" is now
+"Create Project"; skip Vercel's Supabase integration (it adds owner credentials to every
+environment); the Node.js setting moved (and `engines` covers it); the Environment Variables page
+isn't "Environments"; `/health` vs `/api/health`; a `DATABASE_URL` username with a space and the
+ref pasted twice ("tenant/user … not found" — the log named the username, which found it fast).
+Closed: #26, #39, #42 (showcase; a real launch is #50).

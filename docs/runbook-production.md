@@ -167,11 +167,15 @@ Supabase → **Authentication**:
 
 1. Go to <https://vercel.com> → **Sign Up** → **Hobby** → **Continue with GitHub**.
 2. **Add New → Project** → import the `leave-track` repository (allow Vercel to see it if asked).
-3. Leave every setting as detected (Next.js) and **don't add environment variables on this
-   screen** — they would also go to preview deployments. Press **Deploy**. The first deploy builds
-   fine and shows "Sign-in isn't configured" — expected.
-4. **Project → Settings → General → Node.js Version:** `24.x`.
-5. **Project → Settings → Environment Variables** — add each one with **only "Production"**
+3. Leave every setting as detected (Next.js, root `./`) and **don't add environment variables on
+   this screen** — they would also go to preview deployments. **Skip "Optional Integrations →
+   Supabase"**: it would add the database owner's connection string and the service-role key to
+   every environment. Press **Create Project** (older screens say **Deploy**). The first deploy
+   builds fine and shows "Sign-in isn't configured" — expected.
+4. Node.js: `package.json` asks for Node 24 (`engines`), and Vercel follows it — nothing to do.
+   To set it anyway: **Settings → Build and Deployment → Node.js Version:** `24.x`.
+5. **Settings → Environment Variables** (`vercel.com/<team>/<project>/settings/environment-variables`
+   — not the "Environments" page) — add each one with **only "Production"**
    ticked (preview deployments must never reach the real database). Switch on **Sensitive** for
    `DATABASE_URL`, `CRON_SECRET` and `SUPABASE_ANON_KEY`, so their values can't be read back from
    the dashboard:
@@ -201,13 +205,20 @@ Supabase → **Authentication**:
 
 ## 9. Check it works
 
-1. Open `https://<your-app>.vercel.app/api/health`.
+1. Open `https://<your-app>.vercel.app/api/health` (with `/api/` — `/health` is not a page and
+   sends you to sign in).
    ✅ `"database": "ok"` and `"environment": "production"`.
 2. Open the app → sign in with `yourname+isabel@gmail.com` → **Email me a code**.
    ✅ A "Your LeaveTrack sign-in code" email arrives in your Gmail within a minute; the code signs
    you in as Isabel Reyes, HR admin.
-3. **Staff** → replace `yourname` in `docs/demo/demo-staff.csv` with your Gmail name (all 12
-   rows) → upload it → **Preview changes**.
+3. Make your copy of the demo staff list (`jane.doe` = your Gmail name; the file stays out of
+   the repo, so your address is never committed):
+
+   ```bash
+   sed 's/yourname/jane.doe/g' docs/demo/demo-staff.csv > ~/Downloads/demo-staff.csv
+   ```
+
+   **Staff** → upload `~/Downloads/demo-staff.csv` → **Preview changes**.
    ✅ 10 added, 2 unchanged → **Import staff list**.
 4. Vercel → **Project → Settings → Cron Jobs** → `/api/jobs/accrual` → **Run**. Then **Logs**.
    ✅ "Accrual completed" (or, if it already ran this month, "Accrual skipped: month already
@@ -230,7 +241,9 @@ That's TASK-021's checklist: migrations through CI, the health check, two HR adm
 | --------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `/api/health` → `"database": "not_configured"`      | `DATABASE_URL` missing in Production                 | Step 8.5, then redeploy                                                            |
 | `/api/health` → 503 "Database unreachable"          | Wrong host, port or password; or the project paused  | Re-copy the Transaction pooler string (port 6543); check the role password; Restore |
-| Logs: `tenant or user not found`                    | Username without `.<project-ref>`                    | Use `leavetrack_app.<project-ref>`                                                 |
+| Logs: `tenant or user not found`                    | Username isn't exactly `leavetrack_app.<project-ref>` | Check for a missing ref, a space after the dot, or the ref pasted twice (the log shows the username it got) |
+| Sign-in page: "Sign-in is unavailable right now"    | The app can't reach the database                     | Vercel → **Logs**, look for "Code request failed": its message names the problem    |
+| Table Editor looks empty                            | No table picked, or the dashboard viewer             | Pick a table in the left panel; or SQL Editor: `select name, email, role from users;` |
 | Logs: `password authentication failed`              | App role password differs from step 4                | Run step 4 again with a new password and update `DATABASE_URL`                     |
 | Logs: `permission denied for table …`               | A grant is missing for the app role                  | Report it — a migration needs a grant (the CI tests should have caught it)         |
 | Sign-in page: "Sign-in isn't configured"            | `SUPABASE_URL` or `SUPABASE_ANON_KEY` missing        | Step 8.5, then redeploy                                                            |
