@@ -178,12 +178,13 @@ jobs:
         if: steps.guard.outputs.configured == 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
+      # --remote: CLI 3.x pushes to the local database unless told to use the linked project.
       # Shows exactly which migrations are about to run, in the log, before anything changes (R8).
       - name: Pending migrations (dry run)
         if: steps.guard.outputs.configured == 'true'
-        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --remote --dry-run --password "$SUPABASE_DB_PASSWORD"
 
       # Migrations only: the seed never reaches production (no --include-seed).
       - name: Push migrations
         if: steps.guard.outputs.configured == 'true'
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD"

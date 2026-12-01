@@ -567,3 +567,11 @@ No blocking findings; no missing grants (every query path in `lib/data` traced).
 nocreatedb bypassrls`, verified on Supabase's Postgres) if the role pre-exists; one shared test
   password for both test suites; the runbook marks Vercel variables Sensitive and says how to
   rotate the role password; "9 migrations" corrected to 8.
+
+## TASK-021 — first production push (2026-12-01)
+
+The merge's db-push failed: Supabase CLI 3.x pushes to the **local** database unless given
+`--remote` ("--password only applies to a linked project"). Local validation ran `db reset` on the
+local stack, so the remote push command was never exercised before production. Fixed by adding
+`--remote` to the dry run and the push (`fix/ci-db-push-remote`); checked against `db push --help`
+for 3.3.0. Same lesson as step 8e: run the exact command, with the exact flags, that CI will run.
