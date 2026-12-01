@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { mintSession } from '../support/sessions';
-import { enableAppRoleLogin, resetNamedDatabase } from '../support/test-db';
-import { E2E_APP_ROLE_PASSWORD, E2E_DATABASE, E2E_SIGN_IN } from './config';
+import { enableAppRoleLogin, resetNamedDatabase, TEST_APP_ROLE_PASSWORD } from '../support/test-db';
+import { E2E_DATABASE, E2E_SIGN_IN } from './config';
 
 /**
  * Every run starts from the seed, so submissions from an earlier run can't 409. Then it signs
@@ -12,7 +12,7 @@ import { E2E_APP_ROLE_PASSWORD, E2E_DATABASE, E2E_SIGN_IN } from './config';
  */
 export default async function globalSetup() {
   const url = await resetNamedDatabase(E2E_DATABASE);
-  await enableAppRoleLogin(E2E_APP_ROLE_PASSWORD);
+  await enableAppRoleLogin(TEST_APP_ROLE_PASSWORD);
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
   try {
     for (const [role, email] of Object.entries(E2E_SIGN_IN)) {

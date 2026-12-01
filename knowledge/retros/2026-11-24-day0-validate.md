@@ -533,7 +533,7 @@ deployment — free tiers, no domain; the hypothetical staff are in the Philippi
 
 ## TASK-021 VALIDATE — local part (2026-12-01)
 
-- **AC3 passes.** On Supabase's own Postgres (`supabase db reset`, CLI 3.3.0), all 9 migrations
+- **AC3 passes.** On Supabase's own Postgres (`supabase db reset`, CLI 3.3.0), all 8 migrations
   apply and create `leavetrack_app` with BYPASSRLS (there `postgres` isn't a superuser); the role
   signs in directly and **through Supavisor as `leavetrack_app.pooler-dev`** (the production
   username format), sees every row, and `delete from leave_requests` is refused. The whole app ran
@@ -551,3 +551,19 @@ deployment — free tiers, no domain; the hypothetical staff are in the Philippi
   step 2 says where each goes. Supabase's new project screen (Data API options) and scoped access
   tokens were added to the runbook.
 - **Still to check live** (AC1, AC2, AC4, AC5): after the merge and the runbook, on the deployed app.
+
+## Code review — TASK-021 (2026-12-01, before the PR merge, after commit 559ac71)
+
+No blocking findings; no missing grants (every query path in `lib/data` traced). Fixed:
+
+- **Medium: the docs over-claimed.** "The guards hold even if the app is compromised" wasn't true for
+  inserts: the role could insert a request already marked approved (guard_decision only checks
+  updates). Now **column-level INSERT grants**: a leave request can only be inserted with the
+  columns a submission sets (so it starts pending, undecided), and audit/import rows can't carry
+  their own timestamps. Tests prove both (and fail with a table-wide INSERT). The ADR and migration
+  now say exactly what holds — and that roles and managers are the import's to change, by design.
+- **Low:** a run on `main` is never cancelled mid-db-push; a skipped db-push is a yellow warning
+  naming the missing value; the migration re-applies the role's attributes (`nocreaterole
+nocreatedb bypassrls`, verified on Supabase's Postgres) if the role pre-exists; one shared test
+  password for both test suites; the runbook marks Vercel variables Sensitive and says how to
+  rotate the role password; "9 migrations" corrected to 8.

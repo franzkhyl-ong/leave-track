@@ -9,6 +9,3 @@ export const E2E_SIGN_IN = {
   manager: 'daniel.okafor@example.com',
   hr_admin: 'priya.raman@example.com',
 } as const;
-
-/** Test-only password for the app role on the throwaway e2e server (never a real one). */
-export const E2E_APP_ROLE_PASSWORD = 'e2e-app-role-password';

@@ -115,6 +115,12 @@ export async function resetNamedDatabase(name: string): Promise<string> {
 export const APP_ROLE = 'leavetrack_app';
 
 /**
+ * The app role's password on throwaway test servers only. One value for every suite: the role is
+ * server-wide, so `test:db` and `test:e2e` on one server must not overwrite each other's.
+ */
+export const TEST_APP_ROLE_PASSWORD = 'test-app-role-password';
+
+/**
  * The URL of a named test database, signed in as the app role with a test-only password, so a
  * test (or the e2e server) runs the app exactly as production does. Call `enableAppRoleLogin`
  * first: the migration creates the role without a login.

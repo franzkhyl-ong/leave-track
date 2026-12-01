@@ -13,6 +13,7 @@ import {
   appRoleUrl,
   createTestDatabase,
   enableAppRoleLogin,
+  TEST_APP_ROLE_PASSWORD,
   type TestDatabase,
 } from '../support/test-db';
 
@@ -22,15 +23,17 @@ import {
  * and yet every real app path works under it. `app` connects as the role, like production.
  */
 
-const PASSWORD = 'db-test-app-role-password';
 let db: TestDatabase;
 let app: postgres.Sql;
 
 beforeAll(async () => {
   db = await createTestDatabase();
   await db.applySeed();
-  await enableAppRoleLogin(PASSWORD);
-  app = postgres(appRoleUrl(db.name, PASSWORD), { max: 2, onnotice: () => undefined });
+  await enableAppRoleLogin(TEST_APP_ROLE_PASSWORD);
+  app = postgres(appRoleUrl(db.name, TEST_APP_ROLE_PASSWORD), {
+    max: 2,
+    onnotice: () => undefined,
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -69,16 +72,58 @@ describe('the role', () => {
     expect(Object.keys(matrix)).toEqual(tables.map((row) => row.table));
     expect(matrix).toEqual({
       accrual_runs: 'INSERT,SELECT,UPDATE',
-      audit_log: 'INSERT,SELECT',
+      audit_log: 'SELECT', // + column-level INSERT, below
       leave_balances: 'INSERT,SELECT,UPDATE',
       leave_policies: 'INSERT,SELECT,UPDATE',
-      leave_requests: 'INSERT,SELECT,UPDATE',
+      leave_requests: 'SELECT,UPDATE', // + column-level INSERT, below
       leave_types: 'SELECT',
       sessions: 'DELETE,INSERT,SELECT,UPDATE',
       sign_in_attempts: 'DELETE,INSERT,SELECT,UPDATE',
-      staff_imports: 'INSERT,SELECT',
+      staff_imports: 'SELECT', // + column-level INSERT, below
       users: 'INSERT,SELECT,UPDATE',
     });
+  });
+});
+
+describe('column-level inserts (code review): new rows carry only what the app should set', () => {
+  it('may insert exactly these columns', async () => {
+    const columns = await db.sql<{ table: string; columns: string }[]>`
+      select table_name as table, string_agg(column_name, ',' order by column_name) as columns
+      from information_schema.column_privileges
+      where grantee = ${APP_ROLE} and table_schema = 'public' and privilege_type = 'INSERT'
+        and table_name in ('leave_requests', 'audit_log', 'staff_imports')
+      group by table_name order by table_name`;
+    expect(Object.fromEntries(columns.map((row) => [row.table, row.columns]))).toEqual({
+      audit_log: 'action,actor_id,leave_request_id',
+      leave_requests:
+        'end_date,end_half_day,leave_type_id,reason,start_date,start_half_day,user_id',
+      staff_imports: 'added,deactivated,file_sha256,imported_by,reactivated,updated',
+    });
+  });
+
+  it('can’t insert a request that is already decided', async () => {
+    await expect(
+      app`
+        insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason, status,
+                                    decided_by, decided_at)
+        values (${USER_IDS.maya}, ${LEAVE_TYPE_IDS.vacation}, '2028-10-02', '2028-10-02', 'x',
+                'approved', ${USER_IDS.maya}, now())`,
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('can’t backdate an audit row or an import record', async () => {
+    const [request] = await db.sql<[{ id: string }]>`select id from leave_requests limit 1`;
+    await expect(
+      app`
+        insert into audit_log (leave_request_id, actor_id, action, occurred_at)
+        values (${request.id}, ${USER_IDS.priya}, 'approved', '2020-01-01')`,
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      app`
+        insert into staff_imports (imported_by, file_sha256, added, updated, reactivated,
+                                   deactivated, imported_at)
+        values (${USER_IDS.priya}, ${'c'.repeat(64)}, 0, 0, 0, 0, '2020-01-01')`,
+    ).rejects.toThrow(/permission denied/);
   });
 });
 

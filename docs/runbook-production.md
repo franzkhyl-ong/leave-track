@@ -88,7 +88,8 @@ The repo's CI applies every migration to the database after each merge to `main`
    migration file; **Push migrations** applies them.
 
 ✅ Supabase → **Table Editor** now shows `users`, `leave_requests`, `audit_log` and the other
-tables, all empty. (The demo seed never runs here — that's on purpose.)
+tables, all empty. (The demo seed never runs here — that's on purpose.) If the job shows a yellow
+**"Migrations not applied"** warning instead, it names the value that's missing.
 
 ## 3. (Nothing to do) Why the app has its own database login
 
@@ -113,7 +114,8 @@ database owner, so even a bug in the app can't delete records or switch off the 
    alter role leavetrack_app with login password 'PASTE-THE-APP-ROLE-PASSWORD';
    ```
 
-3. Clear the editor afterwards (don't save the query with the password in it).
+3. Clear the editor afterwards (don't save the query with the password in it). If you saved it
+   by mistake, run the step again with a new password — and update `DATABASE_URL` (step 8).
 
 ✅ "Success. No rows returned."
 
@@ -180,7 +182,9 @@ Supabase → **Authentication**:
    fine and shows "Sign-in isn't configured" — expected.
 4. **Project → Settings → General → Node.js Version:** `24.x`.
 5. **Project → Settings → Environment Variables** — add each one with **only "Production"**
-   ticked (preview deployments must never reach the real database):
+   ticked (preview deployments must never reach the real database). Switch on **Sensitive** for
+   `DATABASE_URL`, `CRON_SECRET` and `SUPABASE_ANON_KEY`, so their values can't be read back from
+   the dashboard:
 
    | Name                | Value                                                                                            |
    | ------------------- | ------------------------------------------------------------------------------------------------ |

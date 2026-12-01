@@ -23,8 +23,17 @@ public REST API reads nothing; the owner bypasses RLS, a new role would not.
      reference data; select/insert/update for the working tables; select/insert only for the
      append-only records (`audit_log`, `staff_imports`); delete only on `sessions` and
      `sign_in_attempts` (not decision records; pruning, #43). No TRUNCATE anywhere.
+   - **New rows carry only what the app should set** (column-level INSERT grants): a leave request
+     can only start as `pending` with no decision fields; audit and import rows always get the
+     database's own timestamp.
    - Owning nothing, it can't `alter table … disable trigger`; `session_replication_role` is
-     superuser-only. So the guards hold even if the app is compromised (TASK-021 AC3).
+     superuser-only (TASK-021 AC3).
+   - **What this guarantees even if the app is compromised:** nothing retained can be deleted or
+     truncated; `audit_log` and `staff_imports` can't be changed or backdated; a decided request
+     stays decided (`guard_decision`); a new request starts pending. **What it doesn't:** the app
+     legitimately writes `users` (the staff import), so roles and managers — which `guard_decision`
+     trusts — are the app's to change. The comment on row-level security in the initial migration
+     ("connects … as the database owner") is superseded by this ADR.
    - **BYPASSRLS**: RLS stays the wall for Supabase's REST API (anon and authenticated roles), and
      the app — which scopes every query in SQL (AGENTS.md rule 1) — isn't blocked by it. The
      alternative, a permissive policy per table for this role, adds a policy surface to review

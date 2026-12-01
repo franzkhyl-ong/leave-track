@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: its db-push may be part-way through applying migrations.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -162,7 +163,7 @@ jobs:
           [ -z "$SUPABASE_DB_PASSWORD" ] && missing="$missing SUPABASE_DB_PASSWORD(secret)"
           [ -z "$SUPABASE_PROJECT_REF" ] && missing="$missing SUPABASE_PROJECT_REF(variable)"
           if [ -n "$missing" ]; then
-            echo "Supabase not configured — skipping db push. Not set:$missing (see docs/runbook-production.md, step 2)."
+            echo "::warning title=Migrations not applied::Supabase not configured — skipping db push. Not set:$missing (see docs/runbook-production.md, step 2)."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
