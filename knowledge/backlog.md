@@ -11,19 +11,11 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-01 (TASK-021). Next: #51.
+Last updated: 2026-12-01 (TASK-021 live). Next: #51.
 
 ## Scheduled with a task
 
 EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
-
-### TASK-021 — production environment
-
-| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | From     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| #26 | **Sole HR admin's own leave has no reviewer.** With one `hr_admin` and no manager, their request is in nobody's queue. Decided 2026-11-26: documented in AGENTS.md (production needs ≥ 2 HR admins); no self-approval. Revisit if HR wants a different route (e.g. a named reviewer).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | TASK-013 |
-| #39 | **Set `CRON_SECRET` before the first production deploy.** Add it (16+ characters, random) to the Vercel project's Production environment variables. Without it, every daily `/api/jobs/accrual` run returns 503 and **nothing accrues** (fails closed, TASK-017). After deploying, check the first run in Vercel's Cron Jobs log. Rotate it like any other secret (update Vercel; no code change).                                                                                                                                                                                                                                                                                                                                                                                                     | TASK-017 |
-| #42 | **Supabase Auth in production: custom SMTP and rate limits.** The built-in sender allows only a few emails an hour, and because the app calls Supabase server-side, Supabase's per-IP limits on sending and checking codes count _our server's_ IP for all 800 staff. Seen locally in TASK-019's validate: Supabase's defaults are **2 emails an hour for the whole project** and **30 code checks per 5 minutes per IP** — the third sign-in of the hour got no code (logged as `over_email_send_rate_limit`; the visitor still sees the neutral message). Configure a custom SMTP provider (TASK-025 can share it), raise `email_sent`, `sign_in_sign_ups` and `token_verifications` for ~800 staff, and set the 6-digit code and 10-minute expiry and the code-only email templates in the project. | TASK-019 |
 
 ### TASK-023 — monitoring and alerting
 
@@ -101,6 +93,9 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #26   | Two HR admins exist in production (created by the runbook's step 5; the import keeps at least 2)                                                                   | TASK-021              |
+| #39   | `CRON_SECRET` set in Vercel Production; the first manual run accrued December (24 balances)                                                                        | TASK-021              |
+| #42   | Showcase: Gmail SMTP and raised Supabase Auth rate limits (a real launch: #50)                                                                                     | TASK-021              |
 | R5    | The app connects as `leavetrack_app`: owns nothing, per-table grants, no DELETE/TRUNCATE on retained tables                                                        | TASK-021              |
 | R8    | `npm audit` is its own non-required CI job; db-push shows a `--dry-run` before applying                                                                            | TASK-021              |
 | #44   | A leaver's sessions are revoked by the import, and `findSession` refuses anyone with `deactivated_at`                                                              | TASK-020              |
