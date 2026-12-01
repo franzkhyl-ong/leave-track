@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-01 (TASK-021 live). Next: #51.
+Last updated: 2026-12-02 (TASK-022). Next: #52.
 
 ## Scheduled with a task
 
@@ -88,6 +88,7 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 | #10 | **`graphify-out/`** — decide whether the generated graph is committed (its cache is gitignored).                                                                                                                                                                                                                                                                                        | Day 0           |
 | #31 | **Real notifications.** US-01/US-03 say the manager / employee "is notified"; today that means the queue, My requests and the audit log (no email — the architecture has no mail service). The `leave_request.submitted` / `leave_request.decided` log events are the hook. Needs an ADR.                                                                                               | TASK-014        |
 | #50 | **What a real launch needs beyond the showcase** (ADR-LeaveTrack-E004). A domain and an email provider with SPF/DKIM instead of Gmail SMTP; paid tiers so the Supabase project never pauses and Vercel's terms allow commercial use; Supabase Auth rate limits sized for ~800 staff (#42); a staging project for previews.                                                              | TASK-021        |
+| #51 | **Prorate a mid-month rate change?** Today a new rate applies from the next accrual on the 1st, whole months only (TASK-022, ARCH open question answered). If HR wants part-month fairness (a promotion on the 15th), add proration to the accrual job — it would need the change date per person.                                                                                      | TASK-022        |
 
 ## Resolved
 

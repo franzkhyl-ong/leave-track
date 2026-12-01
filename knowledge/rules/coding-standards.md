@@ -97,6 +97,9 @@ if (rows.length === 0)
 - Current staff vs history (TASK-020): a read that means "who works here now" adds
   `deactivated_at is null`; a read of what happened (audit, a request's requester) doesn't, and
   surfaces `left` instead. Only `lib/data/staff-import.ts` writes `users`.
+- Rate changes go through `setPolicies` (TASK-022): it locks, checks each change against the rate
+  the editor showed (`expected` → 409 if it moved), refuses untracked types and leavers, skips
+  same-value changes, and records every real change in `policy_changes` in the same transaction.
 - Request views share one SELECT and mapper (`lib/data/request-views.ts`); add a WHERE, never a
   second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges. The report (`lib/data/audit.ts`)

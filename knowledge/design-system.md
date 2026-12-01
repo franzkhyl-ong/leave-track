@@ -100,7 +100,9 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
 | < 1024px | Sticky `TopBar` (menu → `NavDrawer`, logo, avatar) + fixed `BottomNav` (Home · Requests · **New** · Balance · Approvals for managers and HR; employees get **Menu**, which opens the drawer, so **New** stays centred). HR admin pages live in the drawer. | 16px gutters (24px from `md`), bottom padding clears the tab bar + safe area |
 | ≥ 1024px | Sticky 248px `Sidebar` grouped _My leave / My team / Administration_ with account block                                                                                                                                                                    | `max-w-content`, 32px gutters                                                |
 
-- Tables: real `<table>` from `md`; stacked label/value cards below (`ResponsiveTable`).
+- Tables: real `<table>` from `md`; stacked label/value cards below (`ResponsiveTable`). A table too
+  wide for its card scrolls inside it, never the page; keep row actions compact in the table layout
+  (icon-only between `md` and `xl`, with an accessible name) so it rarely has to (TASK-022).
 - Forms: single column, `max-w-form`; date pair side-by-side from `sm`.
 - Dates: inputs are native `<input type="date">` — on phones they open the device's own picker and
   follow the device locale; every date the app _displays_ is en-GB (`lib/utils/dates.ts`).

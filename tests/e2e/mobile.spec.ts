@@ -79,7 +79,15 @@ async function expectNoAxeViolations(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} node(s)`)).toEqual([]);
+  expect(
+    results.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes.length} node(s) — ${v.nodes
+          .slice(0, 3)
+          .map((node) => `${node.target.join(' ')} ${node.any[0]?.message ?? ''}`)
+          .join(' | ')}`,
+    ),
+  ).toEqual([]);
 }
 
 /**
@@ -228,6 +236,47 @@ test.describe('staff import (TASK-020)', () => {
     await signInAs(page, 'employee');
     await page.goto('/staff');
     await expect(page).toHaveURL(/\/forbidden$/);
+  });
+});
+
+test.describe('leave policies (TASK-022)', () => {
+  test('HR edits a rate on a phone and sees it in Recent changes', async ({ page }) => {
+    // Each phone size sets a different value, so the two projects never undo each other.
+    const rate = test.info().project.name === 'mobile-320' ? '1.75' : '1.5';
+    await signInAs(page, 'hr_admin');
+    await open(page, '/policies');
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+
+    await page
+      .getByRole('button', { name: 'Edit Aisha Bello’s rates' })
+      .filter({ visible: true })
+      .tap();
+    const dialog = page.getByRole('dialog', { name: 'Aisha Bello’s monthly accrual' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(/Unpaid/)).toHaveCount(0); // AC3
+    // Measure once it has finished fading in — mid-animation text is semi-transparent.
+    await dialog.evaluate((el) =>
+      // A re-render can cancel an animation, which rejects `finished` — that's fine too.
+      Promise.all(
+        el
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+
+    const vacation = dialog.getByLabel('Vacation (days per month)');
+    await vacation.fill(rate);
+    await dialog.getByRole('button', { name: 'Save' }).tap();
+    await expect(page.getByText(/Saved 1 rate change/)).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByText(new RegExp(`Aisha Bello · Vacation:.*→ ${rate} d`)).filter({ visible: true }),
+    ).toBeVisible();
+    await expectNoHorizontalScroll(page);
   });
 });
 

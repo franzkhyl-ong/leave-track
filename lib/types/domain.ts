@@ -211,6 +211,20 @@ export interface PolicyRow {
   accruals: Record<string, number | null>;
 }
 
+/** One change to a monthly accrual rate (TASK-022): kept forever. */
+export interface PolicyChange {
+  id: string;
+  changedAt: ISODateTime;
+  employee: Pick<User, 'id' | 'name'>;
+  leaveTypeName: string;
+  /** `null` when the person had no rate for that type before. */
+  oldRate: number | null;
+  newRate: number;
+  changedBy: Pick<User, 'id' | 'name'>;
+  /** `edit`: HR on the policies page; `import`: a new person's default from the staff import. */
+  source: 'edit' | 'import';
+}
+
 export const ROLE_LABELS: Record<Role, string> = {
   employee: 'Employee',
   manager: 'Manager',

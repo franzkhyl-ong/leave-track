@@ -608,3 +608,40 @@ environment); the Node.js setting moved (and `engines` covers it); the Environme
 isn't "Environments"; `/health` vs `/api/health`; a `DATABASE_URL` username with a space and the
 ref pasted twice ("tenant/user … not found" — the log named the username, which found it fast).
 Closed: #26, #39, #42 (showcase; a real launch is #50).
+
+## TASK-022 decisions (product owner, 2026-12-02)
+
+Grounded in the PRD ("HR Admin — configures leave policies") and the BRD assumption ("configured by
+HR"); not an explicit user story — confirmed with the product owner before starting.
+
+- **Edit per person** in a dialog, or **one rate for several** at once; works as cards on phones.
+- **0–5 days a month**, steps of 0.01; 0 = no accrual; rates are never deleted. A database check
+  backs the limit.
+- **"Recent changes"** on the Policies page; every change kept in `policy_changes` (never changed or
+  deleted; the app can't set its time).
+- **The staff import's defaults are recorded too** (source "import").
+- **Two HR admins at once:** each change carries the rate the editor showed; a moved rate → 409.
+- **From the next accrual, no proration** (proration logged as #51).
+
+## TASK-022 VALIDATE (2026-12-02)
+
+- AC1–AC4 pass against real Postgres and in the browser: a new rate is what the next accrual adds;
+  every change (and the staff import's defaults) is in `policy_changes`, which can't be changed,
+  deleted, truncated or backdated; Unpaid is neither offered nor accepted; employees and managers get 403. A stale rate is a 409; a bulk save is all or nothing; two racing saves → one wins.
+- The migration applies on Supabase's own Postgres (`db reset`): 3 triggers, the 5-day check, the
+  six insert columns for the app role.
+- Browser, running as `leavetrack_app`: the Policies page, the dialog, a validation error, a save
+  and the bulk bar × 5 widths × light/dark — 40 loads, 0 issues; the other table pages at 768/1024/
+  1440 × both themes — 36 loads, 0 issues.
+- Mutation check: 15 changes (no stale check, Unpaid accepted, leavers accepted, no record written,
+  same-value recorded, no lock, records updatable, no DB cap, the app setting `changed_at`, import
+  defaults unrecorded, managers allowed, `changedBy` from the body, no validation cap, the editor
+  offering Unpaid or sending a stale rate) — each fails a test.
+- Found and fixed: **the page scrolled sideways at 768 and 1024px** — the checkbox and Edit button
+  made the table ~75px wider than its card. Edit is icon-only in the table layout up to `xl`, and
+  `ResponsiveTable` now scrolls a too-wide table inside its card, never the page (every table).
+  Also: waiting on a dialog's animation must tolerate a cancelled one (a re-render rejects it).
+
+## Backlog — TASK-022
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #51 Prorate a mid-month rate change? Closed: none.

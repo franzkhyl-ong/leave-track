@@ -77,6 +77,7 @@ describe('the role', () => {
       leave_policies: 'INSERT,SELECT,UPDATE',
       leave_requests: 'SELECT,UPDATE', // + column-level INSERT, below
       leave_types: 'SELECT',
+      policy_changes: 'SELECT', // + column-level INSERT, below (TASK-022)
       sessions: 'DELETE,INSERT,SELECT,UPDATE',
       sign_in_attempts: 'DELETE,INSERT,SELECT,UPDATE',
       staff_imports: 'SELECT', // + column-level INSERT, below
@@ -91,12 +92,13 @@ describe('column-level inserts (code review): new rows carry only what the app s
       select table_name as table, string_agg(column_name, ',' order by column_name) as columns
       from information_schema.column_privileges
       where grantee = ${APP_ROLE} and table_schema = 'public' and privilege_type = 'INSERT'
-        and table_name in ('leave_requests', 'audit_log', 'staff_imports')
+        and table_name in ('leave_requests', 'audit_log', 'staff_imports', 'policy_changes')
       group by table_name order by table_name`;
     expect(Object.fromEntries(columns.map((row) => [row.table, row.columns]))).toEqual({
       audit_log: 'action,actor_id,leave_request_id',
       leave_requests:
         'end_date,end_half_day,leave_type_id,reason,start_date,start_half_day,user_id',
+      policy_changes: 'changed_by,leave_type_id,new_rate,old_rate,source,user_id',
       staff_imports: 'added,deactivated,file_sha256,imported_by,reactivated,updated',
     });
   });
@@ -136,6 +138,8 @@ describe('TASK-021 AC3 — it can’t switch off a guard', () => {
     ['truncate a table', 'truncate leave_requests'],
     ['change an audit row', 'update audit_log set action = action'],
     ['change an import record', 'update staff_imports set added = added'],
+    ['change a policy-change record', 'update policy_changes set new_rate = new_rate'],
+    ['delete a policy-change record', 'delete from policy_changes'],
     ['change a leave type', 'update leave_types set name = name'],
   ])('can’t %s (no privilege)', async (_, statement) => {
     await expect(app.unsafe(statement)).rejects.toThrow(/permission denied/);

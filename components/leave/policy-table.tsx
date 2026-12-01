@@ -1,6 +1,7 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { Check, Pencil, SlidersHorizontal } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResponsiveTable, type Column } from '@/components/ui/responsive-table';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,6 +13,10 @@ interface PolicyTableProps {
   leaveTypes: LeaveType[];
   isLoading?: boolean;
   error?: string | null;
+  /** HR editing (TASK-022): a checkbox per person, for setting one rate for many at once. */
+  selection?: { selected: ReadonlySet<string>; onToggle: (userId: string) => void };
+  /** HR editing (TASK-022): an Edit button per person. */
+  onEdit?: (row: PolicyRow) => void;
 }
 
 export function PolicyTable({
@@ -19,6 +24,8 @@ export function PolicyTable({
   leaveTypes,
   isLoading = false,
   error = null,
+  selection,
+  onEdit,
 }: PolicyTableProps) {
   if (error) {
     return (
@@ -54,9 +61,40 @@ export function PolicyTable({
       header: 'Employee',
       primary: true,
       cell: (row) => (
-        <span className="flex flex-col">
-          <span className="font-medium text-fg">{row.user.name}</span>
-          <span className="text-xs font-normal text-fg-muted">{row.user.email}</span>
+        <span className="flex items-center gap-2">
+          {selection ? (
+            // The native checkbox fills the whole 40px target; the visible box is drawn beside it.
+            <label className="relative -ml-2 flex size-10 shrink-0 cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                checked={selection.selected.has(row.user.id)}
+                onChange={() => selection.onToggle(row.user.id)}
+                aria-label={`Select ${row.user.name}`}
+                className="peer absolute inset-0 size-10 cursor-pointer appearance-none rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              />
+              <span
+                aria-hidden
+                className="pointer-events-none flex size-5 items-center justify-center rounded border-2 border-border-strong bg-surface text-primary-fg peer-checked:border-primary peer-checked:bg-primary peer-hover:border-primary peer-checked:[&>svg]:opacity-100"
+              >
+                <Check className="size-3.5 opacity-0" strokeWidth={3} />
+              </span>
+            </label>
+          ) : null}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-medium text-fg">{row.user.name}</span>
+            <span className="truncate text-xs font-normal text-fg-muted">{row.user.email}</span>
+          </span>
+          {onEdit ? (
+            <Button
+              variant="ghost"
+              leftIcon={<Pencil aria-hidden />}
+              onClick={() => onEdit(row)}
+              aria-label={`Edit ${row.user.name}’s rates`}
+            >
+              {/* Icon only in the table layout up to 1280px, so the row fits (TASK-022). */}
+              <span className="md:max-xl:sr-only">Edit</span>
+            </Button>
+          ) : null}
         </span>
       ),
     },

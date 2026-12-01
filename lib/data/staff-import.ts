@@ -491,7 +491,9 @@ export async function applyStaffImport(
         and m.deactivated_at is not null`;
 
     if (added.length > 0) {
+      // New people's default rates — recorded like any rate change (TASK-022), by the importer.
       await tx`
+        with defaults as (
         insert into leave_policies (user_id, leave_type_id, accrual_per_month)
         select u.id, t.id, d.rate
         from unnest(${tx.array(added.map((row) => row.id))}::uuid[]) as u(id)
@@ -499,7 +501,11 @@ export async function applyStaffImport(
           ${tx.array(Object.keys(DEFAULT_POLICIES))}::text[],
           ${tx.array(Object.values(DEFAULT_POLICIES))}::numeric[]) as d(name, rate)
         join leave_types t on t.name = d.name and t.tracks_balance
-        on conflict (user_id, leave_type_id) do nothing`;
+        on conflict (user_id, leave_type_id) do nothing
+        returning user_id, leave_type_id, accrual_per_month
+        )
+        insert into policy_changes (user_id, leave_type_id, old_rate, new_rate, changed_by, source)
+        select user_id, leave_type_id, null, accrual_per_month, ${importerId}, 'import' from defaults`;
     }
 
     const result: StaffImportResult = {
