@@ -109,6 +109,11 @@ if (rows.length === 0)
 
 ## Database & migrations
 
+- The app connects as `leavetrack_app` (ADR-LeaveTrack-E004). A new table gets explicit grants in its
+  migration — the fewest that work — and the grant matrix in `tests/db/app-role.db.test.ts` is
+  updated with it. Role creation must be race-safe (`exception when duplicate_object`): roles are
+  server-wide and test databases migrate in parallel.
+
 - New migration: `npx supabase migration new <name>` → edit the generated SQL file.
 - Forward-only. Never edit an applied migration.
 - Every FK gets an index if it is filtered or joined on. Name constraints explicitly.

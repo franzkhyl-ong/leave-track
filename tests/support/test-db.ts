@@ -56,6 +56,8 @@ function withDatabase(url: string, database: string): string {
 
 export interface TestDatabase {
   sql: postgres.Sql;
+  /** The throwaway database's name, e.g. to connect as the app role (`appRoleUrl`). */
+  name: string;
   applySeed: () => Promise<unknown>;
   drop: () => Promise<void>;
 }
@@ -73,6 +75,7 @@ export async function createTestDatabase({
   }
   return {
     sql,
+    name,
     applySeed: () => sql.unsafe(readFileSync(SEED_PATH, 'utf8')),
     drop: async () => {
       await sql.end({ timeout: 5 });
@@ -108,7 +111,34 @@ export async function resetNamedDatabase(name: string): Promise<string> {
   return url;
 }
 
-/** The URL of a database on the TEST_DATABASE_URL server, by name. */
-export function namedDatabaseUrl(name: string): string {
-  return withDatabase(adminUrl(), name);
+/** The app's database role (ADR-LeaveTrack-E004): owns nothing, per-table grants. */
+export const APP_ROLE = 'leavetrack_app';
+
+/**
+ * The app role's password on throwaway test servers only. One value for every suite: the role is
+ * server-wide, so `test:db` and `test:e2e` on one server must not overwrite each other's.
+ */
+export const TEST_APP_ROLE_PASSWORD = 'test-app-role-password';
+
+/**
+ * The URL of a named test database, signed in as the app role with a test-only password, so a
+ * test (or the e2e server) runs the app exactly as production does. Call `enableAppRoleLogin`
+ * first: the migration creates the role without a login.
+ */
+export function appRoleUrl(database: string, password: string): string {
+  const parsed = new URL(withDatabase(adminUrl(), database));
+  parsed.username = APP_ROLE;
+  parsed.password = password;
+  return parsed.toString();
+}
+
+/** Gives the app role a login with a test-only password (server-wide, like every role). */
+export async function enableAppRoleLogin(password: string): Promise<void> {
+  if (!/^[\w-]+$/.test(password)) throw new Error('Use a plain test password');
+  const admin = await connectWithRetry(adminUrl());
+  try {
+    await admin.unsafe(`alter role ${APP_ROLE} login password '${password}'`);
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
 }

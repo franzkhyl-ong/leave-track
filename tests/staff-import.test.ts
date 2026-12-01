@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   type CurrentStaffMember,
@@ -254,5 +255,20 @@ describe('what an import changes', () => {
       same,
     );
     expect(fingerprintOf(rows.slice(1), current)).not.toBe(same);
+  });
+});
+
+describe('the presentation’s demo staff file (docs/demo/demo-staff.csv, TASK-021)', () => {
+  it('imports cleanly for its first HR admin — even after "yourname" is replaced', () => {
+    const text = readFileSync('docs/demo/demo-staff.csv', 'utf8');
+    for (const file of [text, text.replaceAll('yourname', 'franz.example')]) {
+      const parsed = parseStaffCsv(file);
+      expect(parsed.fileErrors).toEqual([]);
+      expect(parsed.rowErrors).toEqual([]);
+      const importer = parsed.rows[0]!.email;
+      expect(validateRoster(parsed.rows, importer)).toEqual({ fileErrors: [], rowErrors: [] });
+      expect(parsed.rows.filter((row) => row.role === 'hr_admin')).toHaveLength(2);
+      expect(parsed.rows).toHaveLength(12);
+    }
   });
 });

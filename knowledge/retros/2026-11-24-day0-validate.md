@@ -512,3 +512,58 @@ leaver filter were confirmed. Fixed:
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #49 Escape formula-like cells in any future
 export. Kept: the leaver floor of 5 (it only matters for very small orgs).
+
+## TASK-021 decisions (product owner, 2026-12-01) — ADR-LeaveTrack-E004
+
+Context from the product owner: the project is a **showcase for a presentation**, not a paid
+deployment — free tiers, no domain; the hypothetical staff are in the Philippines.
+
+- **The app connects as `leavetrack_app`** (R5): owns nothing, per-table grants (no DELETE on
+  retained tables, no TRUNCATE), BYPASSRLS so the no-policy RLS still blocks the REST API.
+- **Supabase Free + Vercel Hobby in Singapore** (`sin1`).
+- **Sign-in codes through Gmail SMTP** with an app password; demo staff on plus-addresses of one
+  inbox (`docs/demo/demo-staff.csv`).
+- **Preview deployments get no database.**
+- **CI:** db-push shows a dry run first; `npm audit` is its own non-required job (R8). The
+  "approve before db-push" gate needs a paid GitHub plan for private repos — dropped; merging a PR
+  is the approval.
+- **#46 deferred** (pre-created Supabase accounts).
+- The dashboard work is a runbook (`docs/runbook-production.md`) the product owner follows; the
+  live checks (AC1, AC2, AC4, AC5) happen in /validate on the real deployment.
+
+## TASK-021 VALIDATE — local part (2026-12-01)
+
+- **AC3 passes.** On Supabase's own Postgres (`supabase db reset`, CLI 3.3.0), all 8 migrations
+  apply and create `leavetrack_app` with BYPASSRLS (there `postgres` isn't a superuser); the role
+  signs in directly and **through Supavisor as `leavetrack_app.pooler-dev`** (the production
+  username format), sees every row, and `delete from leave_requests` is refused. The whole app ran
+  as the role through the pooler: health ok, a real emailed-code sign-in, HR to `/audit`, an
+  employee to `/forbidden` — no "permission denied" anywhere.
+- `tests/db/app-role.db.test.ts` (19) and e2e (28) run as the role. Mutation check: 6 changes (DELETE
+  granted, UPDATE on `audit_log`, TRUNCATE, a missing `users` grant, no BYPASSRLS, CREATEROLE) —
+  each fails a test. Pattern: `knowledge/patterns/implement-and-test.md` step 8g.
+- **R8 happened live.** While the product owner set up the GitHub secrets, a new `cross-spawn`
+  advisory (critical, Windows-only, via ESLint) failed `npm audit` inside the required build job of
+  the old workflow — blocking the migration deploy behind it. Fixed by `npm audit fix` (lockfile
+  only: 7.0.6 → 7.1.2) and by this task's separate, non-required audit job.
+- Found during setup: the runbook let `SUPABASE_PROJECT_REF` go in as a secret (the workflow read a
+  variable → "skipping"). The workflow now accepts either and names any missing value; runbook
+  step 2 says where each goes. Supabase's new project screen (Data API options) and scoped access
+  tokens were added to the runbook.
+- **Still to check live** (AC1, AC2, AC4, AC5): after the merge and the runbook, on the deployed app.
+
+## Code review — TASK-021 (2026-12-01, before the PR merge, after commit 559ac71)
+
+No blocking findings; no missing grants (every query path in `lib/data` traced). Fixed:
+
+- **Medium: the docs over-claimed.** "The guards hold even if the app is compromised" wasn't true for
+  inserts: the role could insert a request already marked approved (guard_decision only checks
+  updates). Now **column-level INSERT grants**: a leave request can only be inserted with the
+  columns a submission sets (so it starts pending, undecided), and audit/import rows can't carry
+  their own timestamps. Tests prove both (and fail with a table-wide INSERT). The ADR and migration
+  now say exactly what holds — and that roles and managers are the import's to change, by design.
+- **Low:** a run on `main` is never cancelled mid-db-push; a skipped db-push is a yellow warning
+  naming the missing value; the migration re-applies the role's attributes (`nocreaterole
+nocreatedb bypassrls`, verified on Supabase's Postgres) if the role pre-exists; one shared test
+  password for both test suites; the runbook marks Vercel variables Sensitive and says how to
+  rotate the role password; "9 migrations" corrected to 8.

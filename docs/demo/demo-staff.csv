@@ -1,0 +1,13 @@
+name,email,role,manager_email
+Isabel Reyes,yourname+isabel@gmail.com,hr_admin,
+Marco Santos,yourname+marco@gmail.com,hr_admin,
+Andrea Cruz,yourname+andrea@gmail.com,manager,
+Paolo Garcia,yourname+paolo@gmail.com,manager,
+Bea Mendoza,yourname+bea@gmail.com,employee,yourname+andrea@gmail.com
+Carlo Dizon,yourname+carlo@gmail.com,employee,yourname+andrea@gmail.com
+Jasmine Tan,yourname+jasmine@gmail.com,employee,yourname+andrea@gmail.com
+Miguel Ramos,yourname+miguel@gmail.com,employee,yourname+andrea@gmail.com
+Nicole Villanueva,yourname+nicole@gmail.com,employee,yourname+paolo@gmail.com
+Rafael Aquino,yourname+rafael@gmail.com,employee,yourname+paolo@gmail.com
+Sofia Lim,yourname+sofia@gmail.com,employee,yourname+paolo@gmail.com
+Joshua Bautista,yourname+joshua@gmail.com,employee,yourname+paolo@gmail.com

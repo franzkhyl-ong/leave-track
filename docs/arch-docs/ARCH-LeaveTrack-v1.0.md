@@ -50,7 +50,8 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 
 ## Deployment Topology
 
-- Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct).
+- Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct), both in Singapore (`sin1`) for staff in the Philippines; the app connects as `leavetrack_app`, a role that owns nothing (ADR-LeaveTrack-E004).
+- The showcase deployment runs on free tiers (Supabase Free, Vercel Hobby) with sign-in codes sent through Gmail SMTP; a real launch would add a domain, an email provider and paid tiers (ADR-LeaveTrack-E004). Step by step: `docs/runbook-production.md`.
 - Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues (ADR-LeaveTrack-E002).
 
 ## Open Questions

@@ -139,6 +139,19 @@ supabase/            Migrations, seed, CLI config
 knowledge/           Standards, design system, prompt templates, patterns
 ```
 
+## Deploying
+
+LeaveTrack runs on **Supabase** (database, sign-in codes) and **Vercel** (the app), both on free
+tiers in Singapore (ADR-LeaveTrack-E004). Follow [`docs/runbook-production.md`](docs/runbook-production.md)
+step by step — it's written for a first-time Supabase user. In short:
+
+- Migrations reach production only through CI: after a merge to `main`, the **Apply migrations
+  (Supabase)** job shows a dry run, then applies them. The seed never runs there.
+- The app connects as `leavetrack_app` (owns nothing, per-table grants), not the database owner.
+- Preview deployments get no database variables, so they can't touch real data.
+- For a presentation, import `docs/demo/demo-staff.csv` (12 people on plus-addresses of one Gmail
+  inbox) on the Staff page.
+
 ## Contributing
 
 Read [`AGENTS.md`](./AGENTS.md) first. Commits follow Conventional Commits; the pre-commit hook
