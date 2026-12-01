@@ -27,17 +27,23 @@ interface PolicyEditorProps {
 }
 
 type Notice = { kind: 'success' | 'error'; text: string } | null;
+type SaveResult = { kind: 'success' | 'error'; text: string; conflict: boolean };
 
 const NETWORK_ERROR = 'We couldn’t reach LeaveTrack. Check your connection and try again.';
 const APPLIES = 'Days per month · 0 = no accrual · applies from the next accrual on the 1st';
+const CONFLICT_HINT = 'The rates shown are now the latest — check yours and save again.';
 
-/** A typed rate, or why it isn't one. Empty means "leave as it is" when there is no rate yet. */
+/** A typed rate, or why it isn't one. */
 function readRate(value: string): { rate: number } | { error: string } {
   const parsed = rateSchema.safeParse(value.trim() === '' ? Number.NaN : Number(value));
   return parsed.success ? { rate: parsed.data } : { error: parsed.error.issues[0]!.message };
 }
 
-async function saveChanges(changes: PolicyChangeInput[]): Promise<Notice & object> {
+/** Same rate to the cent (`null` = no rate). */
+const sameRate = (a: number | null, b: number | null) =>
+  a === null || b === null ? a === b : Math.round(a * 100) === Math.round(b * 100);
+
+async function saveChanges(changes: PolicyChangeInput[]): Promise<SaveResult> {
   try {
     const response = await fetch('/api/policies', {
       method: 'PUT',
@@ -45,17 +51,20 @@ async function saveChanges(changes: PolicyChangeInput[]): Promise<Notice & objec
       body: JSON.stringify({ changes }),
     });
     const body = (await response.json()) as ApiResponse<{ changed: number }>;
-    if (!body.success) return { kind: 'error', text: body.error.message };
+    if (!body.success) {
+      return { kind: 'error', text: body.error.message, conflict: body.error.code === 'CONFLICT' };
+    }
     const { changed } = body.data;
     return {
       kind: 'success',
+      conflict: false,
       text:
         changed === 0
           ? 'Nothing to change — those rates were already set.'
           : `Saved ${changed} rate ${changed === 1 ? 'change' : 'changes'}. They apply from the next accrual on the 1st.`,
     };
   } catch {
-    return { kind: 'error', text: NETWORK_ERROR };
+    return { kind: 'error', text: NETWORK_ERROR, conflict: false };
   }
 }
 
@@ -65,33 +74,42 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
   const [notice, setNotice] = useState<Notice>(null);
   const [saving, setSaving] = useState(false);
 
-  // One person's dialog.
-  const [editing, setEditing] = useState<PolicyRow | null>(null);
+  // One person's dialog. The row is read from the latest props, so after a refresh the "Now"
+  // rates — and the `expected` rates a retry sends — are the current ones.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = rows.find((row) => row.user.id === editingId) ?? null;
   const [values, setValues] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
-  // Several people at once.
+  // Several people at once — only people still on the (refreshed) list count.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const selectedRows = rows.filter((row) => selected.has(row.user.id));
   const [bulkType, setBulkType] = useState(tracked[0]?.id ?? '');
   const [bulkRate, setBulkRate] = useState('');
   const [bulkError, setBulkError] = useState<string | null>(null);
 
-  async function submit(changes: PolicyChangeInput[]) {
+  async function submit(changes: PolicyChangeInput[], showError: (text: string) => void) {
     setSaving(true);
     const result = await saveChanges(changes);
     setSaving(false);
-    setNotice(result);
     if (result.kind === 'success') {
-      setEditing(null);
+      setNotice(result);
+      setEditingId(null);
       setSelected(new Set());
       setBulkRate('');
       router.refresh();
+      return;
     }
+    // A rate changed meanwhile: fetch the latest, so the next save compares against it.
+    if (result.conflict) router.refresh();
+    showError(result.conflict ? `${result.text} ${CONFLICT_HINT}` : result.text);
   }
 
   function openEditor(row: PolicyRow) {
-    setEditing(row);
+    setEditingId(row.user.id);
     setFieldErrors({});
+    setDialogError(null);
     setNotice(null);
     setValues(
       Object.fromEntries(
@@ -116,6 +134,8 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
         errors[type.id] = typed.trim() === '' ? 'Enter a rate (0 for no accrual)' : read.error;
         continue;
       }
+      // Only what changed: an untouched type can't trip over someone else's edit to it.
+      if (sameRate(read.rate, current)) continue;
       changes.push({
         userId: editing.user.id,
         leaveTypeId: type.id,
@@ -124,12 +144,13 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
       });
     }
     setFieldErrors(errors);
+    setDialogError(null);
     if (Object.keys(errors).length > 0) return;
     if (changes.length === 0) {
-      setEditing(null);
+      setEditingId(null);
       return;
     }
-    void submit(changes);
+    void submit(changes, setDialogError);
   }
 
   function saveBulk() {
@@ -139,15 +160,15 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
       return;
     }
     setBulkError(null);
+    if (selectedRows.length === 0) return;
     void submit(
-      rows
-        .filter((row) => selected.has(row.user.id))
-        .map((row) => ({
-          userId: row.user.id,
-          leaveTypeId: bulkType,
-          rate: read.rate,
-          expected: row.accruals[bulkType] ?? null,
-        })),
+      selectedRows.map((row) => ({
+        userId: row.user.id,
+        leaveTypeId: bulkType,
+        rate: read.rate,
+        expected: row.accruals[bulkType] ?? null,
+      })),
+      (text) => setNotice({ kind: 'error', text }),
     );
   }
 
@@ -169,7 +190,7 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
         ) : null}
       </div>
 
-      {selected.size > 0 ? (
+      {selectedRows.length > 0 ? (
         <form
           aria-label="Set one rate for the selected people"
           onSubmit={(event) => {
@@ -178,7 +199,9 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
           }}
           className="m-4 flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3 sm:flex-row sm:flex-wrap sm:items-end md:mx-6"
         >
-          <p className="text-sm font-medium text-fg sm:self-center">{selected.size} selected</p>
+          <p className="text-sm font-medium text-fg sm:self-center">
+            {selectedRows.length} selected
+          </p>
           <FormField id="bulk-type" label="Leave type" className="sm:w-40">
             {(control) => (
               <Select {...control} value={bulkType} onChange={(e) => setBulkType(e.target.value)}>
@@ -210,7 +233,7 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
             )}
           </FormField>
           <Button type="submit" isLoading={saving}>
-            Set rate for {selected.size}
+            Set rate for {selectedRows.length}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setSelected(new Set())}>
             Clear
@@ -228,12 +251,12 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
 
       <Dialog
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => setEditingId(null)}
         title={editing ? `${editing.user.name}’s monthly accrual` : ''}
         description="A new rate applies from the next accrual on the 1st. Balances already accrued don’t change."
         footer={
           <>
-            <Button variant="ghost" onClick={() => setEditing(null)}>
+            <Button variant="ghost" onClick={() => setEditingId(null)}>
               Cancel
             </Button>
             <Button onClick={saveOne} isLoading={saving}>
@@ -250,6 +273,14 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
           }}
           className="flex flex-col gap-4"
         >
+          {/* Inside the dialog: the page behind a modal is inert, so a notice there is unseen. */}
+          <div aria-live="polite" className="empty:hidden">
+            {dialogError ? (
+              <Alert live={false} variant="error">
+                {dialogError}
+              </Alert>
+            ) : null}
+          </div>
           {tracked.map((type) => {
             const current = editing?.accruals[type.id] ?? null;
             return (

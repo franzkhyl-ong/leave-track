@@ -78,10 +78,9 @@ describe('PolicyEditor', () => {
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(fetchSpy.mock.calls[0]![0]).toBe('/api/policies');
-    // Sick unchanged still goes (same value — the server skips it); expected = what was shown.
+    // Only what changed (Sick was left alone); expected = the rate that was shown.
     expect(sentChanges()).toEqual([
       { userId: USER_IDS.maya, leaveTypeId: LEAVE_TYPE_IDS.vacation, rate: 2, expected: 1.25 },
-      { userId: USER_IDS.maya, leaveTypeId: LEAVE_TYPE_IDS.sick, rate: 0.83, expected: 0.83 },
     ]);
     expect(await screen.findByText(/Saved 1 rate change/)).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
@@ -145,7 +144,7 @@ describe('PolicyEditor', () => {
     expect(await screen.findByText(/Saved 2 rate changes/)).toBeInTheDocument();
   });
 
-  it('says so when someone else changed a rate meanwhile (409), and keeps the dialog open', async () => {
+  it('shows a 409 inside the dialog, refreshes, and a retry sends the latest rate', async () => {
     respond({
       success: false,
       error: {
@@ -154,15 +153,44 @@ describe('PolicyEditor', () => {
       },
     });
     const user = userEvent.setup();
-    render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    const { rerender } = render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
     await user.click(screen.getAllByRole('button', { name: 'Edit Maya Santos’s rates' })[0]!);
-    const vacation = within(screen.getByRole('dialog')).getByLabelText('Vacation (days per month)');
+    const dialog = screen.getByRole('dialog');
+    const vacation = within(dialog).getByLabelText('Vacation (days per month)');
     await user.clear(vacation);
     await user.type(vacation, '3');
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/changed since you opened it/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(refresh).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Inside the dialog — the page behind a modal is inert, so a message there would go unseen.
+    expect(await within(dialog).findByText(/changed since you opened it/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/now the latest/)).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalled();
+
+    // The refresh brings the other HR admin's rate (2.5); saving again compares against it.
+    respond({ success: true, data: { changed: 1 } });
+    rerender(
+      <PolicyEditor
+        rows={[row(USER_IDS.maya, 'Maya Santos', 2.5, 0.83), ROWS[1]!]}
+        leaveTypes={TYPES}
+      />,
+    );
+    expect(within(dialog).getByText(/Now: 2.5 d/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(sentChanges(1)).toEqual([
+      { userId: USER_IDS.maya, leaveTypeId: LEAVE_TYPE_IDS.vacation, rate: 3, expected: 2.5 },
+    ]);
+  });
+
+  it('counts only selected people still on the list after a refresh', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Maya Santos' })[0]!);
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Liam Chen' })[0]!);
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    rerender(<PolicyEditor rows={[ROWS[0]!]} leaveTypes={TYPES} />); // Liam left
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set rate for 1' })).toBeInTheDocument();
   });
 });
 

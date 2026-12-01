@@ -37,8 +37,14 @@ export function ResponsiveTable<T>({
 
   return (
     <div className={className}>
-      {/* A table too wide for its card scrolls inside it — never the page (AGENTS.md, US-06). */}
-      <div className="hidden overflow-x-auto md:block">
+      {/* A table too wide for its card scrolls inside it — never the page (AGENTS.md, US-06).
+          Focusable and named, so keyboard users can scroll it too (axe: scrollable-region-focusable). */}
+      <div
+        role="region"
+        aria-label={caption}
+        tabIndex={0}
+        className="hidden overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block"
+      >
         <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>

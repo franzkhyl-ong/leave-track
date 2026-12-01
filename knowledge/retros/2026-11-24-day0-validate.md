@@ -645,3 +645,20 @@ HR"); not an explicit user story — confirmed with the product owner before sta
 ## Backlog — TASK-022
 
 Logged in [`knowledge/backlog.md`](../backlog.md): #51 Prorate a mid-month rate change? Closed: none.
+
+## Code review — TASK-022 (2026-12-02, before the PR, after commit a98c519)
+
+No critical/high findings: the lock and `expected` check, all-or-nothing writes, HR-only access,
+unforgeable `changed_by`/`changed_at`, the import CTE, the migration on live data and the checkbox
+were confirmed. Fixed:
+
+- **Medium: a failed save in the Edit dialog was invisible.** The error rendered on the page behind
+  a modal dialog (inert, unseen); on a 409 every retry resent the same stale rate, silently. Errors
+  now show inside the dialog; a 409 refreshes the data, and the dialog reads the person's row from
+  the latest props, so the "Now" rates and a retry's `expected` are current. The old component test
+  passed because jsdom finds text behind a modal — the new one looks inside the dialog (and fails
+  with the old behaviour).
+- **Low:** the dialog sends only the types you changed (an untouched type can't 409); the bulk
+  selection counts only people still on the list; the policies e2e sets a rate relative to the
+  current one, so a retry still makes a change (proved with `--repeat-each=2`); a scrollable table
+  region is focusable and named, so keyboard users can scroll it.

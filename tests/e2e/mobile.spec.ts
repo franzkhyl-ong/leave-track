@@ -241,8 +241,6 @@ test.describe('staff import (TASK-020)', () => {
 
 test.describe('leave policies (TASK-022)', () => {
   test('HR edits a rate on a phone and sees it in Recent changes', async ({ page }) => {
-    // Each phone size sets a different value, so the two projects never undo each other.
-    const rate = test.info().project.name === 'mobile-320' ? '1.75' : '1.5';
     await signInAs(page, 'hr_admin');
     await open(page, '/policies');
     await expectNoHorizontalScroll(page);
@@ -268,7 +266,11 @@ test.describe('leave policies (TASK-022)', () => {
     await expectTouchTargets(page);
     await expectNoAxeViolations(page);
 
+    // A rate that differs from whatever is there now — so a re-run or a CI retry still makes a
+    // real change (the database is reset once per run, not per attempt).
     const vacation = dialog.getByLabel('Vacation (days per month)');
+    const now = Number(await vacation.inputValue());
+    const rate = String(Number((now + 0.25 > 5 ? 1 : now + 0.25).toFixed(2)));
     await vacation.fill(rate);
     await dialog.getByRole('button', { name: 'Save' }).tap();
     await expect(page.getByText(/Saved 1 rate change/)).toBeVisible();
