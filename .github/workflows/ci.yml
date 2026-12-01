@@ -176,7 +176,8 @@ jobs:
         if: steps.guard.outputs.configured == 'true'
         run: supabase db push --remote="$SUPABASE_DB_URL" --dry-run
 
-      # Migrations only: the seed never reaches production (no --include-seed).
+      # Migrations only: the seed never reaches production (no --include-seed). --yes: CI can't
+      # answer the CLI's confirmation prompt; the dry run above already listed what will run.
       - name: Push migrations
         if: steps.guard.outputs.configured == 'true'
-        run: supabase db push --remote="$SUPABASE_DB_URL"
+        run: supabase db push --remote="$SUPABASE_DB_URL" --yes
