@@ -68,6 +68,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    `summary` (a `<details>` toggle was 20px and slipped past `a, button, input, select, textarea`).
    And a validator that stops at the first kind of problem makes users fix a file one upload at a
    time: collect row and file errors together (TASK-020's first preview showed 1 of 6 problems).
+   8g. **Prove database-role changes on the provider's own image.** In Supabase, `postgres` is not a
+   superuser, unlike the plain `postgres:17` used by `test:db` — so a role/grant migration is only
+   trusted after `supabase db reset` applies it locally and the role connects **through Supavisor**
+   with its `role.tenant` username (TASK-021). Roles are server-wide: create them race-safely, and
+   restore any attribute a mutation test flips.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

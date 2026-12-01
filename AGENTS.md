@@ -24,7 +24,7 @@ auditable, 3-year-retained decision record.
 ## Stack
 
 - **Next.js 16** (App Router, React 19, TypeScript strict) — UI and API in one app, deployed on **Vercel**.
-- **Postgres on Supabase**, reached only through the **pooled** connection (`DATABASE_URL`, port 6543) via `postgres` (postgres.js) in `lib/db/client.ts`.
+- **Postgres on Supabase**, reached only through the **pooled** connection (`DATABASE_URL`, port 6543) via `postgres` (postgres.js) in `lib/db/client.ts`, as the app's own role **`leavetrack_app`** — never the owner (ADR-LeaveTrack-E004).
 - **Tailwind CSS v4** with Tideline tokens in `app/globals.css`. Icons: `lucide-react`.
 - **zod** for validation, **pino** for logging, **Vitest** + Testing Library for tests.
 - Migrations: SQL files in `supabase/migrations/`, applied with the Supabase CLI.
@@ -159,6 +159,9 @@ npm run build         # next build
   idempotency) need tests that prove the negative case.
 - Migrations are forward-only; never edit a migration that has been applied — add a new one.
 - Every migration change ships with assertions in `tests/db/` (tables, columns, FKs, guards).
+- **A new table needs explicit grants to `leavetrack_app`** in its migration — the fewest that work
+  (no DELETE on anything retained, no TRUNCATE). `tests/db/app-role.db.test.ts` compares the full
+  grant matrix, and e2e runs the app as that role, so a missing or extra grant fails CI.
 - `supabase/seed.sql` is generated from `lib/mock/fixtures.ts` — run `npm run db:seed:generate`,
   never edit it by hand (`tests/seed-sync.test.ts` fails on drift).
 

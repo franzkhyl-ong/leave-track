@@ -1,0 +1,246 @@
+# Runbook — putting LeaveTrack online (free tiers)
+
+A step-by-step guide for deploying LeaveTrack for a presentation, written for someone who has
+never used Supabase or Vercel. It follows ADR-LeaveTrack-E004: **Supabase Free** (database and
+sign-in codes) and **Vercel Hobby** (the app), both in **Singapore**, with **your Gmail** sending
+the sign-in codes. No domain and no payment method are needed.
+
+Allow about an hour. Do the steps in order — later steps use values from earlier ones.
+
+> **Keep secrets out of chats and files.** Passwords, keys and tokens go from one website straight
+> into another (or into a password manager). Never paste them into a chat, an issue, a commit or a
+> screenshot. If one leaks, rotate it (each step says where).
+
+Dashboards change their layout from time to time. If a button isn't where this says, look for the
+same words nearby; the settings themselves don't change.
+
+## What you need
+
+- A **GitHub** account (you have one — the repo lives there).
+- A **Google account** with **2-Step Verification** turned on (for the Gmail app password).
+- About an hour, and a password manager (or a notes app you trust) to hold a few secrets.
+
+You will create these values on the way — note each one in your password manager as you go:
+
+| Value                       | Created in | Goes to                        |
+| --------------------------- | ---------- | ------------------------------ |
+| Database password           | Step 1     | GitHub secret                  |
+| Project ref                 | Step 1     | GitHub variable, Vercel        |
+| Supabase access token       | Step 2     | GitHub secret                  |
+| App role password           | Step 4     | Supabase SQL, Vercel           |
+| Gmail app password          | Step 6     | Supabase SMTP settings         |
+| Anon key, project URL       | Step 8     | Vercel                         |
+| Cron secret                 | Step 8     | Vercel                         |
+
+## 1. Create the Supabase project
+
+1. Go to <https://supabase.com> → **Start your project** → **Continue with GitHub**.
+2. Create an **organization** when asked (any name, plan **Free**).
+3. **New project**:
+   - **Name:** `leave-track`
+   - **Database password:** press **Generate a password**, copy it into your password manager.
+   - **Region:** **Southeast Asia (Singapore)** — closest to the Philippines.
+   - **Data access** (if shown):
+     - **Enable Data API:** **off** — that's Supabase's auto-generated REST API; the app never uses
+       it (it talks to the database from the server). Sign-in codes come from Supabase Auth, which
+       is separate and unaffected.
+     - **Grant API access to new tables automatically:** **off** — the migrations grant access
+       explicitly, only to the app's own role.
+     - **Enable RLS on new tables automatically:** **on** — a safety net; every migration already
+       turns RLS on.
+     (Already created with other choices? Nothing breaks — every table has RLS with no policies,
+     so the API returns nothing. You can switch the Data API off later in **Project Settings →
+     Data API**.)
+   - Create the project and wait until it's ready (a minute or two).
+4. Note the **project ref**: the code in the address bar after `/project/`
+   (`supabase.com/dashboard/project/<project-ref>`). It's also under **Project Settings → General →
+   Project ID**. It isn't secret.
+
+✅ You should see the project's dashboard, with an empty **Table Editor**.
+
+## 2. Let GitHub apply the database migrations
+
+The repo's CI applies every migration to the database after each merge to `main` (the
+`Apply migrations (Supabase)` job). It needs three values.
+
+1. Supabase: click your avatar (top right) → **Account preferences** → **Access Tokens** →
+   **Generate new token** → name it `leave-track-ci`:
+   - **Preset:** **No access** (not "Read-only" — that also exposes API keys and secrets for every
+     project; not "Full access" — that controls your whole account).
+   - **Scope:** only the `leave-track` project.
+   - Turn on **Read** for **Project Settings**, **API Keys** and **API Key Secrets** — what
+     `supabase link` needs. `supabase db push` signs in with the database password, so the token's
+     permissions don't limit it.
+   - **Expiry:** shortly after your presentation, if offered.
+   - Generate it and copy it.
+2. GitHub: open the repo → **Settings → Secrets and variables → Actions**.
+   - **Secrets** tab → **New repository secret**:
+     - `SUPABASE_ACCESS_TOKEN` = the token from 2.1
+     - `SUPABASE_DB_PASSWORD` = the database password from step 1
+   - **Variables** tab (next to Secrets — not a secret) → **New repository variable**:
+     - `SUPABASE_PROJECT_REF` = the project ref from step 1
+   - All three under **Actions** (the menu also lists Codespaces and Dependabot).
+   - Not sure one took? In the CI run, open **Apply migrations (Supabase)** → the step **Skip when
+     Supabase is not configured**: its `env:` block shows `***` for each secret that is set, the
+     ref in plain text, and nothing after the colon for a missing one.
+3. Run the job: **Actions → CI** → the latest run on `main` → **Re-run all jobs**.
+4. Open the **Apply migrations (Supabase)** job. **Pending migrations (dry run)** lists every
+   migration file; **Push migrations** applies them.
+
+✅ Supabase → **Table Editor** now shows `users`, `leave_requests`, `audit_log` and the other
+tables, all empty. (The demo seed never runs here — that's on purpose.)
+
+## 3. (Nothing to do) Why the app has its own database login
+
+The migrations created a role called `leavetrack_app`. The app signs in as it instead of the
+database owner, so even a bug in the app can't delete records or switch off the safety rules
+(TASK-021, ADR-LeaveTrack-E004). It has no password yet — that's the next step.
+
+## 4. Give the app role a password
+
+1. On your computer, in a terminal, create a password (letters and digits only, so it's safe in a
+   URL):
+
+   ```bash
+   openssl rand -hex 24
+   ```
+
+   Copy it into your password manager as **App role password**.
+
+2. Supabase → **SQL Editor** → **New query**, paste this, replace the placeholder, **Run**:
+
+   ```sql
+   alter role leavetrack_app with login password 'PASTE-THE-APP-ROLE-PASSWORD';
+   ```
+
+3. Clear the editor afterwards (don't save the query with the password in it).
+
+✅ "Success. No rows returned."
+
+## 5. Create the first two HR admins
+
+Nobody can sign in to an empty database, so the first two HR admins are created by hand. They
+must match the first two people in `docs/demo/demo-staff.csv`.
+
+1. Decide your Gmail address, e.g. `jane.doe@gmail.com`. Gmail delivers `jane.doe+anything@gmail.com`
+   to the same inbox, so every demo person can use **your** inbox.
+2. SQL Editor → **New query** → replace `yourname` with the part of your Gmail before the `@`
+   (twice) → **Run**:
+
+   ```sql
+   insert into users (name, email, role) values
+     ('Isabel Reyes', 'yourname+isabel@gmail.com', 'hr_admin'),
+     ('Marco Santos', 'yourname+marco@gmail.com', 'hr_admin');
+   insert into leave_policies (user_id, leave_type_id, accrual_per_month)
+   select u.id, t.id, case t.name when 'Vacation' then 1.25 else 0.83 end
+   from users u join leave_types t on t.tracks_balance
+   where u.role = 'hr_admin'
+   on conflict (user_id, leave_type_id) do nothing;
+   ```
+
+   Emails must be lower-case.
+
+✅ **Table Editor → users** shows the two HR admins.
+
+## 6. Let Gmail send the sign-in codes
+
+1. Go to <https://myaccount.google.com> → **Security** → make sure **2-Step Verification** is on.
+2. Search the account settings for **App passwords** → create one named `LeaveTrack Supabase`.
+3. Copy the 16-character password (ignore the spaces) into your password manager.
+   To revoke it later: same page → delete it.
+
+## 7. Set up sign-in in Supabase
+
+Supabase → **Authentication**:
+
+1. **Sign In / Providers**
+   - **Allow new users to sign up:** **on** (the app only asks for codes for people already on its
+     staff list; Supabase creates its own record on their first sign-in).
+   - **Email** provider: **on**. **Confirm email:** off.
+   - **Email OTP length:** `6`. **Email OTP expiration:** `600` seconds (10 minutes).
+2. **Emails → SMTP Settings** → **Enable custom SMTP**:
+   - **Sender email:** your Gmail address · **Sender name:** `LeaveTrack`
+   - **Host:** `smtp.gmail.com` · **Port:** `465`
+   - **Username:** your Gmail address · **Password:** the app password from step 6
+3. **Emails → Templates** — in **both** **Confirm signup** and **Magic Link**:
+   - **Subject:** `Your LeaveTrack sign-in code`
+   - **Body:** the contents of `supabase/templates/otp.html` (it shows `{{ .Token }}`, the code —
+     never a link).
+4. **Rate Limits**: raise **emails sent per hour** to about `60` and **token verifications** to
+   about `100` — every code is requested from the app's server, so these limits are shared by all
+   demo users.
+5. **URL Configuration → Site URL:** leave it for now; set it to your Vercel address after step 8.
+
+## 8. Put the app on Vercel
+
+1. Go to <https://vercel.com> → **Sign Up** → **Hobby** → **Continue with GitHub**.
+2. **Add New → Project** → import the `leave-track` repository (allow Vercel to see it if asked).
+3. Leave every setting as detected (Next.js) and **don't add environment variables on this
+   screen** — they would also go to preview deployments. Press **Deploy**. The first deploy builds
+   fine and shows "Sign-in isn't configured" — expected.
+4. **Project → Settings → General → Node.js Version:** `24.x`.
+5. **Project → Settings → Environment Variables** — add each one with **only "Production"**
+   ticked (preview deployments must never reach the real database):
+
+   | Name                | Value                                                                                            |
+   | ------------------- | ------------------------------------------------------------------------------------------------ |
+   | `APP_ENV`           | `production`                                                                                     |
+   | `DATABASE_URL`      | see below                                                                                        |
+   | `SUPABASE_URL`      | `https://<project-ref>.supabase.co`                                                              |
+   | `SUPABASE_ANON_KEY` | Supabase → **Project Settings → API Keys** → the **anon** / **publishable** key                  |
+   | `CRON_SECRET`       | a new value from `openssl rand -hex 32` (save it in your password manager)                      |
+   | `LOG_LEVEL`         | `info`                                                                                           |
+
+   **`DATABASE_URL`**: Supabase → **Connect** (top of the dashboard) → **Transaction pooler**
+   (port **6543**). Copy that string, then change two things:
+   - the user `postgres.<project-ref>` → **`leavetrack_app.<project-ref>`** (keep the `.` and the
+     ref — without it you get "tenant or user not found");
+   - `[YOUR-PASSWORD]` → the **app role password** from step 4.
+
+   It looks like
+   `postgresql://leavetrack_app.<project-ref>:<app-role-password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`.
+
+6. **Deployments** → the latest one → **⋯ → Redeploy** (environment variables apply to new
+   deployments only).
+7. Copy your address (e.g. `https://leave-track-xyz.vercel.app`) into Supabase → **Authentication →
+   URL Configuration → Site URL**.
+
+## 9. Check it works
+
+1. Open `https://<your-app>.vercel.app/api/health`.
+   ✅ `"database": "ok"` and `"environment": "production"`.
+2. Open the app → sign in with `yourname+isabel@gmail.com` → **Email me a code**.
+   ✅ A "Your LeaveTrack sign-in code" email arrives in your Gmail within a minute; the code signs
+   you in as Isabel Reyes, HR admin.
+3. **Staff** → replace `yourname` in `docs/demo/demo-staff.csv` with your Gmail name (all 12
+   rows) → upload it → **Preview changes**.
+   ✅ 10 added, 2 unchanged → **Import staff list**.
+4. Vercel → **Project → Settings → Cron Jobs** → `/api/jobs/accrual` → **Run**. Then **Logs**.
+   ✅ "Accrual completed" (or, if it already ran this month, "Accrual skipped: month already
+   accrued"). It runs on its own every day at about 08:05 Philippine time (00:05 UTC, give or take
+   an hour on the free plan).
+
+That's TASK-021's checklist: migrations through CI, the health check, two HR admins, the cron.
+
+## Before you present
+
+- **Supabase Free pauses a project after about a week without activity.** The day before, open the
+  dashboard; if it says **Paused**, press **Restore** (it takes a few minutes).
+- Sign in once as each persona you'll show (HR: Isabel; manager: Andrea; employee: Bea) so you know
+  the codes arrive. Codes expire after 10 minutes; each address can ask for 3 codes per 15 minutes.
+- Gmail sends a few hundred emails a day — plenty for a demo.
+
+## Troubleshooting
+
+| You see                                             | Likely cause                                         | Fix                                                                                |
+| --------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `/api/health` → `"database": "not_configured"`      | `DATABASE_URL` missing in Production                 | Step 8.5, then redeploy                                                            |
+| `/api/health` → 503 "Database unreachable"          | Wrong host, port or password; or the project paused  | Re-copy the Transaction pooler string (port 6543); check the role password; Restore |
+| Logs: `tenant or user not found`                    | Username without `.<project-ref>`                    | Use `leavetrack_app.<project-ref>`                                                 |
+| Logs: `password authentication failed`              | App role password differs from step 4                | Run step 4 again with a new password and update `DATABASE_URL`                     |
+| Logs: `permission denied for table …`               | A grant is missing for the app role                  | Report it — a migration needs a grant (the CI tests should have caught it)         |
+| Sign-in page: "Sign-in isn't configured"            | `SUPABASE_URL` or `SUPABASE_ANON_KEY` missing        | Step 8.5, then redeploy                                                            |
+| No code email                                       | SMTP settings, Gmail app password, or rate limit     | Step 7.2; Supabase → **Logs → Auth** shows the error                               |
+| Email arrives with a link, not a code               | Template not replaced                                | Step 7.3, in **both** templates                                                    |
+| Cron log: 503 "Accrual job is not configured"       | `CRON_SECRET` missing in Production                  | Step 8.5, then redeploy                                                            |
+| CI: `Apply migrations` says "skipping"              | A GitHub secret or variable is missing or misnamed   | Step 2.2 — names are exact                                                         |

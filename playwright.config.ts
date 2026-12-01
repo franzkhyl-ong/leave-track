@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
-import { namedDatabaseUrl } from './tests/support/test-db';
-import { E2E_BASE_URL, E2E_DATABASE, E2E_PORT } from './tests/e2e/config';
+import { appRoleUrl } from './tests/support/test-db';
+import { E2E_APP_ROLE_PASSWORD, E2E_BASE_URL, E2E_DATABASE, E2E_PORT } from './tests/e2e/config';
 
 /**
  * Mobile end-to-end checks (TASK-016, US-06 / BR-05). Needs TEST_DATABASE_URL (any Postgres 17
@@ -50,7 +50,8 @@ export default defineConfig({
     timeout: 240_000,
     env: {
       APP_ENV: 'development',
-      DATABASE_URL: namedDatabaseUrl(E2E_DATABASE),
+      // As in production: the app role, never the owner (ADR-LeaveTrack-E004).
+      DATABASE_URL: appRoleUrl(E2E_DATABASE, E2E_APP_ROLE_PASSWORD),
       SUPABASE_URL: 'http://127.0.0.1:54321',
       SUPABASE_ANON_KEY: 'e2e-placeholder-anon-key',
     },
