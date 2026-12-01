@@ -158,6 +158,15 @@ Read [`AGENTS.md`](./AGENTS.md) first. Commits follow Conventional Commits; the 
 lints and formats staged files. CI runs lint, format check, typecheck, tests, build and
 `npm audit`, then applies migrations on `main` once Supabase secrets are configured.
 
+## Leave policies
+
+HR sets each person's monthly accrual on **Leave policies**: **Edit** on a row for one person, or
+tick several people and set one leave type's rate for all of them. Rates are 0–5 days a month in
+steps of 0.01 (0 = no accrual); Unpaid has no rate. A change applies from the **next** accrual on
+the 1st — balances already accrued don't change. Every change, including the defaults the staff
+import gives new people, is listed under **Recent changes** and kept for good. If another HR admin
+changed the same rate meanwhile, the save is refused with "reload" rather than overwriting it.
+
 ## Importing staff
 
 HR keeps the staff list in LeaveTrack by uploading it as CSV on **Staff** (HR admins only). The

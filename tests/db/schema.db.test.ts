@@ -65,7 +65,7 @@ describe('AC1 — migrations run clean on an empty database', () => {
 });
 
 describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
-  it('creates exactly the 6 arch-doc tables, plus the accrual ledger, sign-in and import tables', async () => {
+  it('creates exactly the 6 arch-doc tables, plus the accrual ledger, sign-in, import and policy-change tables', async () => {
     const tables = await sql<{ table_name: string }[]>`
       select table_name from information_schema.tables
        where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -77,6 +77,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_policies',
       'leave_requests',
       'leave_types',
+      'policy_changes',
       'sessions',
       'sign_in_attempts',
       'staff_imports',
@@ -115,6 +116,17 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       // 20261128000000_sessions (TASK-019, ADR-E003)
       sessions: ['id', 'token_hash', 'user_id', 'created_at', 'expires_at', 'revoked_at'],
       sign_in_attempts: ['id', 'email', 'kind', 'succeeded', 'attempted_at'],
+      // 20261202000000_policy_changes (TASK-022)
+      policy_changes: [
+        'id',
+        'user_id',
+        'leave_type_id',
+        'old_rate',
+        'new_rate',
+        'changed_by',
+        'changed_at',
+        'source',
+      ],
       staff_imports: [
         'id',
         'imported_by',
@@ -136,7 +148,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('declares exactly the foreign keys in the arch doc (plus sessions and staff imports → users)', async () => {
+  it('declares exactly the foreign keys in the arch doc (plus sessions, staff imports and policy changes)', async () => {
     const fks = await sql<{ fk: string }[]>`
       select kcu.table_name || '.' || kcu.column_name || ' -> ' ||
              ccu.table_name || '.' || ccu.column_name as fk
@@ -157,6 +169,9 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_requests.decided_by -> users.id',
       'leave_requests.leave_type_id -> leave_types.id',
       'leave_requests.user_id -> users.id',
+      'policy_changes.changed_by -> users.id', // TASK-022
+      'policy_changes.leave_type_id -> leave_types.id',
+      'policy_changes.user_id -> users.id',
       'sessions.user_id -> users.id', // TASK-019
       'staff_imports.imported_by -> users.id', // TASK-020
       'users.manager_id -> users.id',
@@ -248,7 +263,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(10);
+    expect(tables).toHaveLength(11);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;

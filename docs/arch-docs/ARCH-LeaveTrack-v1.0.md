@@ -23,6 +23,8 @@ leave_requests   (id, user_id FK, leave_type_id FK, start_date, end_date, reason
                   status[pending|approved|rejected], decided_by FK -> users.id nullable,
                   decided_at nullable, is_deleted boolean default false, created_at)
 audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
+policy_changes   (id, user_id FK, leave_type_id FK, old_rate nullable, new_rate,
+                  changed_by FK -> users.id, changed_at, source[edit|import])  -- TASK-022
 staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
                   added, updated, reactivated, deactivated)   -- TASK-020
 ```
@@ -56,4 +58,4 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 
 ## Open Questions
 
-- Should `leave_policies` support mid-year policy changes (e.g., a promotion changing accrual rate)? Flagged for Sprint 2 — not required for Q3 launch (BRD scope).
+- ~~Should `leave_policies` support mid-year policy changes?~~ **Answered (TASK-022):** HR changes a rate on the Policies page; it applies from the next monthly accrual, with no proration and no rewriting of balances already accrued. Every change is recorded in `policy_changes` (who, when, old, new) and never changed or deleted.

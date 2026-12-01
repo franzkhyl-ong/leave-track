@@ -37,47 +37,56 @@ export function ResponsiveTable<T>({
 
   return (
     <div className={className}>
-      <table className="hidden w-full border-collapse text-left text-sm md:table">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-border bg-surface-muted">
-            {columns.map((column) => (
-              <th
-                key={column.key}
-                scope="col"
-                className={cn(
-                  'px-4 py-2.5 text-xs font-semibold tracking-wide text-fg-muted uppercase first:pl-6 last:pr-6',
-                  column.align === 'right' && 'text-right',
-                  column.className,
-                )}
-              >
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={getRowKey(row)}
-              className="border-b border-border transition-colors last:border-b-0 hover:bg-surface-muted/60"
-            >
+      {/* A table too wide for its card scrolls inside it — never the page (AGENTS.md, US-06).
+          Focusable and named, so keyboard users can scroll it too (axe: scrollable-region-focusable). */}
+      <div
+        role="region"
+        aria-label={caption}
+        tabIndex={0}
+        className="hidden overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:block"
+      >
+        <table className="w-full border-collapse text-left text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr className="border-b border-border bg-surface-muted">
               {columns.map((column) => (
-                <td
+                <th
                   key={column.key}
+                  scope="col"
                   className={cn(
-                    'px-4 py-3 align-middle text-fg first:pl-6 last:pr-6',
+                    'px-4 py-2.5 text-xs font-semibold tracking-wide text-fg-muted uppercase first:pl-6 last:pr-6',
                     column.align === 'right' && 'text-right',
                     column.className,
                   )}
                 >
-                  {column.cell(row)}
-                </td>
+                  {column.header}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={getRowKey(row)}
+                className="border-b border-border transition-colors last:border-b-0 hover:bg-surface-muted/60"
+              >
+                {columns.map((column) => (
+                  <td
+                    key={column.key}
+                    className={cn(
+                      'px-4 py-3 align-middle text-fg first:pl-6 last:pr-6',
+                      column.align === 'right' && 'text-right',
+                      column.className,
+                    )}
+                  >
+                    {column.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <ul className="divide-y divide-border md:hidden" aria-label={caption}>
         {rows.map((row) => (

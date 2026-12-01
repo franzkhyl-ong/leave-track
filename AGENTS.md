@@ -69,6 +69,9 @@ auditable, 3-year-retained decision record.
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies
    are allowed and ignored. Changing a type's `tracks_balance` later is not guarded (backlog #41).
+   Rates are 0–5 days a month (a database check), set only through `setPolicies` (HR) or the staff
+   import's defaults, and every change writes a `policy_changes` row — a permanent record
+   (TASK-022). A rate applies from the next accrual; balances already accrued never change.
 7. **Leavers are marked, never deleted** (TASK-020). The staff import sets `users.deactivated_at`.
    Reads of _current staff_ (sign-in and sessions, accrual, the policies page, team counts,
    headcount) filter `deactivated_at is null`; reads of _history_ (the audit report, requests in a

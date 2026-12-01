@@ -73,6 +73,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    trusted after `supabase db reset` applies it locally and the role connects **through Supavisor**
    with its `role.tenant` username (TASK-021). Roles are server-wide: create them race-safely, and
    restore any attribute a mutation test flips.
+   8h. **Measure after animations, and size the real control.** axe run while a dialog fades in
+   reads semi-transparent text as a contrast failure — wait for `el.getAnimations({ subtree: true })`
+   to finish first (catch `finished`: a re-render cancels the animation and rejects it). And a 40px `<label>` around a 16px checkbox still fails the touch-target check:
+   make the input itself 40px (`appearance-none`) and draw the visible box beside it (TASK-022).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
