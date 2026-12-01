@@ -583,3 +583,8 @@ secret, `SUPABASE_DB_URL` (the **Session pooler** string, port 5432), and runs
 `supabase db push --remote="$SUPABASE_DB_URL"` — no link, no access token. Tested the exact
 command (`--remote=<url> --dry-run`) against the local stack first: it targets the URL and logs
 only host and port.
+
+Third try: connected through the pooler and found 8 migrations, but the real push stopped at the
+CLI's confirmation prompt ("This run can't ask because stdout is not a terminal. Nothing was
+changed."). Only the dry run had been tested. Added `--yes` to the push, after running the exact
+command on a fresh database: all 8 applied, no seed, history recorded, a second run "up to date".
