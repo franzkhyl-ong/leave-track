@@ -41,7 +41,11 @@ export function decodeCursor(text: string): Cursor | null {
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(text)) return null;
   const [at, id, ...rest] = Buffer.from(text, 'base64url').toString('utf8').split('|');
   if (rest.length > 0 || !at || !id || !AT.test(at) || !UUID.test(id)) return null;
-  if (Number.isNaN(Date.parse(at))) return null;
+  // A real moment Postgres accepts: no Feb 30 or 24:00 (Date.parse rolls them over; Postgres
+  // rejects them → a 500), and no year 0000 (Postgres has none).
+  const parsed = new Date(`${at.slice(0, 23)}Z`);
+  if (Number.isNaN(parsed.getTime()) || at.startsWith('0000')) return null;
+  if (parsed.toISOString().slice(0, 19) !== at.slice(0, 19)) return null;
   return { at, id };
 }
 

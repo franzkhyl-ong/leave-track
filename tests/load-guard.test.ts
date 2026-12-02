@@ -15,6 +15,7 @@ describe('load test database guard', () => {
   it.each([
     'postgres://postgres:postgres@localhost:55432/postgres',
     'postgres://postgres:postgres@127.0.0.1:55432/postgres',
+    'postgres://postgres:postgres@[::1]:55432/postgres',
   ])('accepts %s', (url) => {
     expect(() => assertLocal(url)).not.toThrow();
   });
@@ -23,6 +24,8 @@ describe('load test database guard', () => {
     'postgresql://leavetrack_app.ref:pw@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres',
     'postgres://postgres:pw@db.example.com:5432/postgres',
     'postgres://postgres:pw@192.168.1.8:5432/postgres',
+    'postgres://postgres:pw@localhost.example.com:5432/postgres',
+    'postgres://postgres:pw@0.0.0.0:5432/postgres',
   ])('refuses %s', (url) => {
     expect(() => assertLocal(url)).toThrow(/only runs against a local database/);
   });

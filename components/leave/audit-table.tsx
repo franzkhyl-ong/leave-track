@@ -64,10 +64,11 @@ const columns: Column<AuditEntryView>[] = [
   },
 ];
 
-/** "12 records", or "Showing the newest 500 of 1,234 records" when the report is capped. */
 /** "12 records", or on a paged report "Showing 101–200 of 1,234 records" (TASK-024). */
 export function formatRecordCount(first: number, shown: number, total: number): string {
   const noun = total === 1 ? 'record' : 'records';
+  // An empty page with records elsewhere (a stale page link): no range to show.
+  if (shown === 0) return `${formatNumber(total)} ${noun} — none on this page`;
   return shown < total
     ? `Showing ${formatNumber(first)}–${formatNumber(first + shown - 1)} of ${formatNumber(total)} ${noun}`
     : `${formatNumber(total)} ${noun}`;

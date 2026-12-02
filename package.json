@@ -2,7 +2,7 @@
   "name": "leave-track",
   "version": "0.1.0",
   "private": true,
-  "description": "LeaveTrack \u2014 self-service leave requests, scoped manager approvals, and an auditable decision record.",
+  "description": "LeaveTrack — self-service leave requests, scoped manager approvals, and an auditable decision record.",
   "engines": {
     "node": ">=24"
   },

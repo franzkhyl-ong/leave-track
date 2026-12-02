@@ -29,6 +29,11 @@ describe('cursors', () => {
     ['milliseconds only', encodeCursor({ ...CURSOR, at: '2026-10-08T07:55:00.123Z' })],
     ['not a date', encodeCursor({ ...CURSOR, at: '2026-13-45T99:99:99.000000Z' })],
     ['not a uuid', encodeCursor({ ...CURSOR, id: "x' or 1=1 --" })],
+    // Date.parse rolls these over; Postgres rejects them — they must be a 400, not a 500.
+    ['30 February', encodeCursor({ ...CURSOR, at: '2026-02-30T00:00:00.123456Z' })],
+    ['31 April', encodeCursor({ ...CURSOR, at: '2026-04-31T00:00:00.123456Z' })],
+    ['24:00', encodeCursor({ ...CURSOR, at: '2026-04-01T24:00:00.000000Z' })],
+    ['year 0000', encodeCursor({ ...CURSOR, at: '0000-01-01T00:00:00.000000Z' })],
     ['an extra part', Buffer.from(`${CURSOR.at}|${CURSOR.id}|x`).toString('base64url')],
   ])('refuses %s', (_, text) => {
     expect(decodeCursor(text)).toBeNull();

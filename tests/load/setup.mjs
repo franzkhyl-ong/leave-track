@@ -35,7 +35,8 @@ const quiet = { onnotice: () => undefined };
 /** Only ever a database on this machine. */
 export function assertLocal(url) {
   const host = new URL(url).hostname;
-  if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
+  // URL.hostname keeps IPv6 brackets: "[::1]".
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) {
     throw new Error(`The load test only runs against a local database, not ${host}.`);
   }
 }

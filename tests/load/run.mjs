@@ -29,11 +29,6 @@ const probeUrl = probeAt >= 0 ? args[probeAt + 1] : undefined;
 const say = (text) => process.stdout.write(`${text}\n`);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function run(command, commandArgs, options = {}) {
-  const result = spawnSync(command, commandArgs, { stdio: 'inherit', ...options });
-  if (result.status !== 0) throw new Error(`${command} ${commandArgs.join(' ')} failed`);
-}
-
 async function waitForApp() {
   for (let attempt = 0; attempt < 120; attempt += 1) {
     try {
@@ -81,7 +76,11 @@ async function main() {
 
   if (!args.includes('--no-build')) {
     say('2/4  Building the app…');
-    run('npm', ['run', 'build'], { stdio: 'ignore' });
+    const build = spawnSync('npm', ['run', 'build'], { encoding: 'utf8' });
+    if (build.status !== 0) {
+      process.stderr.write(`${build.stdout}${build.stderr}`);
+      throw new Error('npm run build failed (output above)');
+    }
   }
 
   say(`2/4  Starting the app on ${LOCAL_URL} as leavetrack_app…`);
@@ -119,6 +118,13 @@ async function main() {
     }
   };
   process.on('exit', stop);
+  // Ctrl-C or a kill: Node's default handler skips 'exit', which would leave the server running.
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      stop();
+      process.exit(130);
+    });
+  }
 
   try {
     await waitForApp();

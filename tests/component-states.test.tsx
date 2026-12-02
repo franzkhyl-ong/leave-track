@@ -105,6 +105,8 @@ describe('audit report notes (TASK-015)', () => {
     expect(formatRecordCount(1, 12, 12)).toBe('12 records');
     expect(formatRecordCount(1, 100, 1234)).toBe('Showing 1–100 of 1,234 records');
     expect(formatRecordCount(1201, 34, 1234)).toBe('Showing 1,201–1,234 of 1,234 records');
+    // A stale page link past the end: no impossible range.
+    expect(formatRecordCount(0, 0, 1234)).toBe('1,234 records — none on this page');
   });
 });
 

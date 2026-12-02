@@ -787,3 +787,18 @@ and request-list endpoints); paging (#22) came from TASK-012's review. All recom
 - Added in validate: a test for the load script's local-only guard (it had none), with type
   declarations for `setup.mjs`.
 - Backlog: #22 closed; #54 added (load-test a real staging project before a real launch).
+
+## Code review — TASK-024 (2026-12-02, before the PR, after commit f3d863b)
+
+No critical/high findings: keyset correctness (row comparison, microseconds end to end, status +
+cursor, soft-deleted anchors), the audit arithmetic, `toPage`, scope and parameterisation, every
+caller, the index, and the load tooling's safety were confirmed. Fixed:
+
+- **Medium: a forged cursor with an impossible date gave a 500.** `Date.parse` rolls 30 Feb over;
+  Postgres rejects it. `decodeCursor` now round-trips the date (and refuses year 0000) → a 400.
+- `run.mjs` left the server running on Ctrl-C (signal handlers now stop it) and hid build output
+  on failure; `assertLocal` compared IPv6 without brackets (`[::1]`); an empty page past the end
+  showed "Showing 0–-1"; a stale doc comment; `package.json`'s em-dash had been rewritten as an
+  escape by a script.
+- Left as is: a failed tab-count read shows tabs without numbers (it is logged and reported to
+  Sentry; the list itself still loads).
