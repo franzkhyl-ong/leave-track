@@ -244,19 +244,33 @@ transaction (ADR-LeaveTrack-E002 amendment 6). The response lists them in `caugh
 curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your-app>.vercel.app/api/jobs/accrual
 ```
 
-| Response                                         | Meaning                                                                 |
-| ------------------------------------------------ | ----------------------------------------------------------------------- |
-| `"accrued": true, "caughtUp": []`                | This month accrued now.                                                 |
-| `"accrued": true, "caughtUp": ["2026-11-01", …]` | Missed months were added first, then this month.                        |
-| `"accrued": false`                               | Already done this month — nothing changed.                              |
-| 500 `INTERNAL`                                   | The run failed and changed nothing. Read the Sentry issue, fix, re-run. |
-| 503 "Accrual job is not configured"              | `CRON_SECRET` is missing in Vercel Production; add it and redeploy.     |
-| 503 "Database unreachable" / timeout             | The Supabase project is paused or down: restore it, then re-run.        |
-| 401                                              | Wrong or missing secret.                                                |
+| Response                                             | Meaning                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| `"accrued": true, "caughtUp": []`                    | This month accrued now.                                                 |
+| `"accrued": true, "caughtUp": ["2026-11-01", …]`     | Missed months were added first, then this month.                        |
+| `"accrued": false`                                   | Already done this month — nothing changed.                              |
+| 500 `INTERNAL`                                       | The run failed and changed nothing. Read the Sentry issue, fix, re-run. |
+| 500, the log says \"… months missed … more than 12\" | Over a year missed: nothing is caught up on its own. See below.         |
+| 503 "Accrual job is not configured"                  | `CRON_SECRET` is missing in Vercel Production; add it and redeploy.     |
+| 503 "Database unreachable" / timeout                 | The Supabase project is paused or down: restore it, then re-run.        |
+| 401                                                  | Wrong or missing secret.                                                |
 
 **After a paused project:** restore it in Supabase, then re-run (or wait for the next day's run) —
-the missed months are caught up. **After a failure:** the run changed nothing, so fix the cause the
-Sentry issue shows, then re-run; it accrues everything that's due.
+the missed months are caught up (up to 12; ADR-LeaveTrack-E002 amendment 6). **After a failure:**
+the run changed nothing, so fix the cause the Sentry issue shows, then re-run; it accrues
+everything that's due.
+
+**More than 12 months missed:** the run refuses, so that a whole year isn't added by surprise. HR
+decides which months staff should get. Mark each month they should **not** get as done, in the
+Supabase SQL Editor (one row per month, first of the month), then re-run — the rest (at most 12)
+are caught up:
+
+```sql
+insert into accrual_runs (period, balances_updated) values ('2027-11-01', 0), ('2027-12-01', 0);
+```
+
+A row with `balances_updated = 0` and a `ran_at` long after its month is how such a decision shows
+in the ledger.
 
 ## Monitoring
 
@@ -269,6 +283,12 @@ messages are scrubbed. Setup: `docs/runbook-production.md` step 10.
 the error appears in Sentry, with the made-up email and token in it shown as `[email]` and
 `[token]`. Sentry emails you the first time an issue appears; to get the email again, mark the
 issue **Resolved** in Sentry first.
+
+To keep an outage from using up the free quota (5k a month) or slowing anyone down, reports are
+sent after the response, the same error at most once per 30 seconds, and at most 30 a minute. The
+accrual monitor's settings (schedule, margin, alert on the first failure) come from the code
+(`checkInPayload`) and are sent with every run, so a change made in Sentry's screens is
+overwritten — change the code instead.
 
 ## Health check
 

@@ -710,3 +710,28 @@ Closed: #38, #40.
     now `PostgresError` with an `sqlState` tag.
   - Stack frames' scrubbing had no test (a mutation survived); one was added.
   - Pattern 8i.
+
+## Code review — TASK-023 (2026-12-02, before the PR, after commit 110d5b2)
+
+No critical or high findings. Confirmed sound: events never carry Postgres details, headers or
+cookies; check-ins only after the secret check; the test-error route; catch-up under concurrency
+and clock skew; the dedupe Map; the card's formatting; the e2e's seeded month. Fixed:
+
+- **Medium: an outage could spend the quota and slow requests.** A junk `lt_session` cookie on any
+  API call during a database outage sent a report each time, and only renders were deduplicated.
+  Every report now goes through one filter in the reporter (the same error once per 30s; at most 30
+  a minute), and is sent after the response (`after()`), which also removes the ~4s of sequential
+  sends on a failed accrual run.
+- **Scrubbing gaps** (all verified): accented and punycode emails, `%40`, `Basic`, standard base64
+  with `+/=`, named short secrets (`password: …`, `otp=…`), Supabase keys, Postgres URLs without
+  a password. First attempt over-scrubbed (a generic `key:` ate words in messages, a UUID matched
+  the base64 rule); the rules were narrowed and the "keeps ordinary text" test kept them honest.
+- **Slow patterns on huge input:** text is cut before scrubbing (4 KB; paths 200); a 1 MB input
+  takes well under 100 ms.
+- **Unbounded catch-up:** at most 12 months; more fails loudly and changes nothing, and the README
+  says how HR decides.
+- **Monitor settings:** documented that the code is the source of truth (re-sent every check-in).
+- Checked on the production build with a fake Sentry: test error, check-in, page-load and render
+  errors still arrive (sent after the response); 40 outage requests with well-formed fake session
+  tokens → **1** report. (Malformed cookies never reach the database: `findSession` checks the token
+  shape first, so they're a plain 401.) Mutation: 11 changes to the new guards, each fails a test.

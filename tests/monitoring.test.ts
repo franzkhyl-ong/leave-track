@@ -72,6 +72,15 @@ describe('scrub (AC1: no cookies, tokens or email addresses)', () => {
     ['a session cookie', 'cookie: lt_session=AbC_dEf-123; other=1', 'lt_session=[token]'],
     ['a long hex token', `token ${'a1'.repeat(32)}`, 'token [token]'],
     ['a long base64url token', `id ${'Zx_9-'.repeat(10)}`, 'id [token]'],
+    ['an accented email', 'no user josé.álvarez@exämple.com', 'no user [email]'],
+    ['a punycode domain', 'sent to u@e.xn--p1ai today', 'sent to [email] today'],
+    ['a URL-encoded email', '/api/x?to=maya.santos%40example.com', '/api/x?to=[email]'],
+    ['basic credentials', 'Authorization: Basic dXNlcjpwYXNz', 'Basic [token]'],
+    ['standard base64 with + / =', 'key Zm9vYmFyMTIz+YmF6cXV4/cXV1eDEyMzQ1Njc4OQ==', 'key [token]'],
+    ['a Supabase key', 'used sb_secret_AbCdEf123', 'used [token]'],
+    ['a password in JSON', '{"password": "hunter2"}', '"password": "[token]"'],
+    ['a short code', 'otp=123456 rejected', 'otp=[token] rejected'],
+    ['a Postgres URL without a password', 'at postgres://db.internal:5432/postgres', 'at [db-url]'],
     [
       'a database URL with a password',
       'connect postgresql://leavetrack_app.ref:s3cret@pooler.supabase.com:6543/postgres failed',
@@ -81,7 +90,23 @@ describe('scrub (AC1: no cookies, tokens or email addresses)', () => {
     const { scrub } = await load();
     const output = scrub(input);
     expect(output).toContain(expected);
-    expect(output).not.toMatch(/maya|gmail|abc\.def|eyJ|AbC_dEf|s3cret|a1a1a1/);
+    expect(output).not.toMatch(
+      /maya|gmail|abc\.def|eyJ|AbC_dEf|s3cret|a1a1a1|josé|p1ai|dXNlcjpw|Zm9vYmFy|hunter2|123456|db\.internal/,
+    );
+  });
+
+  it('stays fast on huge input, by cutting it first (no slow regexes)', async () => {
+    const { scrub } = await load();
+    for (const huge of [
+      'a'.repeat(1_000_000),
+      `/api/${'a.'.repeat(500_000)}`,
+      '%'.repeat(1_000_000),
+    ]) {
+      const started = performance.now();
+      const output = scrub(huge);
+      expect(performance.now() - started).toBeLessThan(100);
+      expect(output.length).toBeLessThanOrEqual(4000);
+    }
   });
 
   it('keeps ordinary text, UUIDs and file paths readable', async () => {
@@ -231,6 +256,50 @@ describe('captureError', () => {
   });
 });
 
+describe('limits — an outage can’t spend the quota or slow requests', () => {
+  it('sends the same error once per 30s, whatever path reported it', async () => {
+    const { captureError } = await load({ SENTRY_DSN: DSN });
+    for (let i = 0; i < 5; i++) {
+      await captureError(new Error('connection terminated'), {
+        source: 'proxy',
+        path: `/api/x${i}`,
+      });
+    }
+    await captureError(new Error('something else'), { source: 'proxy' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends at most 30 reports a minute in all', async () => {
+    const { captureError } = await load({ SENTRY_DSN: DSN });
+    for (let i = 0; i < 40; i++) await captureError(new Error(`failure ${i}`), { source: 'route' });
+    expect(fetchSpy).toHaveBeenCalledTimes(30);
+  });
+
+  it('within a request, sends after the response — never while the user waits', async () => {
+    const after = vi.fn();
+    vi.doMock('next/server', () => ({ after }));
+    try {
+      const { captureError, checkIn } = await load({ SENTRY_DSN: DSN });
+      await captureError(new Error('boom'), { source: 'route' });
+      await checkIn('error', 10);
+      expect(fetchSpy).not.toHaveBeenCalled(); // nothing sent yet
+      expect(after).toHaveBeenCalledTimes(2);
+      for (const [job] of after.mock.calls) await (job as () => Promise<void>)();
+      expect(fetchSpy).toHaveBeenCalledTimes(2); // sent once the response is out
+    } finally {
+      vi.doUnmock('next/server');
+    }
+  });
+
+  it('cuts a long path to 200 characters', async () => {
+    const { captureError } = await load({ SENTRY_DSN: DSN });
+    await captureError(new Error('boom'), { source: 'route', path: `/api/${'ab.'.repeat(2000)}` });
+    const { payload } = sent();
+    expect(payload.tags.path.length).toBeLessThanOrEqual(200);
+    expect(payload.transaction.length).toBeLessThanOrEqual(200);
+  });
+});
+
 describe('captureMessage', () => {
   it('sends a scrubbed warning, only with a DSN', async () => {
     let monitoring = await load();
@@ -269,6 +338,13 @@ describe('checkIn (AC2: the accrual monitor)', () => {
       },
     });
     expect(payload.check_in_id).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('is never rate-limited — the monitor needs every run', async () => {
+    const { captureError, checkIn } = await load({ SENTRY_DSN: DSN });
+    for (let i = 0; i < 30; i++) await captureError(new Error(`failure ${i}`), { source: 'route' });
+    await checkIn('ok', 10);
+    expect(sent(30).item).toEqual({ type: 'check_in' });
   });
 
   it('sends nothing without a DSN, and never throws', async () => {

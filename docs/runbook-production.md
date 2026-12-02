@@ -248,6 +248,8 @@ unexpected error, when the daily accrual fails, or when it doesn't run at all.
    `MonitoringTestError` with `[email]` and `[token]` in its message, and an email arrives.
 6. Run the accrual once (step 9.4, or the `curl` in the README's "Accrual: check and re-run").
    ✅ Sentry → **Crons** shows `accrual-job` with a green check-in. Sentry created it on its own.
+   Its settings (daily at 00:05 UTC, a 60-minute margin, alert on the first failure) come from
+   the app and are re-sent on every run — don't edit them in Sentry; they'd be overwritten.
 7. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
    if you want them elsewhere.
 

@@ -64,7 +64,8 @@ auditable, 3-year-retained decision record.
    success is `{ "success": true, "data": … }`. Use `ok()` / `fail()` from `lib/api/response.ts`.
 5. **Accrual is idempotent** (US-07 AC2): the job claims the month in the `accrual_runs` ledger in the
    same transaction as the balance updates (ADR-LeaveTrack-E002, Accepted; `lib/data/accrual.ts`).
-   Missed months are caught up in that same transaction, each with its own ledger row (amendment 6).
+   Missed months are caught up in that same transaction, each with its own ledger row — at most
+   12; more fails the run (amendment 6).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
 6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —

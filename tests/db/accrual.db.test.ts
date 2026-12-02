@@ -1,6 +1,11 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getLastAccrualRun, monthsBetween, runMonthlyAccrual } from '@/lib/data/accrual';
+import {
+  getLastAccrualRun,
+  MAX_CATCH_UP_MONTHS,
+  monthsBetween,
+  runMonthlyAccrual,
+} from '@/lib/data/accrual';
 import { LAST_ACCRUAL_AT, LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
 
@@ -297,6 +302,23 @@ describe('monthly accrual (US-07)', () => {
       ranAt: (await ledger('2027-10-01'))!.ranAt.toISOString(),
     });
     await sql`update users set deactivated_at = null where id = ${OWEN}`;
+  });
+
+  it(`catches up at most ${MAX_CATCH_UP_MONTHS} months; more fails loudly and changes nothing`, async () => {
+    // October 2027 is the latest month. A run in January 2029 would need 14 (Nov 2027 – Dec 2028).
+    const before = await snapshot();
+    await expect(runMonthlyAccrual(at('2029-01-01T00:05:00Z'), sql)).rejects.toThrow(
+      /14 months missed since 2027-10-01 — more than 12/,
+    );
+    expect(await snapshot()).toEqual(before);
+    expect(await ledger('2029-01-01')).toBeUndefined();
+    expect(await ledger('2027-11-01')).toBeUndefined();
+
+    // Exactly 12 (Nov 2027 – Oct 2028) is still caught up.
+    const result = await runMonthlyAccrual(at('2028-11-01T00:05:00Z'), sql);
+    expect(result.caughtUp).toHaveLength(12);
+    expect(result.caughtUp[0]).toBe('2027-11-01');
+    expect(result.caughtUp.at(-1)).toBe('2028-10-01');
   });
 });
 

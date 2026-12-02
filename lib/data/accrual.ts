@@ -9,6 +9,14 @@ import { type ISODate, type ISODateTime } from '@/lib/types/domain';
 
 const log = logger.child({ module: 'accrual' });
 
+/**
+ * At most this many missed months are caught up in one run. More means something unusual (a
+ * project paused for a year, a bad ledger row): the run fails loudly instead of trying to do it
+ * all in one transaction that could time out and roll back every day. README: "Accrual: check and
+ * re-run" says what to do.
+ */
+export const MAX_CATCH_UP_MONTHS = 12;
+
 export interface AccrualResult {
   /** First day of the month this run is for (UTC). */
   period: ISODate;
@@ -65,8 +73,9 @@ async function accrueOnce(tx: postgres.TransactionSql): Promise<number> {
  *    the other claims it.
  * 2. Catches up missed months first (#38, ADR-E002 amendment 6): every month between the latest
  *    one accrued and this one gets its own ledger row and one accrual, oldest first. Never before
- *    the first run ever — an empty ledger has nothing to catch up. Today's rates apply (no
- *    proration). A caught-up row is recognisable: its `ran_at` is in a later month.
+ *    the first run ever — an empty ledger has nothing to catch up. At most 12 months; more fails
+ *    the run (see MAX_CATCH_UP_MONTHS). Today's rates apply (no proration). A caught-up row is
+ *    recognisable: its `ran_at` is in a later month.
  * 3. Adds each policy's `accrual_per_month` to its own balance, for types that track one
  *    (US-08: Unpaid is never touched). A policy with no balance row yet gets one — a new hire
  *    still accrues. `updated_at` becomes the run time: it means "as of the last accrual", and
@@ -94,6 +103,11 @@ export async function runMonthlyAccrual(
     const [{ latest }] = await tx<[{ latest: ISODate | null }]>`
       select max(period)::text as latest from accrual_runs where period < ${period}`;
     const caughtUp = latest ? monthsBetween(latest, period) : [];
+    if (caughtUp.length > MAX_CATCH_UP_MONTHS) {
+      throw new Error(
+        `Accrual: ${caughtUp.length} months missed since ${latest} — more than ${MAX_CATCH_UP_MONTHS}, so nothing was caught up. Decide which to accrue (README, "Accrual: check and re-run").`,
+      );
+    }
     for (const month of caughtUp) {
       // A plain insert: the month is free (it's after the latest one), so a conflict is a bug.
       await tx`insert into accrual_runs (period) values (${month})`;

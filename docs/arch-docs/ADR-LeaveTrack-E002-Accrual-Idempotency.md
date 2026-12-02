@@ -84,7 +84,10 @@ Supersedes "not caught up" in amendment 5 (backlog #38). When a run claims its m
 accrues every month between the latest one in the ledger and this one, oldest first, each with its
 own `accrual_runs` row and one accrual, in the **same transaction** — so a failure leaves every one
 of them unclaimed and the next run tries them all again. An empty ledger catches nothing up (the
-first run ever starts the history). Today's rates apply to caught-up months (no proration, as
+first run ever starts the history). **At most 12 months:** more fails the run loudly without
+catching anything up — years of months in one transaction could time out and roll back every day,
+and a year's leave appearing at once is HR's decision (README: mark the months not to accrue as
+done, then re-run). Today's rates apply to caught-up months (no proration, as
 TASK-022 decided), and leavers don't accrue for them. A caught-up row is recognisable: its `ran_at`
 falls in a later month. The result lists them (`caughtUp`, replacing `previousPeriodMissing`), and
 the job reports them to Sentry as a warning (ADR-E005).

@@ -19,10 +19,16 @@ server.
    - We build every event, so only listed fields are sent: exception type, message and stack frames;
      environment; release (commit); source, method and path (no query string) as tags. **Never**
      request headers, cookies, bodies, users or IPs.
-   - Every string is scrubbed first: emails, bearer/JWT/hex/base64url tokens, `name=value` secrets,
-     and URLs with credentials (Postgres errors can quote an email, e.g. a unique violation).
-   - Each send is bounded at 2s and failures are swallowed and logged without the DSN: reporting
-     never breaks a request. `SENTRY_DSN` is server-only; unset or invalid → nothing is sent (dev,
+   - Every string is scrubbed first (Postgres errors can quote an email, e.g. a unique violation):
+     any-letter and punycode emails and `%40`-encoded ones; Bearer and Basic credentials; named
+     secrets (`token=…`, `password: …`, `otp=…`); Supabase keys, JWTs, long hex, base64 and
+     base64url; URLs with credentials and any Postgres URL. Text is cut first (messages 4 KB,
+     paths 200 characters), so a huge attacker-supplied path can't make the patterns slow.
+   - Within a request, reports are sent **after the response** (`after()`), so nobody waits on
+     Sentry. Each send is bounded at 2s; failures are swallowed and logged without the DSN.
+   - **Limits:** the same error (source, type, message) at most once per 30s, and at most 30
+     reports a minute per instance, so an outage — or anyone hammering a failing endpoint with a
+     junk cookie — can't spend the free quota. Check-ins are never limited. `SENTRY_DSN` is server-only; unset or invalid → nothing is sent (dev,
      CI, previews), and a typo never takes the app down.
    - No browser SDK: no client bundle, no CSP change.
 3. **What is reported:** unexpected errors and AppErrors ≥ 500 in `withErrorHandling`, page-read
@@ -31,7 +37,8 @@ server.
 4. **Accrual monitor:** every run that passes the `CRON_SECRET` check sends a check-in (`ok` or
    `error`) to the monitor `accrual-job`, whose config travels with the check-in (crontab
    `5 0 * * *` UTC, 60-minute margin for Vercel Hobby, failure threshold 1), so Sentry creates it on
-   the first run. A failed run alerts at once; no check-in by about 01:05 UTC alerts within the day.
+   the first run. The code is the source of truth for these settings: they're re-sent with every
+   check-in, so edits in Sentry's UI are overwritten. A failed run alerts at once; no check-in by about 01:05 UTC alerts within the day.
 5. **Missed months are caught up** by the next successful run (ADR-E002 amendment 6), and reported
    as a warning.
 6. **A test error for HR** (`POST /api/ops/test-error`, a button on HR's dashboard) goes through the

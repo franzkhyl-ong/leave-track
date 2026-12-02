@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { after } from 'next/server';
 import { getEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
 
@@ -8,13 +9,23 @@ import { logger } from '@/lib/logger';
  * that isn't listed here: never request headers, cookies, bodies, users or IPs, and every string
  * is scrubbed of emails, tokens and database URLs first (AGENTS.md logging rules, AC1).
  *
- * Reporting never breaks or slows a request for long: each send is bounded at 2s, and failures
- * are logged (without the DSN) and swallowed. No SENTRY_DSN → nothing is sent (dev, CI, previews).
+ * Reporting never breaks or slows a request: within a request it is sent after the response
+ * (`after()`), each send is bounded at 2s, and failures are logged (without the DSN) and swallowed.
+ * The same error is sent at most once per 30s, and at most 30 reports a minute per instance — an
+ * outage, or someone hammering a failing endpoint, can't spend the free quota (5k a month).
+ * No SENTRY_DSN → nothing is sent (dev, CI, previews).
  */
 
 const log = logger.child({ module: 'monitoring' });
 const SEND_TIMEOUT_MS = 2000;
 const MAX_FRAMES = 50;
+/** Scrubbing works on at most this much text — long input stays cheap (no slow regexes). */
+const MAX_TEXT = 4000;
+const MAX_STACK = 16_000;
+const MAX_PATH = 200;
+const DUPLICATE_WINDOW_MS = 30_000;
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = 30;
 
 /** The accrual job's Sentry Cron monitor. Created by its first check-in. */
 export const ACCRUAL_MONITOR = 'accrual-job';
@@ -52,29 +63,58 @@ export function parseDsn(value: string | undefined): SentryTarget | null {
   };
 }
 
-const SCRUBBERS: ReadonlyArray<[RegExp, string]> = [
-  // A URL with credentials (a database URL) — before emails, since it contains an "@".
-  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s'"<>]+/gi, '[db-url]'],
-  [/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[email]'],
-  [/\bBearer\s+[^\s'",;]+/gi, 'Bearer [token]'],
-  [/\b(lt_session|cookie|token|password|secret|apikey|api_key)=[^\s;&'",]+/gi, '$1=[token]'],
-  // JWT-like (header.payload.signature), long hex, and long base64url strings.
+const EMAIL_LOCAL = String.raw`[\p{L}\p{N}._%+-]{1,64}`;
+const EMAIL_DOMAIN = String.raw`[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.[\p{L}\p{N}-]{2,63}`;
+
+const SCRUBBERS: ReadonlyArray<[RegExp, string | ((match: string) => string)]> = [
+  // URLs with credentials, and any Postgres URL — before emails, since they contain an "@".
+  [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}:[^\s/@]{1,256}@[^\s'"<>]{1,512}/gi, '[db-url]'],
+  [/\bpostgres(?:ql)?:\/\/[^\s'"<>]{1,512}/gi, '[db-url]'],
+  // Emails: any letters (josé@…, punycode xn--… domains), and URL-encoded ones (a%40b.com).
+  [new RegExp(`${EMAIL_LOCAL.replace('%', '')}%40${EMAIL_DOMAIN}`, 'giu'), '[email]'],
+  [new RegExp(`${EMAIL_LOCAL}@${EMAIL_DOMAIN}`, 'giu'), '[email]'],
+  [/\b(Bearer|Basic)\s+[^\s'",;]+/gi, '$1 [token]'],
+  // Secrets after a telling name, whatever their length: token=…, "password": "…", otp: 123456.
+  [
+    /\b(lt_session|cookie|token|access_token|refresh_token|password|passwd|secret|apikey|api_key|otp|signature|sig)=[^\s;&'",]+/gi,
+    '$1=[token]',
+  ],
+  [
+    /\b(token|access_token|refresh_token|password|passwd|secret|apikey|api_key|otp)("?\s*:\s*"?)[^\s;&'",]+/gi,
+    '$1$2[token]',
+  ],
+  // Supabase keys, JWT-like (header.payload.signature), long hex, long base64url.
+  [/\bsb_(?:secret|publishable)_[A-Za-z0-9_-]+/g, '[token]'],
   [/\beyJ[A-Za-z0-9_-]{5,}(?:\.[A-Za-z0-9_-]*){0,2}/g, '[token]'],
   [/\b[a-f0-9]{32,}\b/gi, '[token]'],
   [/[A-Za-z0-9_-]{40,}/g, '[token]'],
+  // Standard base64 (with + / =) from 32 characters, when it has a digit: never a file path
+  // (they start with "/") or a UUID (no + / =), so stack frames and ids stay readable.
+  [
+    /[A-Za-z0-9+/=_-]{32,}/g,
+    (match) =>
+      !match.startsWith('/') && /[+/=]/.test(match) && /\d/.test(match) ? '[token]' : match,
+  ],
 ];
 
-/** Removes emails, tokens and credentials from text that is about to leave the server. */
-export function scrub(text: string): string {
+/**
+ * Removes emails, tokens and credentials from text that is about to leave the server. Long text
+ * is cut first, so a huge attacker-supplied path or message can't make it slow.
+ */
+export function scrub(text: string, max = MAX_TEXT): string {
   return SCRUBBERS.reduce(
-    (result, [pattern, replacement]) => result.replace(pattern, replacement),
-    text,
+    // Two calls, so TypeScript picks the string or the function overload.
+    (result, [pattern, replacement]) =>
+      typeof replacement === 'string'
+        ? result.replace(pattern, replacement)
+        : result.replace(pattern, replacement),
+    text.slice(0, max),
   );
 }
 
 /** A path without its query string or fragment, scrubbed. */
 function scrubPath(path: string | undefined): string | undefined {
-  return path === undefined ? undefined : scrub(path.split(/[?#]/)[0] ?? '');
+  return path === undefined ? undefined : scrub(path.split(/[?#]/)[0] ?? '', MAX_PATH);
 }
 
 let warnedInvalid = false;
@@ -106,8 +146,11 @@ interface Frame {
 function parseStack(stack: string | undefined): Frame[] {
   if (!stack) return [];
   const frames: Frame[] = [];
-  for (const line of stack.split('\n').slice(1)) {
-    const match = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line);
+  for (const line of stack
+    .slice(0, MAX_STACK)
+    .split('\n')
+    .slice(1, MAX_FRAMES + 1)) {
+    const match = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line.slice(0, 1000));
     if (!match) continue;
     const filename = scrub(match[2]!);
     frames.push({
@@ -131,7 +174,7 @@ function cleanTags(context: ReportContext): Record<string, string> {
   return Object.fromEntries(
     Object.entries(tags)
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-      .map(([name, value]) => [name, scrub(value).slice(0, 200)]),
+      .map(([name, value]) => [name, scrub(value, 200)]),
   );
 }
 
@@ -206,7 +249,7 @@ export function errorEvent(error: unknown, context: ReportContext) {
       values: [
         {
           type: sqlState ? 'PostgresError' : scrub(isError ? error.name : typeof error),
-          value: scrub(isError ? error.message : String(error)).slice(0, 2000),
+          value: scrub(isError ? error.message : String(error)),
           ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
         },
       ],
@@ -214,11 +257,53 @@ export function errorEvent(error: unknown, context: ReportContext) {
   };
 }
 
-/** Reports an unexpected error. Never throws; resolves within ~2s. */
+const recent = new Map<string, number>();
+let windowStart = 0;
+let windowCount = 0;
+
+/**
+ * Whether to send this report: the same key at most once per 30s, and at most 30 reports a
+ * minute in all (per instance). Check-ins don't go through this — the monitor needs every one.
+ */
+function admit(key: string, now = Date.now()): boolean {
+  for (const [seen, at] of recent) if (now - at > DUPLICATE_WINDOW_MS) recent.delete(seen);
+  if (recent.has(key)) return false;
+  if (now - windowStart > RATE_WINDOW_MS) {
+    windowStart = now;
+    windowCount = 0;
+  }
+  if (windowCount >= RATE_LIMIT) {
+    if (windowCount === RATE_LIMIT) log.warn('Monitoring: rate limit reached, dropping reports');
+    windowCount += 1;
+    return false;
+  }
+  windowCount += 1;
+  if (recent.size < 500) recent.set(key, now);
+  return true;
+}
+
+/**
+ * Within a request, sends after the response (users never wait on Sentry; Vercel keeps the
+ * function alive for it). Outside one — tests, scripts — sends now.
+ */
+async function dispatch(job: () => Promise<void>): Promise<void> {
+  try {
+    after(job);
+    return;
+  } catch {
+    // No request scope.
+  }
+  await job();
+}
+
+/** Reports an unexpected error. Never throws. */
 export async function captureError(error: unknown, context: ReportContext): Promise<void> {
   try {
     if (!target()) return;
-    await send('event', errorEvent(error, context));
+    const event = errorEvent(error, context);
+    const [exception] = event.exception.values;
+    if (!admit(`${context.source}|${exception?.type}|${exception?.value.slice(0, 200)}`)) return;
+    await dispatch(() => send('event', event));
   } catch {
     // Reporting must never turn one failure into another.
   }
@@ -232,13 +317,20 @@ export async function captureMessage(
 ): Promise<void> {
   try {
     if (!target()) return;
-    await send('event', { ...baseEvent(level, context), message: scrub(message) });
+    const text = scrub(message);
+    if (!admit(`${context.source}|message|${text.slice(0, 200)}`)) return;
+    const event = { ...baseEvent(level, context), message: text };
+    await dispatch(() => send('event', event));
   } catch {
     // As above.
   }
 }
 
-/** The accrual job's check-in (exported for tests). Sentry creates the monitor from it. */
+/**
+ * The accrual job's check-in (exported for tests). Sentry creates the monitor from it — and the
+ * config is sent every time, so **this code is the source of truth** for the monitor's schedule,
+ * margin and thresholds: a change made in Sentry's own screens is overwritten by the next run.
+ */
 export function checkInPayload(status: 'ok' | 'error', durationMs: number) {
   const env = getEnv();
   return {
@@ -264,7 +356,8 @@ export function checkInPayload(status: 'ok' | 'error', durationMs: number) {
 export async function checkIn(status: 'ok' | 'error', durationMs: number): Promise<void> {
   try {
     if (!target()) return;
-    await send('check_in', checkInPayload(status, durationMs));
+    const payload = checkInPayload(status, durationMs);
+    await dispatch(() => send('check_in', payload));
   } catch {
     // As above.
   }
