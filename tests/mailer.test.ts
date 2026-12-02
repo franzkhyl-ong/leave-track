@@ -132,6 +132,30 @@ describe('notifications', () => {
     expect(message.text).toContain('https://leave-track-plum.vercel.app/approvals');
   });
 
+  it('requires STARTTLS on other ports, except a server on this machine (Mailpit)', async () => {
+    let notifications = await load({ ...SMTP, SMTP_HOST: 'smtp.example.org', SMTP_PORT: '587' });
+    await notifications.notifyRequestSubmitted('r1');
+    expect(createTransport).toHaveBeenLastCalledWith(
+      expect.objectContaining({ port: 587, secure: false, requireTLS: true }),
+    );
+    notifications = await load({ ...SMTP, SMTP_HOST: '127.0.0.1', SMTP_PORT: '54325' });
+    await notifications.notifyRequestSubmitted('r1');
+    expect(createTransport).toHaveBeenLastCalledWith(
+      expect.objectContaining({ port: 54325, secure: false, requireTLS: false }),
+    );
+  });
+
+  it('says so when nobody can review a request, and sends nothing', async () => {
+    submittedNotice.mockResolvedValue({ request: REQUEST, to: [] });
+    const { notifyRequestSubmitted } = await load(SMTP);
+    await notifyRequestSubmitted('r1');
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      { kind: 'submitted', requestId: 'r1' },
+      'Nobody to notify about a new request',
+    );
+  });
+
   it('AC2: one email per HR admin when the requester has no manager', async () => {
     submittedNotice.mockResolvedValue({ request: REQUEST, to: [ANDREA, HR2] });
     const { notifyRequestSubmitted } = await load(SMTP);

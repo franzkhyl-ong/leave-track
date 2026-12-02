@@ -835,3 +835,14 @@ TASK-024 was committed, reviewed (c4136e7) and merged first: both tasks touch
   throwing, the SMTP text in logs, the timeout, the sender check, sending after the response, one
   failure stopping the rest, notifying before the save, the decision hook) — each fails a test.
 - Backlog: #31 closed; #55 (outbox with retries) and #56 (preferences) added.
+
+## Code review — TASK-025 (2026-12-02, before the PR, after commit 3ca4fbc)
+
+No critical/high findings: AC3's never-throw chain, after-the-commit ordering, privacy (user ids and
+SMTP codes only; the password never logged), the recipient SQL, escaping and one-line subjects,
+and the config were confirmed. Fixed (both low):
+
+- A request nobody active can review (e.g. the only HR admin's own — #26) was silent; it now logs
+  "Nobody to notify about a new request".
+- Ports other than 465 used opportunistic STARTTLS (strippable, exposing the app password); they
+  now require it, except a server on this machine (Mailpit speaks plain SMTP).

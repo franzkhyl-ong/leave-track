@@ -14,6 +14,7 @@ import { captureError } from '@/lib/monitoring/sentry';
 
 const log = logger.child({ module: 'email' });
 const TIMEOUT_MS = 10_000;
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 export type EmailKind = 'submitted' | 'decided';
 
@@ -62,8 +63,11 @@ function getTransport(config: MailConfig): Transporter {
   transport ??= nodemailer.createTransport({
     host: config.host,
     port: config.port,
-    // 465 is TLS from the start (Gmail); other ports upgrade with STARTTLS when offered.
+    // 465 is TLS from the start (Gmail). Any other port must upgrade with STARTTLS — so a
+    // network attacker can't strip it and read the password — except a server on this machine
+    // (Mailpit), which speaks plain SMTP.
     secure: config.port === 465,
+    requireTLS: config.port !== 465 && !LOCAL_HOSTS.has(config.host),
     auth: { user: config.user, pass: config.password },
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,

@@ -66,6 +66,11 @@ export async function notifyRequestSubmitted(requestId: string): Promise<void> {
     guarded('submitted', requestId, async () => {
       const notice = await submittedNotice(requestId);
       if (!notice) return;
+      if (notice.to.length === 0) {
+        // Nobody active can review it (e.g. the only HR admin's own request — backlog #26).
+        log.warn({ kind: 'submitted', requestId }, 'Nobody to notify about a new request');
+        return;
+      }
       const content = requestSubmittedEmail(notice, appUrl());
       for (const to of notice.to) await sendMail('submitted', to, content);
     }),
