@@ -802,3 +802,36 @@ caller, the index, and the load tooling's safety were confirmed. Fixed:
   escape by a script.
 - Left as is: a failed tab-count read shows tabs without numbers (it is logged and reported to
   Sentry; the list itself still loads).
+
+## TASK-025 decisions (product owner, 2026-12-02)
+
+In the originals: PRD US-01 AC1 ("my manager is notified") and US-03 ("the employee is
+notified"); BRD: managers "blindsided by approvals they never saw" (backlog #31). All recommended:
+
+1. Gmail SMTP from the app with nodemailer 10.6.2 (Mailpit locally).
+2. Sent after the response (`after()`), never throws; failures logged and reported; no retries (#55).
+3. Approver = the manager, or every HR admin except the requester; never a leaver; resolved in SQL.
+4. Essentials plus a link back to the app; no action buttons; HTML-escaped.
+5. Only when SMTP settings exist (Vercel Production).
+6. No preferences yet (#56).
+
+TASK-024 was committed, reviewed (c4136e7) and merged first: both tasks touch
+`lib/data/leave-requests.ts`, so TASK-025 branched from the new main.
+
+## TASK-025 VALIDATE (2026-12-02)
+
+- AC1–AC3 pass, proven on the production build through the real API into Supabase's Mailpit:
+  Maya's request → Daniel only; Daniel's (no manager) → both HR admins; Priya's own → the other HR
+  admin only; the rejection → Maya with its reason; the approval → Daniel; no email for either 409.
+  Six emails, the right six. HTML escaped (`<b>` arrived as `&lt;b&gt;`); no address in the log.
+- AC3 live: with SMTP pointed at an unroutable host, the submit answered 201 in 0.12 s, the
+  request and its audit row were committed, and "Email failed — ETIMEDOUT" was logged ~10 s later.
+- Found and fixed: **every email was refused locally (SMTP 553)** — the default From was
+  `LeaveTrack <SMTP_USER>`, and a login that isn't an address isn't a sender. Sending now stays off
+  (with one log line saying to set MAIL_FROM) unless there is a sender address; `.env.example` said
+  "any user" and now says to use an address. Mailpit's SMTP is exposed on 54325
+  (`smtp_port` in `[local_smtp]`, accepted by CLI 3.3.0). Pattern 8k.
+- Mutation check: 17 breakages (recipient rules ×6, escaping, one-line subjects, the reason, never
+  throwing, the SMTP text in logs, the timeout, the sender check, sending after the response, one
+  failure stopping the rest, notifying before the save, the decision hook) — each fails a test.
+- Backlog: #31 closed; #55 (outbox with retries) and #56 (preferences) added.

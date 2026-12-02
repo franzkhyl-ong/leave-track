@@ -88,6 +88,12 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    postgres.js sends a `$1::timestamptz` parameter through a JS `Date`, so a microsecond cursor
    arrived rounded to milliseconds and three rows were skipped. Compare cursors as `::text::…`
    and keep that test (TASK-024).
+   8k. **Send real mail to a real (local) SMTP server before calling email done.** A fake transport
+   accepted everything; Supabase's Mailpit refused every message (SMTP 553) because the default
+   From was built from a login that wasn't an address. Expose Mailpit's SMTP (`smtp_port` under
+   `[local_smtp]`), run the production build against it, act through the real API, and read the
+   inbox (`/api/v1/messages`): recipients, subjects, escaping — and point SMTP at an unroutable host
+   to prove a hanging server doesn't hold the response (TASK-025).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

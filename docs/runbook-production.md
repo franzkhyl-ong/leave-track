@@ -31,6 +31,7 @@ You will create these values on the way — note each one in your password manag
 | Anon key, project URL       | Step 8     | Vercel                         |
 | Cron secret                 | Step 8     | Vercel                         |
 | Sentry DSN                  | Step 10    | Vercel                         |
+| Gmail app password (again)  | Step 11    | Vercel (`SMTP_PASSWORD`)       |
 
 ## 1. Create the Supabase project
 
@@ -252,6 +253,34 @@ unexpected error, when the daily accrual fails, or when it doesn't run at all.
    the app and are re-sent on every run — don't edit them in Sentry; they'd be overwritten.
 7. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
    if you want them elsewhere.
+
+## 11. Turn on email notifications (Gmail)
+
+TASK-025, ADR-LeaveTrack-E006. About 5 minutes. LeaveTrack emails the approver when a request is
+submitted, and the employee when it's decided — from your Gmail, so the demo staff's emails all
+arrive in your inbox.
+
+1. **A Gmail app password.** Reuse the one from step 6 (in your password manager), or make a new one
+   at <https://myaccount.google.com/apppasswords> named `LeaveTrack notifications`. It's 16 letters;
+   copy it without spaces.
+2. Vercel → **Settings → Environment Variables** → add, environment **Production** only, **Sensitive**
+   on:
+
+   | Name            | Value                                  |
+   | --------------- | -------------------------------------- |
+   | `SMTP_USER`     | your Gmail address                     |
+   | `SMTP_PASSWORD` | the app password                       |
+
+   (`SMTP_HOST`/`SMTP_PORT` default to Gmail; email links use your Vercel production domain.)
+   Then **Deployments → ⋯ → Redeploy**.
+3. Sign in as Bea (`yourname+bea@gmail.com`) → **Request leave** → submit.
+   ✅ Within a minute, "Leave request from Bea Cruz: …" arrives in your Gmail, addressed to
+   `yourname+andrea@gmail.com`.
+4. Sign in as Andrea → **Approvals** → approve it.
+   ✅ "Your leave request was approved: …" arrives, addressed to Bea.
+
+Nothing arrives? Vercel → **Logs**, search `Email` — "Email failed" shows an SMTP code (e.g. `SMTP
+535` = wrong app password), and Sentry has the issue.
 
 ## Before you present
 

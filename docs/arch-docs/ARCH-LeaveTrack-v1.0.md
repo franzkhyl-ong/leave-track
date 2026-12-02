@@ -56,6 +56,7 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 - Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct), both in Singapore (`sin1`) for staff in the Philippines; the app connects as `leavetrack_app`, a role that owns nothing (ADR-LeaveTrack-E004).
 - The showcase deployment runs on free tiers (Supabase Free, Vercel Hobby) with sign-in codes sent through Gmail SMTP; a real launch would add a domain, an email provider and paid tiers (ADR-LeaveTrack-E004). Step by step: `docs/runbook-production.md`.
 - Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues, catching up any month it missed (ADR-LeaveTrack-E002).
+- Notifications (PRD US-01 AC1, US-03): the approver is emailed on submit and the employee on a decision, over SMTP (Gmail in the showcase), after the commit and the response; a failure never affects the action (ADR-LeaveTrack-E006).
 - Performance (BRD 800 concurrent staff; PRD p95 < 500 ms): load-tested in TASK-024 — p95 13 ms at 800 staff online on a local production build; lists are paged with a keyset cursor and an index matching the order. Report: `docs/perf/TASK-024-load-test.md`.
 - Monitoring: unexpected server errors and the accrual job's daily check-ins go to Sentry (free plan) through a small server-side reporter — no SDK, nothing personal sent; a failed or missed run emails HR/ops (ADR-LeaveTrack-E005).
 

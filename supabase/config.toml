@@ -62,4 +62,7 @@ content_path = "./supabase/templates/otp.html"
 [local_smtp]
 enabled = true
 port = 54324
+# Mailpit's SMTP port on the host, so the app can send its own notification emails here too
+# (TASK-025: SMTP_HOST=127.0.0.1, SMTP_PORT=54325 in .env.local).
+smtp_port = 54325
 
