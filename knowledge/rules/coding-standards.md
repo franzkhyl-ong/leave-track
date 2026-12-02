@@ -107,8 +107,16 @@ if (rows.length === 0)
 - Date filters are UTC calendar days, both ends included:
   `occurred_at >= ($from::date)::timestamp at time zone 'UTC'` and
   `occurred_at < ($to::date + 1)::timestamp at time zone 'UTC'` — index-friendly, no casts on the column.
-- Unbounded lists get a cap plus `count(*) over ()` for the true total (window functions run before
-  `LIMIT`), and the UI says when it is showing only the newest N.
+- Unbounded lists are **paged with a keyset cursor** (TASK-024, `lib/validation/pagination.ts`):
+  `order by t desc, id desc limit n + 1` with `and (t, id) < (cursor.at, cursor.id)` on later pages,
+  `toPage()` to split off the extra row, and the cursor's timestamp from SQL
+  (`to_char(… , CURSOR_AT_FORMAT)` — microseconds; a JS `Date` drops them), compared as
+  `${cursor.at}::text::timestamptz` — a bare `::timestamptz` makes postgres.js send the parameter
+  through a JS `Date`, rounding it to milliseconds and skipping rows. Give the order an
+  index that matches it. Counts for tabs or "Showing x–y of N" come from SQL (`group by`, or
+  `count(*) over ()` — window functions run before `LIMIT`), never from loading everything. A
+  cursor is a position, not a permission: the scope stays in the WHERE clause. Pages link with
+  plain `<Pager>` links (no client JS); a bad cursor is a 400 / an Alert with the way back.
 
 ## Database & migrations
 

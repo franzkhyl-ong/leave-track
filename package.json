@@ -2,7 +2,7 @@
   "name": "leave-track",
   "version": "0.1.0",
   "private": true,
-  "description": "LeaveTrack — self-service leave requests, scoped manager approvals, and an auditable decision record.",
+  "description": "LeaveTrack \u2014 self-service leave requests, scoped manager approvals, and an auditable decision record.",
   "engines": {
     "node": ">=24"
   },
@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.mts",
     "test:e2e": "playwright test",
+    "test:load": "node tests/load/run.mjs",
     "db:start": "npx supabase start",
     "db:reset": "npx supabase db reset",
     "db:push": "npx supabase db push",

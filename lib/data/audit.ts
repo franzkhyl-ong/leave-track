@@ -9,6 +9,12 @@ import {
   type Role,
 } from '@/lib/types/domain';
 import { type AuditQuery } from '@/lib/validation/audit';
+import {
+  AUDIT_PAGE_SIZE,
+  CURSOR_AT_FORMAT,
+  toPage,
+  type Cursor,
+} from '@/lib/validation/pagination';
 
 /**
  * The HR audit report (TASK-015, US-05 / BR-04) and the HR dashboard counts. Server-only;
@@ -16,12 +22,10 @@ import { type AuditQuery } from '@/lib/validation/audit';
  *
  * - Soft-deleted requests are excluded in SQL (`not r.is_deleted`) and never purged — the
  *   report counts them separately so HR can see they are retained (US-05 AC2).
- * - No time cutoff: records go back as far as they exist (3+ years, BR-04).
+ * - No time cutoff: records go back as far as they exist (3+ years, BR-04), 100 a page, newest
+ *   first, every one reachable (keyset pages since TASK-024; it was capped at the newest 500).
  * - `from` / `to` are UTC calendar days, both ends included.
  */
-
-/** The report shows the newest entries only; narrower filters show the rest (paging: #22). */
-export const AUDIT_REPORT_LIMIT = 500;
 
 interface AuditRow {
   id: string;
@@ -29,6 +33,7 @@ interface AuditRow {
   actorId: string;
   action: AuditAction;
   occurredAt: Date;
+  occurredAtExact: string;
   actorName: string;
   actorRole: Role;
   employeeId: string;
@@ -42,7 +47,8 @@ interface AuditRow {
   leaveTypeId: string;
   leaveTypeName: string;
   tracksBalance: boolean;
-  total: number;
+  /** Matching entries from this page's first one to the end. */
+  remaining: number;
 }
 
 /** The WHERE conditions shared by the report and its "retained, not shown" count. */
@@ -55,10 +61,10 @@ function filters(sql: postgres.Sql, query: AuditQuery) {
 
 export async function getAuditReport(
   query: AuditQuery,
-  { limit = AUDIT_REPORT_LIMIT }: { limit?: number } = {},
+  { limit = AUDIT_PAGE_SIZE, cursor }: { limit?: number; cursor?: Cursor } = {},
   sql: postgres.Sql = getDb(),
 ): Promise<AuditReport> {
-  const [rows, [deleted]] = await Promise.all([
+  const [rows, [deleted], [all]] = await Promise.all([
     sql<AuditRow[]>`
       select
         a.id,
@@ -66,6 +72,7 @@ export async function getAuditReport(
         a.actor_id as "actorId",
         a.action,
         a.occurred_at as "occurredAt",
+        to_char(a.occurred_at at time zone 'UTC', ${CURSOR_AT_FORMAT}) as "occurredAtExact",
         actor.name as "actorName",
         actor.role as "actorRole",
         e.id as "employeeId",
@@ -79,8 +86,8 @@ export async function getAuditReport(
         lt.id as "leaveTypeId",
         lt.name as "leaveTypeName",
         lt.tracks_balance as "tracksBalance",
-        -- Window functions run before LIMIT: this is the match count before the cap.
-        count(*) over ()::int as total
+        -- Window functions run before LIMIT: the matches from this page to the end.
+        count(*) over ()::int as remaining
       from audit_log a
       join leave_requests r on r.id = a.leave_request_id
       join users e on e.id = r.user_id
@@ -89,21 +96,37 @@ export async function getAuditReport(
       left join users d on d.id = r.decided_by
       where not r.is_deleted
         ${filters(sql, query)}
-      order by a.occurred_at desc, a.id
-      limit ${limit}`,
+        ${cursor ? sql`and (a.occurred_at, a.id) < (${cursor.at}::text::timestamptz, ${cursor.id}::uuid)` : sql``}
+      order by a.occurred_at desc, a.id desc
+      limit ${limit + 1}`,
     sql<[{ count: number }]>`
       select count(distinct r.id)::int as count
       from audit_log a
       join leave_requests r on r.id = a.leave_request_id
       where r.is_deleted
         ${filters(sql, query)}`,
+    // On a later page, the window count only sees this page onwards: count them all once.
+    cursor
+      ? sql<[{ count: number }]>`
+          select count(*)::int as count
+          from audit_log a
+          join leave_requests r on r.id = a.leave_request_id
+          where not r.is_deleted
+            ${filters(sql, query)}`
+      : Promise.resolve([null]),
   ]);
 
-  const total = rows[0]?.total ?? 0;
+  const remaining = rows[0]?.remaining ?? 0;
+  const total = all?.count ?? remaining;
+  const page = toPage(rows, limit, toAuditEntry, (row) => ({
+    at: row.occurredAtExact,
+    id: row.id,
+  }));
   return {
-    entries: rows.map(toAuditEntry),
+    entries: page.items,
     total,
-    truncated: total > rows.length,
+    first: page.items.length > 0 ? total - remaining + 1 : 0,
+    nextCursor: page.nextCursor,
     retainedDeleted: deleted.count,
   };
 }

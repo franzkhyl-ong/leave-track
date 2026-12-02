@@ -65,27 +65,23 @@ const columns: Column<AuditEntryView>[] = [
 ];
 
 /** "12 records", or "Showing the newest 500 of 1,234 records" when the report is capped. */
-export function formatRecordCount(shown: number, total: number): string {
+/** "12 records", or on a paged report "Showing 101–200 of 1,234 records" (TASK-024). */
+export function formatRecordCount(first: number, shown: number, total: number): string {
   const noun = total === 1 ? 'record' : 'records';
   return shown < total
-    ? `Showing the newest ${formatNumber(shown)} of ${formatNumber(total)} ${noun}`
+    ? `Showing ${formatNumber(first)}–${formatNumber(first + shown - 1)} of ${formatNumber(total)} ${noun}`
     : `${formatNumber(total)} ${noun}`;
 }
 
 interface AuditReportNotesProps {
-  truncated?: boolean;
   retainedDeleted?: number;
 }
 
-/** What the report leaves out: older entries past the cap, and soft-deleted requests (US-05 AC2). */
-export function AuditReportNotes({
-  truncated = false,
-  retainedDeleted = 0,
-}: AuditReportNotesProps) {
-  if (!truncated && retainedDeleted === 0) return null;
+/** What the report leaves out: soft-deleted requests, kept on record (US-05 AC2). */
+export function AuditReportNotes({ retainedDeleted = 0 }: AuditReportNotesProps) {
+  if (retainedDeleted === 0) return null;
   return (
     <div className="flex flex-col gap-1 border-t border-border px-4 py-3 text-sm text-fg-muted md:px-6">
-      {truncated ? <p>Only the newest records are shown — narrow by employee or dates.</p> : null}
       {retainedDeleted > 0 ? (
         <p>
           {retainedDeleted === 1
@@ -107,7 +103,6 @@ export function AuditTable({
   entries,
   isLoading = false,
   error = null,
-  truncated,
   retainedDeleted,
 }: AuditTableProps) {
   if (error) {
@@ -148,7 +143,7 @@ export function AuditTable({
         rows={entries}
         getRowKey={(row) => row.id}
       />
-      <AuditReportNotes truncated={truncated} retainedDeleted={retainedDeleted} />
+      <AuditReportNotes retainedDeleted={retainedDeleted} />
     </>
   );
 }

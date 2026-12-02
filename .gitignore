@@ -43,3 +43,6 @@ graphify-out/cache/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Load test output (TASK-024): sessions and results, local only
+tests/load/.out/

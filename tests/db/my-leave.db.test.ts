@@ -1,7 +1,8 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
-import { getMyRequests, submitLeaveRequest } from '@/lib/data/leave-requests';
+import { getMyRequestCounts, getMyRequests, submitLeaveRequest } from '@/lib/data/leave-requests';
+import { decodeCursor, encodeCursor } from '@/lib/validation/pagination';
 import { LAST_ACCRUAL_AT, LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
 
@@ -94,7 +95,7 @@ describe('AC2 — pending is shown separately and not deducted', () => {
 
 describe('getMyRequests — the caller’s own requests only', () => {
   it('returns only that user’s requests, newest first', async () => {
-    const requests = await getMyRequests(USER_IDS.maya, {}, sql);
+    const { requests } = await getMyRequests(USER_IDS.maya, {}, sql);
     expect(requests).toHaveLength(4);
     expect(requests.every((request) => request.userId === USER_IDS.maya)).toBe(true);
     const created = requests.map((request) => request.createdAt);
@@ -102,7 +103,7 @@ describe('getMyRequests — the caller’s own requests only', () => {
   });
 
   it('excludes soft-deleted requests', async () => {
-    const requests = await getMyRequests(USER_IDS.liam, {}, sql);
+    const { requests } = await getMyRequests(USER_IDS.liam, {}, sql);
     expect(requests.map((request) => request.reason)).not.toContain(
       'Duplicate of an earlier request',
     );
@@ -110,15 +111,17 @@ describe('getMyRequests — the caller’s own requests only', () => {
   });
 
   it('filters by status and limits to the newest N', async () => {
-    const approved = await getMyRequests(USER_IDS.maya, { status: 'approved' }, sql);
+    const { requests: approved } = await getMyRequests(USER_IDS.maya, { status: 'approved' }, sql);
     expect(approved).toHaveLength(2);
     expect(approved.every((request) => request.status === 'approved')).toBe(true);
-    const recent = await getMyRequests(USER_IDS.maya, { limit: 2 }, sql);
+    const { requests: recent } = await getMyRequests(USER_IDS.maya, { limit: 2 }, sql);
     expect(recent.map((request) => request.reason)).toEqual(['Family holiday', 'Flu']);
   });
 
   it('maps the view: leave type, days, decider, dates and timestamps', async () => {
-    const [flu] = await getMyRequests(USER_IDS.maya, { status: 'approved', limit: 1 }, sql);
+    const {
+      requests: [flu],
+    } = await getMyRequests(USER_IDS.maya, { status: 'approved', limit: 1 }, sql);
     expect(flu).toMatchObject({
       reason: 'Flu',
       startDate: '2026-10-06',
@@ -135,7 +138,110 @@ describe('getMyRequests — the caller’s own requests only', () => {
   });
 
   it('reports half days from the stored days column', async () => {
-    const [appointment] = await getMyRequests(USER_IDS.aisha, { status: 'pending', limit: 1 }, sql);
+    const {
+      requests: [appointment],
+    } = await getMyRequests(USER_IDS.aisha, { status: 'pending', limit: 1 }, sql);
     expect(appointment).toMatchObject({ reason: 'Appointment', endHalfDay: true, days: 0.5 });
+  });
+});
+
+describe('pages (TASK-024, #22) — every request exactly once, ownership in SQL', () => {
+  const PAGER = '00000000-0000-4000-8000-0000000000b1';
+
+  beforeAll(async () => {
+    await sql`
+      insert into users (id, name, email, role, manager_id)
+      values (${PAGER}, 'Pat Pager', 'pat.pager@example.com', 'employee', ${USER_IDS.daniel})`;
+    // 45 requests a day apart, three of them sharing one timestamp to the microsecond (the id
+    // breaks the tie), two more a microsecond apart, and 5 soft-deleted ones that never appear.
+    await sql`
+      insert into leave_requests
+        (user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at,
+         is_deleted, created_at)
+      select ${PAGER}, ${LEAVE_TYPE_IDS.vacation}, date '2025-01-01' + n * 3,
+             date '2025-01-01' + n * 3, 'Paged ' || n,
+             case when n % 3 = 0 then 'pending' else 'approved' end::leave_status,
+             case when n % 3 = 0 then null else ${USER_IDS.daniel}::uuid end,
+             case when n % 3 = 0 then null else timestamptz '2026-06-01' end,
+             n > 45,
+             case
+               when n in (10, 11, 12) then timestamptz '2026-03-01 09:00:00.123456+00'
+               when n = 20 then timestamptz '2026-02-01 09:00:00.000001+00'
+               when n = 21 then timestamptz '2026-02-01 09:00:00.000002+00'
+               else timestamptz '2026-05-01' - n * interval '1 day'
+             end
+      from generate_series(1, 50) n`;
+  });
+
+  async function walk(options: { status?: 'approved' | 'pending'; limit: number }) {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page = await getMyRequests(
+        PAGER,
+        { ...options, cursor: cursor ? decodeCursor(cursor)! : undefined },
+        sql,
+      );
+      seen.push(...page.requests.map((request) => request.id));
+      expect(page.requests.length).toBeLessThanOrEqual(options.limit);
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor && pages < 100);
+    return { seen, pages };
+  }
+
+  async function expected(status?: string) {
+    const rows = await sql<{ id: string }[]>`
+      select id from leave_requests
+      where user_id = ${PAGER} and not is_deleted ${status ? sql`and status = ${status}` : sql``}
+      order by created_at desc, id desc`;
+    return rows.map((row) => row.id);
+  }
+
+  it('walks 45 requests in pages of 20, 20 and 5, newest first, none twice or missed', async () => {
+    const { seen, pages } = await walk({ limit: 20 });
+    expect(pages).toBe(3);
+    expect(seen).toEqual(await expected());
+  });
+
+  it('pages one at a time across identical and microsecond-apart timestamps', async () => {
+    const { seen } = await walk({ limit: 1 });
+    expect(seen).toEqual(await expected());
+    expect(new Set(seen).size).toBe(45);
+  });
+
+  it('keeps the status filter on every page', async () => {
+    const { seen } = await walk({ status: 'approved', limit: 7 });
+    expect(seen).toEqual(await expected('approved'));
+  });
+
+  it('has no next page when everything fits', async () => {
+    expect((await getMyRequests(PAGER, { limit: 45 }, sql)).nextCursor).toBeNull();
+    expect((await getMyRequests(PAGER, { limit: 44 }, sql)).nextCursor).not.toBeNull();
+  });
+
+  it('a cursor is a position, never a permission: another person’s cursor shows only your own', async () => {
+    const pagerCursor = decodeCursor((await getMyRequests(PAGER, { limit: 1 }, sql)).nextCursor!)!;
+    const { requests } = await getMyRequests(USER_IDS.maya, { cursor: pagerCursor }, sql);
+    expect(requests.every((request) => request.userId === USER_IDS.maya)).toBe(true);
+    // A made-up cursor far in the future still only returns Maya's own requests.
+    const future = encodeCursor({ at: '2999-01-01T00:00:00.000000Z', id: PAGER });
+    const all = await getMyRequests(USER_IDS.maya, { cursor: decodeCursor(future)! }, sql);
+    expect(all.requests.map((request) => request.userId)).toEqual(
+      Array(all.requests.length).fill(USER_IDS.maya),
+    );
+  });
+
+  it('counts the tabs in SQL, soft-deleted excluded', async () => {
+    const counts = await getMyRequestCounts(PAGER, sql);
+    const all = await expected();
+    expect(counts).toEqual({
+      all: all.length,
+      pending: (await expected('pending')).length,
+      approved: (await expected('approved')).length,
+      rejected: 0,
+    });
+    expect(counts.all).toBe(45);
   });
 });

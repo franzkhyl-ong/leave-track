@@ -112,7 +112,10 @@ export interface SubmittedLeaveRequest {
 
 /** `data` of a 200 from GET /api/leave-requests?scope=mine (US-02 balance context). */
 export interface MyLeaveResult {
+  /** One page, newest first (TASK-024): 20 unless `limit` says otherwise. */
   requests: LeaveRequestView[];
+  /** Pass as `cursor` for the next (older) page; null on the last page. */
+  nextCursor: string | null;
   balances: LeaveBalanceSummary[];
 }
 
@@ -180,11 +183,14 @@ export interface AuditEntryView extends AuditLogEntry {
 
 /** The HR audit report (TASK-015): newest first, capped, soft-deleted requests excluded. */
 export interface AuditReport {
+  /** One page (100), newest first (TASK-024). */
   entries: AuditEntryView[];
-  /** Entries matching the filters before the cap. */
+  /** Entries matching the filters, on every page. */
   total: number;
-  /** `true` when `total` is larger than `entries.length`. */
-  truncated: boolean;
+  /** The position of this page's first entry among them, from 1 (0 when there are none). */
+  first: number;
+  /** Pass as `cursor` for the next (older) page; null on the last page. */
+  nextCursor: string | null;
   /** Soft-deleted requests that match the filters: kept on record, left out of the report. */
   retainedDeleted: number;
 }

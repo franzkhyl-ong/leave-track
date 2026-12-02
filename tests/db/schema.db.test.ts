@@ -192,6 +192,15 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       ]),
     );
   });
+
+  it('pages My requests from a matching index (TASK-024)', async () => {
+    const [index] = await sql<[{ definition: string }?]>`
+      select pg_get_indexdef(indexrelid) as definition
+      from pg_index where indexrelid = 'public.leave_requests_user_created_idx'::regclass`;
+    expect(index?.definition).toBe(
+      'CREATE INDEX leave_requests_user_created_idx ON public.leave_requests USING btree (user_id, created_at DESC, id DESC) WHERE (NOT is_deleted)',
+    );
+  });
 });
 
 describe('AC3 — leave_types seeded with exactly 3 rows', () => {

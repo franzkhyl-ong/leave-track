@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_IDS } from '@/lib/mock/fixtures';
+import { encodeCursor } from '@/lib/validation/pagination';
 
 /**
  * GET /api/audit/:userId (TASK-015) at the HTTP boundary: session, role, validation and
@@ -27,7 +28,7 @@ vi.mock('@/lib/data/sessions', async () => ({
 }));
 const { GET } = await import('@/app/api/audit/[userId]/route');
 
-const REPORT = { entries: [], total: 0, truncated: false, retainedDeleted: 0 };
+const REPORT = { entries: [], total: 0, first: 0, nextCursor: null, retainedDeleted: 0 };
 
 function get(userId: string, query = '') {
   const request = new NextRequest(`http://localhost:3000/api/audit/${userId}${query}`);
@@ -99,15 +100,28 @@ describe('GET /api/audit/:userId', () => {
       success: true,
       data: { employee: { id: USER_IDS.maya, name: 'Maya Santos' }, ...REPORT },
     });
-    expect(getAuditReport).toHaveBeenCalledWith({
-      userId: USER_IDS.maya,
-      from: '2023-01-01',
-      to: '2026-11-30',
-    });
+    expect(getAuditReport).toHaveBeenCalledWith(
+      { userId: USER_IDS.maya, from: '2023-01-01', to: '2026-11-30' },
+      { cursor: undefined },
+    );
   });
 
   it('reports on the employee in the path, whatever the query says', async () => {
     await get(USER_IDS.maya, `?userId=${USER_IDS.noah}`);
-    expect(getAuditReport).toHaveBeenCalledWith({ userId: USER_IDS.maya });
+    expect(getAuditReport).toHaveBeenCalledWith({ userId: USER_IDS.maya }, { cursor: undefined });
+  });
+
+  it('passes the next page’s cursor, and refuses a made-up one (TASK-024)', async () => {
+    const cursor = encodeCursor({ at: '2026-10-08T07:55:00.123456Z', id: USER_IDS.maya });
+    await get(USER_IDS.maya, `?cursor=${cursor}`);
+    expect(getAuditReport).toHaveBeenCalledWith(
+      { userId: USER_IDS.maya },
+      { cursor: { at: '2026-10-08T07:55:00.123456Z', id: USER_IDS.maya } },
+    );
+    getAuditReport.mockClear();
+    const bad = await get(USER_IDS.maya, '?cursor=forged');
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.message).toMatch(/out of date/);
+    expect(getAuditReport).not.toHaveBeenCalled();
   });
 });

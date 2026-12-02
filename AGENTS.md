@@ -94,6 +94,9 @@ auditable, 3-year-retained decision record.
 - Database access only through `getDb()` from `lib/db/client.ts`. Use tagged-template
   parameters (`sql\`… ${value}\``) — never string-concatenate SQL.
 - Multi-statement writes run in `sql.begin(async (tx) => …)`.
+- Lists that grow are paged in SQL with a keyset cursor (`lib/validation/pagination.ts`, TASK-024),
+  with an index matching the order; counts come from SQL too. Never load a whole list to slice,
+  filter or count it in JS.
 - Log with `logger` from `lib/logger.ts` (pino). **`console.*` is a lint error.** Never log
   cookies, tokens, passwords, or email addresses (redaction is configured, don't rely on it).
 - Unexpected errors reach Sentry through `captureError` (`lib/monitoring/sentry.ts`, ADR-E005) —

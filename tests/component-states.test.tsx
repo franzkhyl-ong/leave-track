@@ -85,9 +85,8 @@ describe('audit report notes (TASK-015)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('explains the cap and the retained deleted requests (US-05 AC2)', () => {
-    render(<AuditReportNotes truncated retainedDeleted={2} />);
-    expect(screen.getByText(/only the newest records are shown/i)).toBeInTheDocument();
+  it('explains the retained deleted requests (US-05 AC2)', () => {
+    render(<AuditReportNotes retainedDeleted={2} />);
     expect(
       screen.getByText('2 deleted requests are kept on record but left out of this report.'),
     ).toBeInTheDocument();
@@ -101,10 +100,11 @@ describe('audit report notes (TASK-015)', () => {
     ).toBeInTheDocument();
   });
 
-  it('counts records, and says when only the newest are shown', () => {
-    expect(formatRecordCount(1, 1)).toBe('1 record');
-    expect(formatRecordCount(12, 12)).toBe('12 records');
-    expect(formatRecordCount(500, 1234)).toBe('Showing the newest 500 of 1,234 records');
+  it('counts records, and which ones a page shows (TASK-024)', () => {
+    expect(formatRecordCount(1, 1, 1)).toBe('1 record');
+    expect(formatRecordCount(1, 12, 12)).toBe('12 records');
+    expect(formatRecordCount(1, 100, 1234)).toBe('Showing 1–100 of 1,234 records');
+    expect(formatRecordCount(1201, 34, 1234)).toBe('Showing 1,201–1,234 of 1,234 records');
   });
 });
 

@@ -290,6 +290,17 @@ accrual monitor's settings (schedule, margin, alert on the first failure) come f
 (`checkInPayload`) and are sent with every run, so a change made in Sentry's screens is
 overwritten — change the code instead.
 
+## Performance
+
+Checked against the BRD/PRD targets (800 concurrent staff; p95 under 500 ms for the balance and
+request-list endpoint) with 800 synthetic staff and three years of history: **p95 13 ms, 0 errors**
+on a local production build; with the live site's network time from the Philippines (p95 113 ms),
+about 130–150 ms in production. Setup, results and limits: [`docs/perf/TASK-024-load-test.md`](docs/perf/TASK-024-load-test.md).
+Re-run with `npm run test:load` (local only, about 10 minutes, needs Docker and the test Postgres).
+
+My requests shows 20 at a time and the audit report 100, with "Older →" / "← Newest" links; the
+API takes `cursor` (the previous response's `nextCursor`) and `limit`.
+
 ## Health check
 
 `GET /api/health` → `{ "success": true, "data": { "status": "ok", "checks": { "database": "not_configured" }, … } }`

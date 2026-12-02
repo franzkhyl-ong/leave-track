@@ -5,6 +5,7 @@ import { getPolicyTable } from '@/lib/data/policies';
 import { getEmployee, listEmployees } from '@/lib/data/users';
 import { auditLog, LEAVE_TYPE_IDS, leaveRequests, USER_IDS, users } from '@/lib/mock/fixtures';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
+import { decodeCursor } from '@/lib/validation/pagination';
 
 /**
  * TASK-015 — the HR audit report, dashboard counts and policies table against real Postgres
@@ -77,7 +78,7 @@ describe('AC1 — every request an employee made, with status, decider and time'
     expect(report.entries.map((e) => e.id).sort()).toEqual(expected.map((e) => e.id).sort());
     const times = report.entries.map((e) => e.occurredAt);
     expect(times).toEqual([...times].sort().reverse());
-    expect(report).toMatchObject({ total: expected.length, truncated: false });
+    expect(report).toMatchObject({ total: expected.length, first: 1, nextCursor: null });
   });
 
   it('names who acted on each entry (the decider on decisions)', async () => {
@@ -176,21 +177,86 @@ describe('filters — UTC calendar days, both ends included', () => {
 describe('the earliest date the filters accept', () => {
   it('runs with 0001-01-01 (year 0000 is rejected before it reaches Postgres)', async () => {
     const report = await getAuditReport({ from: '0001-01-01', to: '0001-12-31' }, {}, sql);
-    expect(report).toEqual({ entries: [], total: 0, truncated: false, retainedDeleted: 0 });
+    expect(report).toEqual({
+      entries: [],
+      total: 0,
+      first: 0,
+      nextCursor: null,
+      retainedDeleted: 0,
+    });
   });
 });
 
-describe('the cap', () => {
-  it('returns the newest N and reports the full total', async () => {
-    const all = await getAuditReport({ userId: USER_IDS.maya }, {}, sql);
-    const capped = await getAuditReport({ userId: USER_IDS.maya }, { limit: 2 }, sql);
-    expect(capped.entries).toEqual(all.entries.slice(0, 2));
-    expect(capped).toMatchObject({ total: all.total, truncated: true });
+describe('pages (TASK-024, #22) — every record reachable, none twice', () => {
+  async function walk(query: Parameters<typeof getAuditReport>[0], limit: number) {
+    const pages: Awaited<ReturnType<typeof getAuditReport>>[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await getAuditReport(
+        query,
+        { limit, cursor: cursor ? decodeCursor(cursor)! : undefined },
+        sql,
+      );
+      pages.push(page);
+      cursor = page.nextCursor;
+    } while (cursor && pages.length < 500);
+    return pages;
+  }
+
+  it('walks the whole report a page at a time, in order, with positions and one total', async () => {
+    const all = await getAuditReport({}, { limit: 100 }, sql);
+    const pages = await walk({}, 3);
+    const ids = pages.flatMap((page) => page.entries.map((entry) => entry.id));
+    expect(ids).toEqual(all.entries.map((entry) => entry.id));
+    expect(new Set(ids).size).toBe(all.total);
+    let position = 1;
+    for (const page of pages) {
+      expect(page.total).toBe(all.total);
+      expect(page.first).toBe(position);
+      position += page.entries.length;
+    }
   });
 
-  it('reports an empty result as 0, not truncated', async () => {
+  it('keeps the filters on every page', async () => {
+    const all = await getAuditReport({ userId: USER_IDS.maya }, { limit: 100 }, sql);
+    const pages = await walk({ userId: USER_IDS.maya }, 2);
+    expect(pages.flatMap((page) => page.entries.map((entry) => entry.id))).toEqual(
+      all.entries.map((entry) => entry.id),
+    );
+    expect(
+      pages.flatMap((page) => page.entries).every((e) => e.employee.id === USER_IDS.maya),
+    ).toBe(true);
+  });
+
+  it('pages one record at a time across identical and microsecond-apart times', async () => {
+    // Three records at the same microsecond and two a microsecond apart, in an old year of their
+    // own (the id breaks the tie). postgres.js would round a timestamp parameter to milliseconds —
+    // the cursor is compared as text, so none of these is skipped.
+    const [request] = await sql<[{ id: string }]>`
+      select id from leave_requests where user_id = ${USER_IDS.maya} and not is_deleted limit 1`;
+    await sql`
+      insert into audit_log (leave_request_id, actor_id, action, occurred_at)
+      select ${request.id}, ${USER_IDS.maya}, 'submitted',
+             case when n <= 3 then timestamptz '2001-06-01 10:00:00.123456+00'
+                  else timestamptz '2001-06-01 09:00:00.000001+00' + (n - 4) * interval '1 microsecond' end
+      from generate_series(1, 5) n`;
+    const query = { from: '2001-01-01', to: '2001-12-31' };
+    const pages = await walk(query, 1);
+    const ids = pages.flatMap((page) => page.entries.map((entry) => entry.id));
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(5);
+    expect(ids).toEqual((await getAuditReport(query, {}, sql)).entries.map((entry) => entry.id));
+  });
+
+  it('reports an empty result as 0 with no next page', async () => {
     const none = await getAuditReport({ from: '2040-01-01' }, {}, sql);
-    expect(none).toEqual({ entries: [], total: 0, truncated: false, retainedDeleted: 0 });
+    expect(none).toEqual({
+      entries: [],
+      total: 0,
+      first: 0,
+      nextCursor: null,
+      retainedDeleted: 0,
+    });
   });
 });
 
