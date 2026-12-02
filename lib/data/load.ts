@@ -1,5 +1,6 @@
 import { AppError } from '@/lib/api/errors';
 import { logger } from '@/lib/logger';
+import { captureError } from '@/lib/monitoring/sentry';
 
 export type Loaded<T> = { data: T; error: null } | { data: null; error: string };
 
@@ -21,6 +22,7 @@ export async function loadOrError<T>(load: () => Promise<T>, what: string): Prom
       };
     }
     logger.error({ err: error, what }, 'Page data load failed');
+    await captureError(error, { source: 'page-load', tags: { what } });
     return { data: null, error: `Couldn’t load your ${what}. Try again in a moment.` };
   }
 }

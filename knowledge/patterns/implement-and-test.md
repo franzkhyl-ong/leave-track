@@ -77,6 +77,12 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    reads semi-transparent text as a contrast failure — wait for `el.getAnimations({ subtree: true })`
    to finish first (catch `finished`: a re-render cancels the animation and rejects it). And a 40px `<label>` around a 16px checkbox still fails the touch-target check:
    make the input itself 40px (`appearance-none`) and draw the visible box beside it (TASK-022).
+   8i. **Check observability against the production build, with a fake endpoint.** Unit tests with
+   a fetch spy passed, but `next build` + `next start` pointed at a local stand-in for Sentry showed
+   three things they couldn't: the build shortens class names (a postgres.js error arrived as type
+   `r4`), Next calls `onRequestError` twice for one render failure (same digest), and the proxy's
+   own 503 path never reported. Break a grant (`revoke select … from leavetrack_app`, then grant it
+   back) to drive each error path for real, and read what the endpoint received (TASK-023).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

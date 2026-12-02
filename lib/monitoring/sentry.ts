@@ -1,0 +1,271 @@
+import { randomUUID } from 'node:crypto';
+import { getEnv } from '@/lib/env';
+import { logger } from '@/lib/logger';
+
+/**
+ * Error tracking and the accrual job's monitor (TASK-023, ADR-LeaveTrack-E005), sent to Sentry
+ * over its HTTP envelope API — no SDK. We build every event ourselves, so nothing reaches Sentry
+ * that isn't listed here: never request headers, cookies, bodies, users or IPs, and every string
+ * is scrubbed of emails, tokens and database URLs first (AGENTS.md logging rules, AC1).
+ *
+ * Reporting never breaks or slows a request for long: each send is bounded at 2s, and failures
+ * are logged (without the DSN) and swallowed. No SENTRY_DSN → nothing is sent (dev, CI, previews).
+ */
+
+const log = logger.child({ module: 'monitoring' });
+const SEND_TIMEOUT_MS = 2000;
+const MAX_FRAMES = 50;
+
+/** The accrual job's Sentry Cron monitor. Created by its first check-in. */
+export const ACCRUAL_MONITOR = 'accrual-job';
+
+export interface SentryTarget {
+  dsn: string;
+  envelopeUrl: string;
+}
+
+export interface ReportContext {
+  /** Where it came from: `route`, `page-load`, `render`, `accrual`, … */
+  source: string;
+  path?: string;
+  method?: string;
+  tags?: Record<string, string | undefined>;
+}
+
+/** `https://<key>@<host>[/<prefix>]/<projectId>` → where envelopes go. Anything else → null. */
+export function parseDsn(value: string | undefined): SentryTarget | null {
+  if (!value) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const segments = url.pathname.split('/').filter(Boolean);
+  const projectId = segments.pop();
+  if (!url.username || !projectId || !/^\d+$/.test(projectId)) return null;
+  const prefix = segments.length > 0 ? `/${segments.join('/')}` : '';
+  return {
+    dsn: value,
+    envelopeUrl: `${url.protocol}//${url.host}${prefix}/api/${projectId}/envelope/`,
+  };
+}
+
+const SCRUBBERS: ReadonlyArray<[RegExp, string]> = [
+  // A URL with credentials (a database URL) — before emails, since it contains an "@".
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s'"<>]+/gi, '[db-url]'],
+  [/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[email]'],
+  [/\bBearer\s+[^\s'",;]+/gi, 'Bearer [token]'],
+  [/\b(lt_session|cookie|token|password|secret|apikey|api_key)=[^\s;&'",]+/gi, '$1=[token]'],
+  // JWT-like (header.payload.signature), long hex, and long base64url strings.
+  [/\beyJ[A-Za-z0-9_-]{5,}(?:\.[A-Za-z0-9_-]*){0,2}/g, '[token]'],
+  [/\b[a-f0-9]{32,}\b/gi, '[token]'],
+  [/[A-Za-z0-9_-]{40,}/g, '[token]'],
+];
+
+/** Removes emails, tokens and credentials from text that is about to leave the server. */
+export function scrub(text: string): string {
+  return SCRUBBERS.reduce(
+    (result, [pattern, replacement]) => result.replace(pattern, replacement),
+    text,
+  );
+}
+
+/** A path without its query string or fragment, scrubbed. */
+function scrubPath(path: string | undefined): string | undefined {
+  return path === undefined ? undefined : scrub(path.split(/[?#]/)[0] ?? '');
+}
+
+let warnedInvalid = false;
+
+function target(): SentryTarget | null {
+  const dsn = getEnv().SENTRY_DSN;
+  const parsed = parseDsn(dsn);
+  if (dsn && !parsed && !warnedInvalid) {
+    warnedInvalid = true;
+    log.warn('Monitoring: SENTRY_DSN is not a valid DSN, so error reporting is off');
+  }
+  return parsed;
+}
+
+/** For the HR dashboard: is error reporting on? */
+export function isMonitoringOn(): boolean {
+  return target() !== null;
+}
+
+interface Frame {
+  function?: string;
+  filename: string;
+  lineno?: number;
+  colno?: number;
+  in_app: boolean;
+}
+
+/** Node's "at fn (file:line:col)" lines → Sentry frames, oldest call first. */
+function parseStack(stack: string | undefined): Frame[] {
+  if (!stack) return [];
+  const frames: Frame[] = [];
+  for (const line of stack.split('\n').slice(1)) {
+    const match = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line);
+    if (!match) continue;
+    const filename = scrub(match[2]!);
+    frames.push({
+      ...(match[1] ? { function: scrub(match[1]) } : {}),
+      filename,
+      lineno: Number(match[3]),
+      colno: Number(match[4]),
+      in_app: !filename.includes('node_modules') && !filename.startsWith('node:'),
+    });
+  }
+  return frames.slice(0, MAX_FRAMES).reverse();
+}
+
+function cleanTags(context: ReportContext): Record<string, string> {
+  const tags: Record<string, string | undefined> = {
+    source: context.source,
+    method: context.method,
+    path: scrubPath(context.path),
+    ...context.tags,
+  };
+  return Object.fromEntries(
+    Object.entries(tags)
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+      .map(([name, value]) => [name, scrub(value).slice(0, 200)]),
+  );
+}
+
+function baseEvent(level: 'error' | 'warning' | 'info', context: ReportContext) {
+  const env = getEnv();
+  return {
+    event_id: randomUUID().replaceAll('-', ''),
+    timestamp: Date.now() / 1000,
+    platform: 'node',
+    level,
+    logger: 'leave-track',
+    environment: env.APP_ENV,
+    release: env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local',
+    ...(context.path ? { transaction: scrubPath(context.path) } : {}),
+    tags: cleanTags(context),
+  };
+}
+
+/** The envelope for one item. Exported for tests. */
+export function buildEnvelope(dsn: string, type: string, payload: object): string {
+  const header = { dsn, sent_at: new Date().toISOString() };
+  return `${JSON.stringify(header)}\n${JSON.stringify({ type })}\n${JSON.stringify(payload)}\n`;
+}
+
+async function send(type: string, payload: object): Promise<void> {
+  const to = target();
+  if (!to) return;
+  try {
+    const response = await fetch(to.envelopeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-sentry-envelope' },
+      body: buildEnvelope(to.dsn, type, payload),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      log.warn({ status: response.status, type }, 'Monitoring: Sentry refused an item');
+    }
+  } catch (error) {
+    // Never the error itself: it can carry the request URL, and with it the DSN.
+    log.warn(
+      { type, reason: error instanceof Error ? error.name : 'unknown' },
+      'Monitoring: could not reach Sentry',
+    );
+  }
+}
+
+/**
+ * A Postgres error's SQLSTATE (e.g. 42501), if it is one. Production builds shorten class names,
+ * so postgres.js's PostgresError would otherwise show up in Sentry as something like "r4".
+ */
+function postgresCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('severity' in error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
+}
+
+/** The event for an error (exported for tests). Only the fields listed here are ever sent. */
+export function errorEvent(error: unknown, context: ReportContext) {
+  const isError = error instanceof Error;
+  const sqlState = postgresCode(error);
+  const digest =
+    typeof error === 'object' && error !== null && 'digest' in error
+      ? String((error as { digest: unknown }).digest)
+      : undefined;
+  const frames = isError ? parseStack(error.stack) : [];
+  return {
+    ...baseEvent('error', {
+      ...context,
+      tags: { ...context.tags, ...(digest ? { digest } : {}), ...(sqlState ? { sqlState } : {}) },
+    }),
+    exception: {
+      values: [
+        {
+          type: sqlState ? 'PostgresError' : scrub(isError ? error.name : typeof error),
+          value: scrub(isError ? error.message : String(error)).slice(0, 2000),
+          ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
+        },
+      ],
+    },
+  };
+}
+
+/** Reports an unexpected error. Never throws; resolves within ~2s. */
+export async function captureError(error: unknown, context: ReportContext): Promise<void> {
+  try {
+    if (!target()) return;
+    await send('event', errorEvent(error, context));
+  } catch {
+    // Reporting must never turn one failure into another.
+  }
+}
+
+/** Reports a notable event that isn't an error, e.g. an accrual catch-up. Never throws. */
+export async function captureMessage(
+  message: string,
+  level: 'warning' | 'info',
+  context: ReportContext,
+): Promise<void> {
+  try {
+    if (!target()) return;
+    await send('event', { ...baseEvent(level, context), message: scrub(message) });
+  } catch {
+    // As above.
+  }
+}
+
+/** The accrual job's check-in (exported for tests). Sentry creates the monitor from it. */
+export function checkInPayload(status: 'ok' | 'error', durationMs: number) {
+  const env = getEnv();
+  return {
+    check_in_id: randomUUID().replaceAll('-', ''),
+    monitor_slug: ACCRUAL_MONITOR,
+    status,
+    duration: Math.max(0, durationMs) / 1000,
+    environment: env.APP_ENV,
+    release: env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local',
+    monitor_config: {
+      // vercel.json: daily at 00:05 UTC. Vercel Hobby fires within the hour, hence the margin.
+      schedule: { type: 'crontab', value: '5 0 * * *' },
+      timezone: 'UTC',
+      checkin_margin: 60,
+      max_runtime: 10,
+      failure_issue_threshold: 1,
+      recovery_threshold: 1,
+    },
+  };
+}
+
+/** Tells the monitor how the run went. No check-in by 01:05 UTC → Sentry alerts. Never throws. */
+export async function checkIn(status: 'ok' | 'error', durationMs: number): Promise<void> {
+  try {
+    if (!target()) return;
+    await send('check_in', checkInPayload(status, durationMs));
+  } catch {
+    // As above.
+  }
+}

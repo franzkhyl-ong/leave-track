@@ -282,6 +282,31 @@ test.describe('leave policies (TASK-022)', () => {
   });
 });
 
+test.describe('monitoring (TASK-023)', () => {
+  test('HR sees the Monitoring card on a phone; reporting is off without a DSN', async ({
+    page,
+  }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/dashboard');
+    const card = page.getByRole('region', { name: 'Monitoring' });
+    await expect(card).toContainText('Off');
+    await expect(card).toContainText('SENTRY_DSN isn’t set');
+    await expect(card).toContainText('November 2026'); // the seeded last accrual
+    await expect(page.getByRole('button', { name: 'Send a test error' })).toBeDisabled();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
+  test('an employee has no Monitoring card and can’t send a test error', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/dashboard');
+    await expect(page.getByRole('heading', { name: 'Monitoring' })).toHaveCount(0);
+    const response = await page.request.post('/api/ops/test-error', { data: {} });
+    expect(response.status()).toBe(403);
+  });
+});
+
 test.describe('bottom nav (#5)', () => {
   async function newTabOffset(page: Page) {
     const viewport = page.viewportSize()!;

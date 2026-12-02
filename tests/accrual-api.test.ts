@@ -14,11 +14,18 @@ const RESULT = {
   period: '2026-12-01',
   accrued: true,
   balancesUpdated: 20,
-  previousPeriodMissing: false,
+  caughtUp: [] as string[],
 };
 
 const runMonthlyAccrual = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/accrual', () => ({ runMonthlyAccrual }));
+// The Sentry monitor and error tracker (TASK-023): spies, so each test sees what was sent.
+const monitoring = vi.hoisted(() => ({
+  checkIn: vi.fn(),
+  captureMessage: vi.fn(),
+  captureError: vi.fn(),
+}));
+vi.mock('@/lib/monitoring/sentry', () => monitoring);
 
 async function loadRoute(env: Record<string, string>) {
   vi.stubEnv('CRON_SECRET', '');
@@ -41,6 +48,7 @@ function call(
 
 beforeEach(() => {
   runMonthlyAccrual.mockReset().mockResolvedValue(RESULT);
+  for (const spy of Object.values(monitoring)) spy.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -57,6 +65,9 @@ describe('/api/jobs/accrual', () => {
       error: { code: 'SERVICE_UNAVAILABLE', message: 'Accrual job is not configured' },
     });
     expect(runMonthlyAccrual).not.toHaveBeenCalled();
+    // No run, so no check-in (Sentry alerts on the missing one); the 503 itself is reported.
+    expect(monitoring.checkIn).not.toHaveBeenCalled();
+    expect(monitoring.captureError).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -77,6 +88,9 @@ describe('/api/jobs/accrual', () => {
       });
     }
     expect(runMonthlyAccrual).not.toHaveBeenCalled();
+    // A rejected caller can't touch the monitor, and a 401 isn't an error to report.
+    expect(monitoring.checkIn).not.toHaveBeenCalled();
+    expect(monitoring.captureError).not.toHaveBeenCalled();
   });
 
   it.each(['GET', 'POST'] as const)(
@@ -88,8 +102,27 @@ describe('/api/jobs/accrual', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(await response.json()).toEqual({ success: true, data: RESULT });
       expect(runMonthlyAccrual).toHaveBeenCalledTimes(1);
+      // TASK-023 AC2: a successful run checks in "ok"; nothing to report.
+      expect(monitoring.checkIn).toHaveBeenCalledOnce();
+      expect(monitoring.checkIn).toHaveBeenCalledWith('ok', expect.any(Number));
+      expect(monitoring.captureMessage).not.toHaveBeenCalled();
+      expect(monitoring.captureError).not.toHaveBeenCalled();
     },
   );
+
+  it('reports a catch-up of missed months as a warning (#38)', async () => {
+    runMonthlyAccrual.mockResolvedValue({ ...RESULT, caughtUp: ['2026-10-01', '2026-11-01'] });
+    const { GET } = await loadRoute({ APP_ENV: 'production', CRON_SECRET: SECRET });
+    const response = await call(GET, { authorization: `Bearer ${SECRET}` });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.caughtUp).toEqual(['2026-10-01', '2026-11-01']);
+    expect(monitoring.checkIn).toHaveBeenCalledWith('ok', expect.any(Number));
+    expect(monitoring.captureMessage).toHaveBeenCalledWith(
+      'Accrual caught up 2 missed month(s): 2026-10-01, 2026-11-01',
+      'warning',
+      { source: 'accrual', path: '/api/jobs/accrual' },
+    );
+  });
 
   it('answers a month already accrued with 200 and accrued: false, so the scheduler never retries', async () => {
     runMonthlyAccrual.mockResolvedValue({ ...RESULT, accrued: false, balancesUpdated: 0 });
@@ -108,5 +141,9 @@ describe('/api/jobs/accrual', () => {
       code: 'INTERNAL',
       message: 'Something went wrong. Please try again.',
     });
+    // TASK-023 AC2: the monitor hears "error" (Sentry alerts at once) and the error is reported.
+    expect(monitoring.checkIn).toHaveBeenCalledOnce();
+    expect(monitoring.checkIn).toHaveBeenCalledWith('error', expect.any(Number));
+    expect(monitoring.captureError).toHaveBeenCalledOnce();
   });
 });

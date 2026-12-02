@@ -10,6 +10,7 @@ import {
 import { fail } from '@/lib/api/response';
 import { findSession } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
+import { captureError } from '@/lib/monitoring/sentry';
 import { type Role } from '@/lib/types/domain';
 
 /**
@@ -35,7 +36,12 @@ export async function proxy(request: NextRequest) {
       // No database: an API caller gets a 503; a page (or /login) goes on to render, and
       // requireSession() shows the error page instead of a login loop.
       logger.error({ err: error, path: pathname }, 'Proxy: session lookup failed');
-      if (isApi) return fail('SERVICE_UNAVAILABLE', 'Service unavailable');
+      if (isApi) {
+        // Reported here: no route runs after this. A page's failure is reported by its render
+        // (instrumentation.ts), so reporting it here too would count it twice (TASK-023).
+        await captureError(error, { source: 'proxy', path: pathname, method: request.method });
+        return fail('SERVICE_UNAVAILABLE', 'Service unavailable');
+      }
       return NextResponse.next();
     }
   }

@@ -216,6 +216,60 @@ return `accrued: false`. The `accrual_runs` ledger is the record (ADR-LeaveTrack
 
 Without `CRON_SECRET` the job returns 503 and does nothing; a missing or wrong token gets 401.
 
+A month the job missed (say the project was paused) is **caught up** by the next successful run:
+it accrues each missed month first, oldest first, each with its own ledger row, all in one
+transaction (ADR-LeaveTrack-E002 amendment 6). The response lists them in `caughtUp`.
+
+### Accrual: check and re-run
+
+**Is it healthy?** Any of these:
+
+- **Sentry → Crons → `accrual-job`:** a green check-in every day. A red one, or a missed one, has
+  already emailed you.
+- **HR's Home page → Monitoring → Last accrual:** the latest month accrued and when it ran.
+- **Vercel → Logs**, search `accrual`: "Accrual completed", "Accrual skipped: month already
+  accrued", or "caught up missed months".
+- **Supabase → SQL Editor:**
+
+  ```sql
+  select period, ran_at, balances_updated from accrual_runs order by period desc limit 6;
+  ```
+
+  One row per month. A row whose `ran_at` is in a later month was caught up.
+
+**Re-run it** (safe at any time — a month already accrued is never added twice). Take the
+`CRON_SECRET` from your password manager (Vercel won't show it again); don't paste it anywhere else:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your-app>.vercel.app/api/jobs/accrual
+```
+
+| Response                                         | Meaning                                                                 |
+| ------------------------------------------------ | ----------------------------------------------------------------------- |
+| `"accrued": true, "caughtUp": []`                | This month accrued now.                                                 |
+| `"accrued": true, "caughtUp": ["2026-11-01", …]` | Missed months were added first, then this month.                        |
+| `"accrued": false`                               | Already done this month — nothing changed.                              |
+| 500 `INTERNAL`                                   | The run failed and changed nothing. Read the Sentry issue, fix, re-run. |
+| 503 "Accrual job is not configured"              | `CRON_SECRET` is missing in Vercel Production; add it and redeploy.     |
+| 503 "Database unreachable" / timeout             | The Supabase project is paused or down: restore it, then re-run.        |
+| 401                                              | Wrong or missing secret.                                                |
+
+**After a paused project:** restore it in Supabase, then re-run (or wait for the next day's run) —
+the missed months are caught up. **After a failure:** the run changed nothing, so fix the cause the
+Sentry issue shows, then re-run; it accrues everything that's due.
+
+## Monitoring
+
+Unexpected server errors and the accrual job go to **Sentry** (free plan, ADR-LeaveTrack-E005),
+when `SENTRY_DSN` is set — in Vercel Production only. Nothing is reported locally, in CI or from
+previews. Events never contain request headers, cookies or user details, and emails and tokens in
+messages are scrubbed. Setup: `docs/runbook-production.md` step 10.
+
+**Check it end to end:** sign in as HR → **Home → Monitoring → Send a test error**. Within a minute
+the error appears in Sentry, with the made-up email and token in it shown as `[email]` and
+`[token]`. Sentry emails you the first time an issue appears; to get the email again, mark the
+issue **Resolved** in Sentry first.
+
 ## Health check
 
 `GET /api/health` → `{ "success": true, "data": { "status": "ok", "checks": { "database": "not_configured" }, … } }`

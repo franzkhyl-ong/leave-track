@@ -17,6 +17,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.url().optional(),
   SUPABASE_ANON_KEY: z.string().min(20).optional(),
   VERCEL_GIT_COMMIT_SHA: z.string().optional(),
+  // Error tracking and the accrual monitor (TASK-023, ADR-LeaveTrack-E005). Server-only. Checked
+  // where it's used, not here: a mistyped DSN turns reporting off — it never takes the app down.
+  SENTRY_DSN: z.string().optional(),
 });
 
 export type AppEnv = 'development' | 'staging' | 'production';

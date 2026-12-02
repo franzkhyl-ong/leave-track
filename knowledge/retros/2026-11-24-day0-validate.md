@@ -662,3 +662,51 @@ were confirmed. Fixed:
   selection counts only people still on the list; the policies e2e sets a rate relative to the
   current one, so a retry still makes a change (proved with `--repeat-each=2`); a scrollable table
   region is focusable and named, so keyboard users can scroll it.
+
+## TASK-023 decisions (product owner, 2026-12-02)
+
+Not in the PRD or BRD: monitoring came from EPIC-2's plan (backlog #38, #40); catching up missed
+months traces to BR-06 ("without manual HR intervention"). Chosen as a demo point ("full"):
+
+1. Sentry free, reached by our own server-side reporter over its HTTP API (no SDK, no CSP change).
+2. Accrual alerts through a Sentry Cron monitor (the free plan includes one), created by the first
+   check-in.
+3. Missed months are caught up by the next run (#38).
+4. #40 stays all-or-nothing and relies on the alert.
+5. Report unexpected errors and 5xx only; never expected 4xx.
+6. Runbook in the README; Sentry setup in the production runbook (step 10).
+7. Plus an HR "Send a test error" button, so the whole path can be shown live.
+
+## Backlog — TASK-023
+
+Logged in [`knowledge/backlog.md`](../backlog.md): #52 browser errors, #53 test-error rate limit.
+Closed: #38, #40.
+
+## TASK-023 VALIDATE (2026-12-02)
+
+- AC1–AC3 pass. Proven against the **production build** (`next start`, as `leavetrack_app`) talking
+  to a local stand-in for Sentry:
+  - HR's test error arrives as `MonitoringTestError` with `[email]` and `Bearer [token]`. The
+    event's only keys are environment, event_id, exception, level, logger, platform, release, tags,
+    timestamp and transaction. No email, token, cookie, query string or client IP anywhere in what
+    was received.
+  - The accrual run checks in `ok` with the monitor config. A bad secret checks in nothing (401).
+  - With a grant revoked, a page read (`loadOrError`), a render (`onRequestError`) and an API call
+    (the proxy) each report exactly once.
+- Catch-up (#38) against real Postgres: a missed month, several months, a failure (rolls back every
+  month), leavers, a first run, and a repeat run.
+- Mutation check: 32 deliberate breakages (scrubbing ×7, timeout, error handling, Postgres naming,
+  monitor config, every reporting site, 4xx reported, control flow, duplicates, runtime, check-ins
+  ×3, catch-up ×5, the HR check, the card ×2). Every one fails a test except one equivalent mutant:
+  dropping captureError's DSN check changes nothing, because `send()` checks too.
+- Browser: the Monitoring card with reporting on, before and after "Send a test error", at
+  5 widths × light/dark: 20 loads, 0 issues.
+- Found and fixed:
+  - **An API call during a database outage wasn't reported.** The proxy turns a failed session
+    lookup into a 503 itself. It now reports API failures; pages are reported by their render.
+  - **A render failure was reported twice.** Next calls `onRequestError` twice with the same digest;
+    it's now deduplicated for 30s.
+  - **Postgres errors arrived as type `r4`.** The production build shortens class names; they're
+    now `PostgresError` with an `sqlState` tag.
+  - Stack frames' scrubbing had no test (a mutation survived); one was added.
+  - Pattern 8i.
