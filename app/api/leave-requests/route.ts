@@ -5,6 +5,7 @@ import { requireApiSession } from '@/lib/auth/session';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyRequests, submitLeaveRequest } from '@/lib/data/leave-requests';
 import { getTeamRequests } from '@/lib/data/team';
+import { notifyRequestSubmitted } from '@/lib/notifications';
 import { type MyLeaveResult, type TeamQueueResult } from '@/lib/types/domain';
 import { leaveRequestSchema, leaveRequestsQuerySchema } from '@/lib/validation/leave-request';
 
@@ -72,5 +73,7 @@ export const POST = withErrorHandling(async (request) => {
 
   const input = leaveRequestSchema.parse(body);
   const result = await submitLeaveRequest(session.user.id, input);
+  // Committed: tell the approver. Sent after the response; a failure never affects this (TASK-025).
+  await notifyRequestSubmitted(result.request.id);
   return ok(result, { status: 201 });
 });

@@ -20,6 +20,16 @@ const envSchema = z.object({
   // Error tracking and the accrual monitor (TASK-023, ADR-LeaveTrack-E005). Server-only. Checked
   // where it's used, not here: a mistyped DSN turns reporting off — it never takes the app down.
   SENTRY_DSN: z.string().optional(),
+  // Email notifications (TASK-025, ADR-LeaveTrack-E006). Server-only. No SMTP_USER/SMTP_PASSWORD →
+  // nothing is sent. Gmail by default (an app password); locally, Supabase's Mailpit.
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  // Links in emails: APP_URL if set, else Vercel's own production address (set by Vercel).
+  APP_URL: z.url().optional(),
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
 });
 
 export type AppEnv = 'development' | 'staging' | 'production';

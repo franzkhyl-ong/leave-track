@@ -21,6 +21,8 @@ vi.mock('next/headers', () => ({
 
 const decideLeaveRequest = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ decideLeaveRequest }));
+const notifyRequestDecided = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/notifications', () => ({ notifyRequestDecided }));
 
 vi.mock('@/lib/data/sessions', async () => ({
   findSession: (await import('./support/fake-sessions')).findSessionByRole,
@@ -41,6 +43,7 @@ function post(body: unknown, { id = REQUEST_ID, contentType = 'application/json'
 beforeEach(() => {
   cookieJar.role = 'manager';
   decideLeaveRequest.mockReset();
+  notifyRequestDecided.mockReset().mockResolvedValue(undefined);
   decideLeaveRequest.mockResolvedValue({ requestId: REQUEST_ID, status: 'approved', balance: 2 });
 });
 
@@ -128,5 +131,22 @@ describe('POST /api/leave-requests/:id/decision', () => {
     const response = await post({ decision: 'approve' });
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ success: false, error: { code, message: 'Nope' } });
+    expect(notifyRequestDecided).not.toHaveBeenCalled();
+  });
+
+  it('TASK-025 AC1: once the decision is saved, notifies the employee — that request, once', async () => {
+    const response = await post({ decision: 'reject', reason: 'Team cover needed' });
+    expect(response.status).toBe(200);
+    expect(notifyRequestDecided).toHaveBeenCalledOnce();
+    expect(notifyRequestDecided).toHaveBeenCalledWith(REQUEST_ID);
+    expect(decideLeaveRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      notifyRequestDecided.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('TASK-025: nothing is sent for a refused decision', async () => {
+    await post({ decision: 'reject', reason: ' ' });
+    await post({ decision: 'approve' }, { id: 'not-a-uuid' });
+    expect(notifyRequestDecided).not.toHaveBeenCalled();
   });
 });

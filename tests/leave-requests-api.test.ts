@@ -27,6 +27,8 @@ vi.mock('@/lib/data/leave-requests', () => ({ submitLeaveRequest, getMyRequests 
 vi.mock('@/lib/data/leave-balances', () => ({ getBalanceSummaries }));
 const getTeamRequests = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ getTeamRequests }));
+const notifyRequestSubmitted = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/notifications', () => ({ notifyRequestSubmitted }));
 
 vi.mock('@/lib/data/sessions', async () => ({
   findSession: (await import('./support/fake-sessions')).findSessionByRole,
@@ -51,6 +53,7 @@ function post(body: unknown, contentType = 'application/json') {
 
 beforeEach(() => {
   cookieJar.role = 'employee';
+  notifyRequestSubmitted.mockReset().mockResolvedValue(undefined);
   submitLeaveRequest.mockReset();
   submitLeaveRequest.mockResolvedValue({
     request: { id: 'r1', status: 'pending' },
@@ -117,7 +120,7 @@ describe('POST /api/leave-requests', () => {
     );
   });
 
-  it('maps a service conflict to 409 in the error envelope', async () => {
+  it('maps a service conflict to 409 in the error envelope — and tells nobody', async () => {
     submitLeaveRequest.mockRejectedValue(new AppError('CONFLICT', 'These dates overlap'));
     const response = await post(valid);
     expect(response.status).toBe(409);
@@ -125,6 +128,24 @@ describe('POST /api/leave-requests', () => {
       code: 'CONFLICT',
       message: 'These dates overlap',
     });
+    expect(notifyRequestSubmitted).not.toHaveBeenCalled();
+  });
+
+  it('TASK-025 AC2: once the request is saved, notifies its approver — that request, once', async () => {
+    const response = await post(valid);
+    expect(response.status).toBe(201);
+    expect(notifyRequestSubmitted).toHaveBeenCalledOnce();
+    expect(notifyRequestSubmitted).toHaveBeenCalledWith('r1');
+    // After the save, never before it.
+    expect(submitLeaveRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      notifyRequestSubmitted.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('TASK-025: nothing is sent for a request that is refused', async () => {
+    await post({ ...valid, endDate: '2026-01-01' });
+    await post('not json', 'text/plain');
+    expect(notifyRequestSubmitted).not.toHaveBeenCalled();
   });
 
   it('passes Unpaid straight to the data layer and reads no balance itself (TASK-018 AC2)', async () => {

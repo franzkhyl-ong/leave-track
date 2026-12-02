@@ -3,6 +3,7 @@ import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
 import { decideLeaveRequest } from '@/lib/data/team';
+import { notifyRequestDecided } from '@/lib/notifications';
 import { type DecisionOutcome } from '@/lib/types/domain';
 import { decisionSchema, requestIdSchema } from '@/lib/validation/decision';
 
@@ -37,5 +38,8 @@ export const POST = withErrorHandling<{ id: string }>(async (request, { params }
     requestId,
     decision,
   );
+  // Committed (with its audit row): tell the employee. Sent after the response; a failure never
+  // affects the decision (TASK-025).
+  await notifyRequestDecided(outcome.requestId);
   return ok<DecisionOutcome>(outcome, { headers: { 'Cache-Control': 'private, no-store' } });
 });

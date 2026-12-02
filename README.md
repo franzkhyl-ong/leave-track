@@ -290,6 +290,16 @@ accrual monitor's settings (schedule, margin, alert on the first failure) come f
 (`checkInPayload`) and are sent with every run, so a change made in Sentry's screens is
 overwritten — change the code instead.
 
+## Notifications
+
+When someone submits a request, its approver gets an email — their manager, or every HR admin
+(except themselves) for people with no manager. When it's decided, the employee gets an email with
+the decision and any reason. Both link back to LeaveTrack; decisions are only made in the app.
+Emails go out after the response, so a mail problem never affects the request (it is logged and
+reported to Sentry). Sending is on only when `SMTP_USER` and `SMTP_PASSWORD` are set — in Vercel
+Production. Setup: `docs/runbook-production.md` step 11. Locally, point it at Supabase's Mailpit
+(see `.env.example`). ADR-LeaveTrack-E006.
+
 ## Performance
 
 Checked against the BRD/PRD targets (800 concurrent staff; p95 under 500 ms for the balance and
