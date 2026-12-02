@@ -3,11 +3,13 @@ import { AuditFilters } from '@/components/leave/audit-filters';
 import { AuditTable, formatRecordCount } from '@/components/leave/audit-table';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardBody } from '@/components/ui/card';
+import { Pager } from '@/components/ui/pager';
 import { requireRole } from '@/lib/auth/session';
 import { getAuditReport } from '@/lib/data/audit';
 import { loadOrError } from '@/lib/data/load';
 import { listEmployees } from '@/lib/data/users';
 import { auditQuerySchema } from '@/lib/validation/audit';
+import { CURSOR_ERROR, decodeCursor } from '@/lib/validation/pagination';
 
 export const metadata: Metadata = { title: 'Audit report' };
 
@@ -16,12 +18,23 @@ interface AuditPageProps {
     userId?: string | string[];
     from?: string | string[];
     to?: string | string[];
+    cursor?: string | string[];
   }>;
 }
 
 /** An empty form field (`?userId=`) means "no filter". */
 const single = (value: string | string[] | undefined) =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
+
+/** The report's URL with its filters, and optionally a page cursor. */
+function reportHref(values: Record<string, string | undefined>, cursor?: string): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...values, cursor })) {
+    if (value) search.set(name, value);
+  }
+  const text = search.toString();
+  return text ? `/audit?${text}` : '/audit';
+}
 
 export default async function AuditPage({ searchParams }: AuditPageProps) {
   await requireRole('hr_admin');
@@ -33,14 +46,18 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
   };
   // Invalid filters (e.g. from after to) are reported, never silently dropped.
   const query = auditQuerySchema.safeParse(values);
+  const cursorText = single(params.cursor);
+  const cursor = cursorText === undefined ? undefined : decodeCursor(cursorText);
 
   const [report, employees] = await Promise.all([
-    query.success
-      ? loadOrError(() => getAuditReport(query.data), 'audit report')
-      : Promise.resolve({
+    !query.success
+      ? Promise.resolve({
           data: null,
           error: query.error.issues[0]?.message ?? 'Check the filters',
-        }),
+        })
+      : cursor === null
+        ? Promise.resolve({ data: null, error: CURSOR_ERROR })
+        : loadOrError(() => getAuditReport(query.data, { cursor }), 'audit report'),
     loadOrError(() => listEmployees(), 'employee list'),
   ]);
 
@@ -59,14 +76,21 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
         <div className="flex items-center justify-between border-b border-border px-4 py-3 md:px-6">
           <h2 className="text-sm font-semibold text-fg">Results</h2>
           <p className="text-sm text-fg-muted" aria-live="polite">
-            {report.data ? formatRecordCount(report.data.entries.length, report.data.total) : null}
+            {report.data
+              ? formatRecordCount(report.data.first, report.data.entries.length, report.data.total)
+              : null}
           </p>
         </div>
         <AuditTable
           entries={report.data?.entries ?? []}
           error={report.error}
-          truncated={report.data?.truncated}
           retainedDeleted={report.data?.retainedDeleted}
+        />
+        <Pager
+          of="records"
+          newestHref={cursorText === undefined ? null : reportHref(values)}
+          olderHref={report.data?.nextCursor ? reportHref(values, report.data.nextCursor) : null}
+          className="border-t border-border"
         />
       </Card>
     </>

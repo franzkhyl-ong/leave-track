@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/lib/api/errors';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
+import { encodeCursor } from '@/lib/validation/pagination';
 
 /**
  * /api/leave-requests — POST (TASK-011) and GET ?scope=mine (TASK-012) at the HTTP
@@ -155,7 +156,7 @@ describe('GET /api/leave-requests?scope=mine', () => {
   }
 
   beforeEach(() => {
-    getMyRequests.mockReset().mockResolvedValue([{ id: 'r1' }]);
+    getMyRequests.mockReset().mockResolvedValue({ requests: [{ id: 'r1' }], nextCursor: 'next' });
     getBalanceSummaries.mockReset().mockResolvedValue([{ leaveType: { name: 'Vacation' } }]);
   });
 
@@ -182,16 +183,57 @@ describe('GET /api/leave-requests?scope=mine', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({
       success: true,
-      data: { requests: [{ id: 'r1' }], balances: [{ leaveType: { name: 'Vacation' } }] },
+      data: {
+        requests: [{ id: 'r1' }],
+        nextCursor: 'next',
+        balances: [{ leaveType: { name: 'Vacation' } }],
+      },
     });
-    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, { status: undefined });
+    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, {
+      status: undefined,
+      limit: 20,
+      cursor: undefined,
+    });
     expect(getBalanceSummaries).toHaveBeenCalledWith(USER_IDS.maya);
   });
 
   it('ignores a userId in the query string — always the session user', async () => {
     await get(`?scope=mine&userId=${USER_IDS.grace}&status=pending`);
-    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, { status: 'pending' });
+    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, {
+      status: 'pending',
+      limit: 20,
+      cursor: undefined,
+    });
     expect(getBalanceSummaries).toHaveBeenCalledWith(USER_IDS.maya);
+  });
+
+  it('passes a page cursor and size through, decoded (TASK-024)', async () => {
+    const cursor = encodeCursor({
+      at: '2026-10-08T07:55:00.123456Z',
+      id: '0b5c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3',
+    });
+    await get(`?scope=mine&status=approved&limit=5&cursor=${cursor}`);
+    expect(getMyRequests).toHaveBeenCalledWith(USER_IDS.maya, {
+      status: 'approved',
+      limit: 5,
+      cursor: { at: '2026-10-08T07:55:00.123456Z', id: '0b5c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3' },
+    });
+  });
+
+  it.each([
+    ['a made-up cursor', '?scope=mine&cursor=not-a-cursor', /out of date/],
+    [
+      'a cursor that isn’t a position',
+      `?scope=mine&cursor=${Buffer.from('x|y').toString('base64url')}`,
+      /out of date/,
+    ],
+    ['a page of 0', '?scope=mine&limit=0', /1 to 100/],
+    ['a page of 101', '?scope=mine&limit=101', /1 to 100/],
+  ])('returns 400 for %s and reads nothing', async (_, query, message) => {
+    const response = await get(query);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toMatch(message);
+    expect(getMyRequests).not.toHaveBeenCalled();
   });
 });
 

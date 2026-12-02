@@ -735,3 +735,70 @@ and clock skew; the dedupe Map; the card's formatting; the e2e's seeded month. F
   errors still arrive (sent after the response); 40 outage requests with well-formed fake session
   tokens → **1** report. (Malformed cookies never reach the database: `findSession` checks the token
   shape first, so they're a plain 401.) Mutation: 11 changes to the new guards, each fails a test.
+
+## TASK-024 decisions (product owner, 2026-12-02)
+
+Both targets are in the originals (BRD: 800 concurrent staff; PRD: p95 < 500 ms for the balance
+and request-list endpoints); paging (#22) came from TASK-012's review. All recommended:
+
+1. A local staging-equivalent (no staging project exists): production build as `leavetrack_app`,
+   800 synthetic staff and 3 years of history; plus a probe of the live site for network time.
+2. "800 staff online": each user reads My requests, then pauses 5–15 s; a no-pause spike for
+   information.
+3. k6 2.4.0 in Docker, pinned by digest; no npm dependency.
+4. Keyset pages (20 / 100), counts from SQL, a matching index; the audit report's 500 cap goes.
+5. Fix what the numbers point to; anything needing paid tiers goes to the report and backlog.
+6. `docs/perf/TASK-024-load-test.md`; `npm run test:load` stays local (not CI).
+
+## TASK-024 apply notes
+
+- The first 800-user run "failed" with 7.85% `dial: i/o timeout` — yet every request that connected
+  took ≤ 102 ms. Users pausing 5–15 s outlived Node's 5 s keep-alive, so each visit opened a new
+  connection, and Docker Desktop's port forwarding dropped some. The runner now starts the app with
+  `--keepAliveTimeout 75000` (browsers keep their connections to Vercel's edge); errors → 0. A
+  native k6 binary would have avoided Docker networking, but downloading and running one was not
+  permitted here — the pinned image stays.
+- Before/after on the same harness: `main` (whole history per response) p95 16 ms, 23.1 KB;
+  paged p95 13 ms, 15.0 KB. The target was met before paging — paging is about history growth.
+- The index barely matters at 30 requests a person (a sort of 30 rows is free); for 3,030 requests a
+  page is 0.30 ms → 0.01 ms. Kept for constant-time pages; recorded as such.
+- Load scripts are plain `.mjs` (run with `node`): `tests/support/test-db.ts` uses `__dirname`, which
+  Node's own TypeScript loading treats as ESM and can't run; no TS loader dependency was added.
+- **Bug caught by the paging tests:** walking a person's requests one per page skipped 3 of 45 —
+  the ones sharing a millisecond. The cursor keeps microseconds, but `${cursor.at}::timestamptz`
+  made postgres.js send it through a JS `Date` (milliseconds). Now `::text::timestamptz` in both
+  queries; the My requests and audit tests fail without it. Pattern 8j.
+
+## TASK-024 VALIDATE (2026-12-02)
+
+- AC1 PASS: 800 staff online on a local production build as `leavetrack_app` (800 synthetic
+  staff, 3 years: 24,011 requests, 47,787 audit rows) — p95 13 ms, 0 errors in 87,876 requests;
+  live network from the Philippines p95 113 ms → about 130–150 ms in production (estimate, stated
+  as such). AC2 PASS: My requests 20 a page, the audit report 100, keyset cursors, counts in SQL.
+  AC3 PASS: `docs/perf/TASK-024-load-test.md`, `npm run test:load`, `tests/load/explain.mjs`.
+- The migration applies on Supabase's own Postgres (`db reset`).
+- Mutation check: 17 breakages (cursor ignored or rounded to ms, tie-break order, no extra row,
+  ownership dropped, soft-deleted listed or counted, audit cursor/total/position, cursor validation
+  ×2, page-size bound, the API and the audit API ignoring or not validating cursors, the pager,
+  the load test's local-only guard) — each fails a test.
+- Browser: paged My requests (a person with 30) and the audit report (HR, 46,851 records: "Showing
+  1–100" → "101–200"), page 1 and page 2 × 5 widths × light/dark — 40 loads, 0 issues; pager links
+  40px; "Newest" only on later pages.
+- Added in validate: a test for the load script's local-only guard (it had none), with type
+  declarations for `setup.mjs`.
+- Backlog: #22 closed; #54 added (load-test a real staging project before a real launch).
+
+## Code review — TASK-024 (2026-12-02, before the PR, after commit f3d863b)
+
+No critical/high findings: keyset correctness (row comparison, microseconds end to end, status +
+cursor, soft-deleted anchors), the audit arithmetic, `toPage`, scope and parameterisation, every
+caller, the index, and the load tooling's safety were confirmed. Fixed:
+
+- **Medium: a forged cursor with an impossible date gave a 500.** `Date.parse` rolls 30 Feb over;
+  Postgres rejects it. `decodeCursor` now round-trips the date (and refuses year 0000) → a 400.
+- `run.mjs` left the server running on Ctrl-C (signal handlers now stop it) and hid build output
+  on failure; `assertLocal` compared IPv6 without brackets (`[::1]`); an empty page past the end
+  showed "Showing 0–-1"; a stale doc comment; `package.json`'s em-dash had been rewritten as an
+  escape by a script.
+- Left as is: a failed tab-count read shows tabs without numbers (it is logged and reported to
+  Sentry; the list itself still loads).

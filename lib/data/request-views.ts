@@ -1,5 +1,6 @@
 import type postgres from 'postgres';
 import { type LeaveRequestView, type LeaveStatus } from '@/lib/types/domain';
+import { CURSOR_AT_FORMAT } from '@/lib/validation/pagination';
 
 /**
  * The shared shape of a leave request as the UI shows it (LeaveRequestView): one SELECT
@@ -25,6 +26,8 @@ export interface RequestViewRow {
   decidedAt: Date | null;
   decisionReason: string | null;
   createdAt: Date;
+  /** `created_at` to the microsecond, for a page cursor (TASK-024). */
+  createdAtExact: string;
   requesterName: string;
   requesterEmail: string;
   requesterLeft: boolean;
@@ -51,6 +54,7 @@ export function selectRequestViews(sql: postgres.Sql) {
       r.decided_at as "decidedAt",
       r.decision_reason as "decisionReason",
       r.created_at as "createdAt",
+      to_char(r.created_at at time zone 'UTC', ${CURSOR_AT_FORMAT}) as "createdAtExact",
       u.name as "requesterName",
       u.email as "requesterEmail",
       u.deactivated_at is not null as "requesterLeft"

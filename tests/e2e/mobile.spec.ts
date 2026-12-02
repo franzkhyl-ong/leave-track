@@ -183,6 +183,33 @@ test.describe('touch targets on the other employee pages', () => {
   }
 });
 
+test.describe('paging (TASK-024)', () => {
+  test('My requests: one page with its counts, no pager under 20, a bad page link explained', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    // The seeded employee has a handful (earlier tests submit more): one page, so no pager.
+    await expect(page.getByRole('navigation', { name: 'Pages of requests' })).toHaveCount(0);
+    // The tab counts come from SQL now — they still add up.
+    const count = async (name: RegExp) =>
+      Number((await page.getByRole('link', { name }).textContent())?.match(/\d+/)?.[0]);
+    const all = await count(/^All/);
+    expect(all).toBeGreaterThanOrEqual(4);
+    expect(
+      (await count(/^Pending/)) + (await count(/^Approved/)) + (await count(/^Rejected/)),
+    ).toBe(all);
+    // A tampered or stale page link explains itself and offers the way back.
+    await open(page, '/requests?cursor=not-a-real-page');
+    await expect(page.getByText(/That page link is out of date/)).toBeVisible();
+    await page.getByRole('link', { name: 'Newest' }).tap();
+    await expect(page).toHaveURL(/\/requests$/);
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+});
+
 test.describe('sign-in page (TASK-019)', () => {
   test('asks for an email only, with 40px controls and no accessibility violations', async ({
     page,

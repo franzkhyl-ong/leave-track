@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cursorSchema, MY_REQUESTS_PAGE_SIZE, pageSizeSchema } from '@/lib/validation/pagination';
 import { LEAVE_STATUSES } from '@/lib/types/domain';
 import { countLeaveDays } from '@/lib/utils/dates';
 import { isoDate } from '@/lib/validation/iso-date';
@@ -47,7 +48,8 @@ export type LeaveRequestField = keyof LeaveRequestInput;
 
 /**
  * GET /api/leave-requests query.
- * - `scope=mine[&status=…]` — the caller's own requests and balances (TASK-012).
+ * - `scope=mine[&status=…][&cursor=…][&limit=…]` — the caller's own requests, a page at a time
+ *   (TASK-024), and balances (TASK-012).
  * - `scope=team[&view=pending|decided]` — the caller's approval queue (TASK-013).
  */
 export const leaveRequestsQuerySchema = z.discriminatedUnion(
@@ -58,6 +60,9 @@ export const leaveRequestsQuerySchema = z.discriminatedUnion(
       status: z
         .enum(LEAVE_STATUSES, { error: 'status must be pending, approved or rejected' })
         .optional(),
+      // Pages (TASK-024): `cursor` is the previous response's nextCursor.
+      cursor: cursorSchema.optional(),
+      limit: pageSizeSchema(MY_REQUESTS_PAGE_SIZE),
     }),
     z.object({
       scope: z.literal('team'),

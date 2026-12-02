@@ -91,7 +91,7 @@ export default async function DashboardPage() {
         />
         <div className="mt-4 border-t border-border">
           <RequestList
-            requests={recent.data ?? []}
+            requests={recent.data?.requests ?? []}
             error={recent.error}
             caption="Recent leave requests"
           />

@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.mts",
     "test:e2e": "playwright test",
+    "test:load": "node tests/load/run.mjs",
     "db:start": "npx supabase start",
     "db:reset": "npx supabase db reset",
     "db:push": "npx supabase db push",

@@ -11,17 +11,11 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-02 (TASK-023). Next: #54.
+Last updated: 2026-12-02 (TASK-024). Next: #55.
 
 ## Scheduled with a task
 
 EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
-
-### TASK-024 — performance and scale check
-
-| ID  | Item                                                                                                                                                                                                                                    | From     |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #22 | **No pagination on My requests.** `getMyRequests` returns every non-deleted request; add `limit`/cursor paging before HR-scale lists reuse it. The audit report is capped at the newest 500 (TASK-015); page it with the same approach. | TASK-012 |
 
 ## Security & hardening
 
@@ -34,16 +28,17 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ## Reliability & operations
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                                                         | From     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| #52 | **Browser errors aren't tracked.** Only server errors reach Sentry (ADR-E005). A client component that throws shows Next's error boundary and nobody hears of it. A real launch would add the browser SDK (with source maps and a CSP `connect-src` for Sentry's ingest host), scrubbing like the server reporter.                                           | TASK-023 |
-| #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                         | TASK-023 |
-| #43 | **Prune old sessions and sign-in attempts.** `sessions` and `sign_in_attempts` grow without bound. Neither is a decision record (BR-04 doesn't apply): a scheduled job (like accrual) can delete expired/revoked sessions after 30 days and attempts after 1 day. Needs a delete path the no-delete guards don't cover (they don't: these tables have none). | TASK-019 |
-| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                                                                                                                                   | TASK-011 |
-| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                                                                                                                                  | TASK-013 |
-| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                             | Day 0    |
-| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                     | TASK-010 |
-| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness.                                                                                                         | TASK-016 |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                   | From     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #52 | **Browser errors aren't tracked.** Only server errors reach Sentry (ADR-E005). A client component that throws shows Next's error boundary and nobody hears of it. A real launch would add the browser SDK (with source maps and a CSP `connect-src` for Sentry's ingest host), scrubbing like the server reporter.                                                     | TASK-023 |
+| #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                                   | TASK-023 |
+| #54 | **Load-test a real staging project before a real launch.** TASK-024 measured a local production build (p95 13 ms at 800 staff); Vercel cold starts and Supabase Free's pooler client limit (5 connections per instance × instances) weren't measured. With a staging Supabase + Vercel project, run `tests/load/scenario.js` against it and size the pool to the plan. | TASK-024 |
+| #43 | **Prune old sessions and sign-in attempts.** `sessions` and `sign_in_attempts` grow without bound. Neither is a decision record (BR-04 doesn't apply): a scheduled job (like accrual) can delete expired/revoked sessions after 30 days and attempts after 1 day. Needs a delete path the no-delete guards don't cover (they don't: these tables have none).           | TASK-019 |
+| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                                                                                                                                             | TASK-011 |
+| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                                                                                                                                            | TASK-013 |
+| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                                       | Day 0    |
+| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                               | TASK-010 |
+| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness.                                                                                                                   | TASK-016 |
 
 ## Testing
 
@@ -89,6 +84,7 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #22   | My requests and the audit report are paged with a keyset cursor (20 / 100 a page), counts from SQL, with a matching index; the 500 cap is gone                     | TASK-024              |
 | #38   | Missed accrual months are caught up by the next successful run, each with its own ledger row, in one transaction (ADR-E002 amendment 6), and reported to Sentry    | TASK-023              |
 | #40   | Kept all-or-nothing: a failed run alerts at once (Sentry check-in `error`); with rates capped at 5/month (TASK-022) a balance can't realistically overflow         | TASK-023              |
 | #26   | Two HR admins exist in production (created by the runbook's step 5; the import keeps at least 2)                                                                   | TASK-021              |

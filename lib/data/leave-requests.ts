@@ -13,6 +13,7 @@ import {
 import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
 import { formatDateRange } from '@/lib/utils/dates';
 import { type LeaveRequestInput } from '@/lib/validation/leave-request';
+import { MY_REQUESTS_PAGE_SIZE, toPage, type Cursor } from '@/lib/validation/pagination';
 
 /**
  * Leave request reads and writes (TASK-011 submit, TASK-012 "mine"). Server-only: pages and
@@ -167,25 +168,58 @@ export async function submitLeaveRequest(
 
 export interface MyRequestsQuery {
   status?: LeaveStatus;
-  /** Newest N only (e.g. the dashboard's "Recent requests"). */
+  /** Page size (default 20; the dashboard's "Recent requests" asks for 4). */
   limit?: number;
+  /** Where the previous page ended — older requests come next. */
+  cursor?: Cursor;
+}
+
+export interface MyRequestsPage {
+  requests: LeaveRequestView[];
+  /** The next (older) page, or null on the last one. */
+  nextCursor: string | null;
 }
 
 /**
- * The user's own requests, newest first (TASK-012, GET ?scope=mine). Ownership is in the
- * WHERE clause; soft-deleted requests are excluded but never purged (BR-04).
+ * One page of the user's own requests, newest first (TASK-012, GET ?scope=mine; paged since
+ * TASK-024). Ownership is in the WHERE clause — a cursor only says where to start; soft-deleted
+ * requests are excluded but never purged (BR-04). The index on (user_id, created_at desc, id desc)
+ * makes every page an index read, however far back.
  */
 export async function getMyRequests(
   userId: string,
-  { status, limit }: MyRequestsQuery = {},
+  { status, limit = MY_REQUESTS_PAGE_SIZE, cursor }: MyRequestsQuery = {},
   sql: postgres.Sql = getDb(),
-): Promise<LeaveRequestView[]> {
+): Promise<MyRequestsPage> {
   const rows = await sql<RequestViewRow[]>`
     ${selectRequestViews(sql)}
     where r.user_id = ${userId}
       and not r.is_deleted
       ${status ? sql`and r.status = ${status}` : sql``}
-    order by r.created_at desc, r.id
-    ${limit ? sql`limit ${limit}` : sql``}`;
-  return rows.map(toRequestView);
+      ${cursor ? sql`and (r.created_at, r.id) < (${cursor.at}::text::timestamptz, ${cursor.id}::uuid)` : sql``}
+    order by r.created_at desc, r.id desc
+    limit ${limit + 1}`;
+  const page = toPage(rows, limit, toRequestView, (row) => ({
+    at: row.createdAtExact,
+    id: row.id,
+  }));
+  return { requests: page.items, nextCursor: page.nextCursor };
+}
+
+/** How many of the user's requests have each status — the tab counts, counted in SQL. */
+export async function getMyRequestCounts(
+  userId: string,
+  sql: postgres.Sql = getDb(),
+): Promise<Record<LeaveStatus | 'all', number>> {
+  const rows = await sql<{ status: LeaveStatus; count: number }[]>`
+    select status, count(*)::int as count
+    from leave_requests
+    where user_id = ${userId} and not is_deleted
+    group by status`;
+  const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+  for (const row of rows) {
+    counts[row.status] = row.count;
+    counts.all += row.count;
+  }
+  return counts;
 }

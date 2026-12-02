@@ -6,11 +6,13 @@ import { getAuditReport } from '@/lib/data/audit';
 import { getEmployee } from '@/lib/data/users';
 import { type AuditReportResult } from '@/lib/types/domain';
 import { auditQuerySchema } from '@/lib/validation/audit';
+import { cursorSchema } from '@/lib/validation/pagination';
 
 /**
- * GET /api/audit/:userId[?from=YYYY-MM-DD&to=YYYY-MM-DD] — an employee's full decision history
- * (TASK-015, US-05). HR only. Newest first, capped (see `truncated`); soft-deleted requests are
- * excluded but counted in `retainedDeleted`. `from` / `to` are UTC days, both ends included.
+ * GET /api/audit/:userId[?from=YYYY-MM-DD&to=YYYY-MM-DD][&cursor=…] — an employee's full decision
+ * history (TASK-015, US-05). HR only. Newest first, 100 a page: pass `nextCursor` as `cursor` for
+ * the next (TASK-024). Soft-deleted requests are excluded but counted in `retainedDeleted`.
+ * `from` / `to` are UTC days, both ends included.
  * 200 → AuditReportResult.
  * 400 bad id or dates · 401 no session · 403 not HR · 404 no such employee.
  */
@@ -32,7 +34,9 @@ export const GET = withErrorHandling<{ userId: string }>(async (request, { param
   const employee = await getEmployee(query.userId);
   if (!employee) throw new AppError('NOT_FOUND', 'No employee with that ID');
 
-  const report = await getAuditReport(query);
+  const cursorText = search.get('cursor');
+  const cursor = cursorText === null ? undefined : cursorSchema.parse(cursorText);
+  const report = await getAuditReport(query, { cursor });
   return ok<AuditReportResult>(
     { employee, ...report },
     { headers: { 'Cache-Control': 'private, no-store' } },

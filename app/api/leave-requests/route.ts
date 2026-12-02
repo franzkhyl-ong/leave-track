@@ -13,7 +13,8 @@ const NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
 
 /**
  * GET /api/leave-requests
- * - `?scope=mine[&status=…]` — the caller's own requests plus balances (TASK-012, US-02).
+ * - `?scope=mine[&status=…][&cursor=…][&limit=…]` — one page of the caller's own requests (20 by
+ *   default, newest first; `nextCursor` fetches the next) plus balances (TASK-012, TASK-024).
  *   200 → MyLeaveResult.
  * - `?scope=team[&view=pending|decided]` — the caller's approval queue (TASK-013, US-04).
  *   200 → TeamQueueResult. 403 for employees.
@@ -33,11 +34,18 @@ export const GET = withErrorHandling(async (request) => {
     return ok<TeamQueueResult>({ requests }, NO_STORE);
   }
 
-  const [requests, balances] = await Promise.all([
-    getMyRequests(session.user.id, { status: query.status }),
+  const [page, balances] = await Promise.all([
+    getMyRequests(session.user.id, {
+      status: query.status,
+      limit: query.limit,
+      cursor: query.cursor,
+    }),
     getBalanceSummaries(session.user.id),
   ]);
-  return ok<MyLeaveResult>({ requests, balances }, NO_STORE);
+  return ok<MyLeaveResult>(
+    { requests: page.requests, nextCursor: page.nextCursor, balances },
+    NO_STORE,
+  );
 });
 
 /**

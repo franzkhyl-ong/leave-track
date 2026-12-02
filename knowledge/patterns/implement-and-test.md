@@ -83,6 +83,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    `r4`), Next calls `onRequestError` twice for one render failure (same digest), and the proxy's
    own 503 path never reported. Break a grant (`revoke select … from leavetrack_app`, then grant it
    back) to drive each error path for real, and read what the endpoint received (TASK-023).
+   8j. **Test paging across ties, one row a page.** A keyset walk with `limit: 1` over rows that share
+   a timestamp (and some a microsecond apart) found what a walk over distinct times couldn't:
+   postgres.js sends a `$1::timestamptz` parameter through a JS `Date`, so a microsecond cursor
+   arrived rounded to milliseconds and three rows were skipped. Compare cursors as `::text::…`
+   and keep that test (TASK-024).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
