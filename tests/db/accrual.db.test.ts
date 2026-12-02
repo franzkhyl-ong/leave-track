@@ -1,14 +1,19 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { runMonthlyAccrual } from '@/lib/data/accrual';
+import {
+  getLastAccrualRun,
+  MAX_CATCH_UP_MONTHS,
+  monthsBetween,
+  runMonthlyAccrual,
+} from '@/lib/data/accrual';
 import { LAST_ACCRUAL_AT, LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
 
 /**
  * TASK-017 — the monthly accrual job against real Postgres (US-07, ADR-LeaveTrack-E002).
  * The seed says November 2026 is already accrued (LAST_ACCRUAL_AT). The tests then walk the
- * ledger forward a month at a time — December, January, a skipped February, … — so they run in
- * order, each starting from the state the previous one left.
+ * ledger forward a month at a time — December, January, a skipped February (caught up in March,
+ * TASK-023), … — so they run in order, each starting from the state the previous one left.
  */
 
 let db: TestDatabase;
@@ -52,24 +57,32 @@ async function ledger(period: string) {
   return row;
 }
 
-/** Each tracked policy's balance went up by exactly its accrual; every other row is untouched. */
-async function expectOneAccrual(before: Snapshot, period: string) {
+/**
+ * Each tracked policy's balance went up by exactly its accrual once per period (a run that
+ * catches up passes several); every other row is untouched; each period has its ledger row.
+ */
+async function expectAccruals(before: Snapshot, periods: string[]) {
   const after = await snapshot();
   const accruals = await trackedAccruals();
-  const run = await ledger(period);
-  expect(run).toBeDefined();
+  const runs = await Promise.all(periods.map((period) => ledger(period)));
+  for (const [i, run] of runs.entries()) {
+    expect(run, periods[i]).toBeDefined();
+    expect(run!.balancesUpdated).toBe(accruals.size);
+  }
+  const ranAt = runs.at(-1)!.ranAt.toISOString();
   for (const [rowKey, accrual] of accruals) {
     expect(after.get(rowKey), rowKey).toEqual({
-      balance: round2((before.get(rowKey)?.balance ?? 0) + accrual),
-      updatedAt: run!.ranAt.toISOString(),
+      balance: round2((before.get(rowKey)?.balance ?? 0) + accrual * periods.length),
+      updatedAt: ranAt,
     });
   }
   for (const [rowKey, row] of before) {
     if (!accruals.has(rowKey)) expect(after.get(rowKey), rowKey).toEqual(row);
   }
   expect(after.size).toBe(new Set([...before.keys(), ...accruals.keys()]).size);
-  expect(run!.balancesUpdated).toBe(accruals.size);
 }
+
+const expectOneAccrual = (before: Snapshot, period: string) => expectAccruals(before, [period]);
 
 const at = (iso: string) => ({ at: new Date(iso) });
 
@@ -115,7 +128,7 @@ describe('monthly accrual (US-07)', () => {
       period: '2026-11-01',
       accrued: false,
       balancesUpdated: 0,
-      previousPeriodMissing: false,
+      caughtUp: [],
     });
     expect(await snapshot()).toEqual(before);
   });
@@ -127,7 +140,7 @@ describe('monthly accrual (US-07)', () => {
       period: '2026-12-01',
       accrued: true,
       balancesUpdated: 22, // 10 seeded users × Vacation + Sick, plus Nadia and Owen
-      previousPeriodMissing: false,
+      caughtUp: [],
     });
     await expectOneAccrual(before, '2026-12-01');
 
@@ -161,20 +174,27 @@ describe('monthly accrual (US-07)', () => {
     const before = await snapshot();
     const result = await runMonthlyAccrual(at('2027-01-01T00:05:00Z'), sql);
     expect(result).toMatchObject({ period: '2027-01-01', accrued: true, balancesUpdated: 22 });
-    expect(result.previousPeriodMissing).toBe(false);
+    expect(result.caughtUp).toEqual([]);
     await expectOneAccrual(before, '2027-01-01');
   });
 
-  it('reports a skipped month without catching it up (#38)', async () => {
+  it('catches up a skipped month first, with its own ledger row (#38, TASK-023)', async () => {
     const before = await snapshot();
     const result = await runMonthlyAccrual(at('2027-03-10T00:05:00Z'), sql);
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       period: '2027-03-01',
       accrued: true,
-      previousPeriodMissing: true,
+      balancesUpdated: 22,
+      caughtUp: ['2027-02-01'],
     });
-    await expectOneAccrual(before, '2027-03-01'); // one month's accrual, not two
-    expect(await ledger('2027-02-01')).toBeUndefined();
+    await expectAccruals(before, ['2027-02-01', '2027-03-01']); // two months' accrual
+    // The caught-up row ran with March's run (in production, in a later month than its own).
+    expect((await ledger('2027-02-01'))!.ranAt).toEqual((await ledger('2027-03-01'))!.ranAt);
+
+    // Running again that month changes nothing — the catch-up isn't repeated either.
+    const after = await snapshot();
+    expect((await runMonthlyAccrual(at('2027-03-11T00:05:00Z'), sql)).accrued).toBe(false);
+    expect(await snapshot()).toEqual(after);
   });
 
   it('accrues once when two runs race for the same month', async () => {
@@ -240,6 +260,78 @@ describe('monthly accrual (US-07)', () => {
     expect((await runMonthlyAccrual(at('2027-05-02T00:05:00Z'), sql)).accrued).toBe(true);
     await expectOneAccrual(fixed, '2027-05-01');
   });
+
+  it('is all or nothing with a catch-up too: a failure claims no month, and the next run does both', async () => {
+    // June is missed; July's run fails part-way — neither month may be left claimed.
+    await sql`
+      update leave_balances set balance = 9999.50
+      where user_id = ${USER_IDS.liam} and leave_type_id = ${LEAVE_TYPE_IDS.vacation}`;
+    const before = await snapshot();
+    await expect(runMonthlyAccrual(at('2027-07-01T00:05:00Z'), sql)).rejects.toThrow(/overflow/);
+    expect(await snapshot()).toEqual(before);
+    expect(await ledger('2027-06-01')).toBeUndefined();
+    expect(await ledger('2027-07-01')).toBeUndefined();
+
+    await sql`
+      update leave_balances set balance = 10
+      where user_id = ${USER_IDS.liam} and leave_type_id = ${LEAVE_TYPE_IDS.vacation}`;
+    const fixed = await snapshot();
+    const result = await runMonthlyAccrual(at('2027-07-02T00:05:00Z'), sql);
+    expect(result.caughtUp).toEqual(['2027-06-01']);
+    await expectAccruals(fixed, ['2027-06-01', '2027-07-01']);
+  });
+
+  it('catches up several months, oldest first, and leavers don’t accrue for them', async () => {
+    await sql`update users set deactivated_at = now() where id = ${OWEN}`;
+    const before = await snapshot();
+    const result = await runMonthlyAccrual(at('2027-10-15T00:05:00Z'), sql);
+    expect(result.caughtUp).toEqual(['2027-08-01', '2027-09-01']);
+    // trackedAccruals() still lists Owen's policy, so check him separately: untouched.
+    const after = await snapshot();
+    expect(after.get(key(OWEN, LEAVE_TYPE_IDS.sick))).toEqual(
+      before.get(key(OWEN, LEAVE_TYPE_IDS.sick)),
+    );
+    const vacation = key(USER_IDS.maya, LEAVE_TYPE_IDS.vacation);
+    const rate = (await trackedAccruals()).get(vacation)!;
+    expect(after.get(vacation)!.balance).toBe(round2(before.get(vacation)!.balance + rate * 3));
+    for (const month of ['2027-08-01', '2027-09-01', '2027-10-01']) {
+      expect((await ledger(month))!.balancesUpdated, month).toBe(21); // 22 minus Owen
+    }
+    expect(await getLastAccrualRun(sql)).toEqual({
+      period: '2027-10-01',
+      ranAt: (await ledger('2027-10-01'))!.ranAt.toISOString(),
+    });
+    await sql`update users set deactivated_at = null where id = ${OWEN}`;
+  });
+
+  it(`catches up at most ${MAX_CATCH_UP_MONTHS} months; more fails loudly and changes nothing`, async () => {
+    // October 2027 is the latest month. A run in January 2029 would need 14 (Nov 2027 – Dec 2028).
+    const before = await snapshot();
+    await expect(runMonthlyAccrual(at('2029-01-01T00:05:00Z'), sql)).rejects.toThrow(
+      /14 months missed since 2027-10-01 — more than 12/,
+    );
+    expect(await snapshot()).toEqual(before);
+    expect(await ledger('2029-01-01')).toBeUndefined();
+    expect(await ledger('2027-11-01')).toBeUndefined();
+
+    // Exactly 12 (Nov 2027 – Oct 2028) is still caught up.
+    const result = await runMonthlyAccrual(at('2028-11-01T00:05:00Z'), sql);
+    expect(result.caughtUp).toHaveLength(12);
+    expect(result.caughtUp[0]).toBe('2027-11-01');
+    expect(result.caughtUp.at(-1)).toBe('2028-10-01');
+  });
+});
+
+describe('monthsBetween', () => {
+  it('lists the months strictly between two periods, across a year end', () => {
+    expect(monthsBetween('2026-11-01', '2027-03-01')).toEqual([
+      '2026-12-01',
+      '2027-01-01',
+      '2027-02-01',
+    ]);
+    expect(monthsBetween('2027-01-01', '2027-02-01')).toEqual([]);
+    expect(monthsBetween('2027-02-01', '2027-02-01')).toEqual([]);
+  });
 });
 
 describe('the first run on an empty ledger', () => {
@@ -253,13 +345,17 @@ describe('the first run on an empty ledger', () => {
     await empty?.drop();
   });
 
-  it('claims its month and reports no missed month — there was nothing before it', async () => {
+  it('reports no run before the first one', async () => {
+    expect(await getLastAccrualRun(empty.sql)).toBeNull();
+  });
+
+  it('claims its month and catches nothing up — there was nothing before it', async () => {
     const result = await runMonthlyAccrual(at('2026-12-01T00:05:00Z'), empty.sql);
     expect(result).toEqual({
       period: '2026-12-01',
       accrued: true,
       balancesUpdated: 0,
-      previousPeriodMissing: false,
+      caughtUp: [],
     });
   });
 });

@@ -42,6 +42,7 @@ staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
 | POST   | /api/leave-requests/:id/decision | Manager, HR   | US-03. 403 if requester is not a direct report (AC3).          |
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
 | GET/POST | /api/jobs/accrual              | System (cron) | US-07. Vercel Cron sends GET; POST re-runs it by hand. Bearer `CRON_SECRET`. Idempotent — see ADR-LeaveTrack-E002. |
+| POST   | /api/ops/test-error              | HR Admin      | TASK-023. Fails on purpose so HR can check error tracking end to end (ADR-LeaveTrack-E005). |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
 
@@ -54,7 +55,8 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 
 - Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct), both in Singapore (`sin1`) for staff in the Philippines; the app connects as `leavetrack_app`, a role that owns nothing (ADR-LeaveTrack-E004).
 - The showcase deployment runs on free tiers (Supabase Free, Vercel Hobby) with sign-in codes sent through Gmail SMTP; a real launch would add a domain, an email provider and paid tiers (ADR-LeaveTrack-E004). Step by step: `docs/runbook-production.md`.
-- Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues (ADR-LeaveTrack-E002).
+- Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues, catching up any month it missed (ADR-LeaveTrack-E002).
+- Monitoring: unexpected server errors and the accrual job's daily check-ins go to Sentry (free plan) through a small server-side reporter — no SDK, nothing personal sent; a failed or missed run emails HR/ops (ADR-LeaveTrack-E005).
 
 ## Open Questions
 

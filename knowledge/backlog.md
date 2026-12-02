@@ -11,18 +11,11 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-02 (TASK-022). Next: #52.
+Last updated: 2026-12-02 (TASK-023). Next: #54.
 
 ## Scheduled with a task
 
 EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
-
-### TASK-023 — monitoring and alerting
-
-| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                            | From            |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| #38 | **Missed accrual months aren't caught up.** The job accrues only the current month (ADR-E002 amendment 5). If no run succeeds for a whole month, it logs a warning and returns `previousPeriodMissing: true`, but that month is never added. Decide: catch up in the next run, or an HR adjustment. Alert on the warning once monitoring exists.                                                                                                | TASK-017        |
-| #40 | **One bad balance blocks the month's accrual for everyone.** The run is all-or-nothing, so a single failing row (e.g. a balance past `numeric(6,2)`'s 9999.99) rolls it back for every employee; it then fails (500) daily for the rest of the month, and with #38 the month is lost. Only the Vercel cron log shows it. Decide: alert on accrual failures (with monitoring), and/or skip and report bad rows instead of rolling back everyone. | TASK-017 review |
 
 ### TASK-024 — performance and scale check
 
@@ -43,6 +36,8 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID  | Item                                                                                                                                                                                                                                                                                                                                                         | From     |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| #52 | **Browser errors aren't tracked.** Only server errors reach Sentry (ADR-E005). A client component that throws shows Next's error boundary and nobody hears of it. A real launch would add the browser SDK (with source maps and a CSP `connect-src` for Sentry's ingest host), scrubbing like the server reporter.                                           | TASK-023 |
+| #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                         | TASK-023 |
 | #43 | **Prune old sessions and sign-in attempts.** `sessions` and `sign_in_attempts` grow without bound. Neither is a decision record (BR-04 doesn't apply): a scheduled job (like accrual) can delete expired/revoked sessions after 30 days and attempts after 1 day. Needs a delete path the no-delete guards don't cover (they don't: these tables have none). | TASK-019 |
 | #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                                                                                                                                   | TASK-011 |
 | #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                                                                                                                                  | TASK-013 |
@@ -94,6 +89,8 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #38   | Missed accrual months are caught up by the next successful run, each with its own ledger row, in one transaction (ADR-E002 amendment 6), and reported to Sentry    | TASK-023              |
+| #40   | Kept all-or-nothing: a failed run alerts at once (Sentry check-in `error`); with rates capped at 5/month (TASK-022) a balance can't realistically overflow         | TASK-023              |
 | #26   | Two HR admins exist in production (created by the runbook's step 5; the import keeps at least 2)                                                                   | TASK-021              |
 | #39   | `CRON_SECRET` set in Vercel Production; the first manual run accrued December (24 balances)                                                                        | TASK-021              |
 | #42   | Showcase: Gmail SMTP and raised Supabase Auth rate limits (a real launch: #50)                                                                                     | TASK-021              |

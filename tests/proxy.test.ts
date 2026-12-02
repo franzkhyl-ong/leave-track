@@ -13,6 +13,8 @@ import { findSessionByRole } from './support/fake-sessions';
 
 const findSession = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/sessions', () => ({ findSession }));
+const captureError = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/monitoring/sentry', () => ({ captureError }));
 
 const { proxy } = await import('@/proxy');
 
@@ -24,6 +26,7 @@ function request(path: string, token?: string, cookieName = SESSION_COOKIE) {
 
 beforeEach(() => {
   findSession.mockReset().mockImplementation(findSessionByRole);
+  captureError.mockReset().mockResolvedValue(undefined);
 });
 
 describe('proxy route guard', () => {
@@ -119,15 +122,23 @@ describe('proxy route guard', () => {
       findSession.mockRejectedValue(new AppError('SERVICE_UNAVAILABLE', 'Database down'));
     });
 
-    it('answers an API call with a 503 envelope, not a 401', async () => {
-      const response = await proxy(request('/api/leave-requests', 'employee'));
+    it('answers an API call with a 503 envelope, not a 401 — and reports it (TASK-023)', async () => {
+      const response = await proxy(request('/api/leave-requests?scope=mine', 'employee'));
       expect(response.status).toBe(503);
       expect((await response.json()).error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(captureError).toHaveBeenCalledOnce();
+      expect(captureError).toHaveBeenCalledWith(expect.any(AppError), {
+        source: 'proxy',
+        path: '/api/leave-requests',
+        method: 'GET',
+      });
     });
 
     it('lets a page render its own error state instead of looping to /login', async () => {
       const response = await proxy(request('/dashboard', 'employee'));
       expect(response.headers.get('x-middleware-next')).toBe('1');
+      // The page's render reports it (instrumentation.ts); once is enough.
+      expect(captureError).not.toHaveBeenCalled();
     });
   });
 });

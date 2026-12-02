@@ -64,6 +64,8 @@ auditable, 3-year-retained decision record.
    success is `{ "success": true, "data": … }`. Use `ok()` / `fail()` from `lib/api/response.ts`.
 5. **Accrual is idempotent** (US-07 AC2): the job claims the month in the `accrual_runs` ledger in the
    same transaction as the balance updates (ADR-LeaveTrack-E002, Accepted; `lib/data/accrual.ts`).
+   Missed months are caught up in that same transaction, each with its own ledger row — at most
+   12; more fails the run (amendment 6).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
 6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
@@ -94,6 +96,11 @@ auditable, 3-year-retained decision record.
 - Multi-statement writes run in `sql.begin(async (tx) => …)`.
 - Log with `logger` from `lib/logger.ts` (pino). **`console.*` is a lint error.** Never log
   cookies, tokens, passwords, or email addresses (redaction is configured, don't rely on it).
+- Unexpected errors reach Sentry through `captureError` (`lib/monitoring/sentry.ts`, ADR-E005) —
+  already wired into `withErrorHandling`, `loadOrError` and `instrumentation.ts`, so a new route or
+  page needs nothing extra. Never add request headers, cookies, bodies or user details to an event;
+  the reporter scrubs strings, but don't rely on it. Reporting never throws; expected 4xx are never
+  reported.
 - Server-only modules (`lib/env.ts`, `lib/db`, `lib/logger.ts`) must never be imported by a
   `'use client'` file.
 - Read env through `getEnv()` (zod-validated). New variables go in `lib/env.ts` **and** `.env.example`.

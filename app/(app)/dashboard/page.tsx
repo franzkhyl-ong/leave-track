@@ -12,16 +12,19 @@ import { BalanceGrid } from '@/components/leave/balance-grid';
 import { OnLeaveList } from '@/components/leave/on-leave-list';
 import { RequestList } from '@/components/leave/request-list';
 import { StatTile } from '@/components/leave/stat-tile';
+import { MonitoringCard } from '@/components/ops/monitoring-card';
 import { PageHeader } from '@/components/layout/page-header';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
+import { getLastAccrualRun } from '@/lib/data/accrual';
 import { getOrgStats } from '@/lib/data/audit';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
+import { isMonitoringOn } from '@/lib/monitoring/sentry';
 import { type ISODate, type OrgStats } from '@/lib/types/domain';
 
 export const metadata: Metadata = { title: 'Home' };
@@ -143,7 +146,10 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
 }
 
 async function HrSummary() {
-  const stats = await loadOrError(() => getOrgStats(), 'organisation summary');
+  const [stats, lastRun] = await Promise.all([
+    loadOrError(() => getOrgStats(), 'organisation summary'),
+    loadOrError(() => getLastAccrualRun(), 'accrual status'),
+  ]);
   return (
     <section aria-labelledby="org-heading" className="mb-8">
       <h2 id="org-heading" className="sr-only">
@@ -155,6 +161,14 @@ async function HrSummary() {
           {stats.error}
         </Alert>
       ) : null}
+      {/* TASK-023: error reporting, the accrual job, and a test error. */}
+      <div className="mt-4">
+        <MonitoringCard
+          reportingOn={isMonitoringOn()}
+          lastRun={lastRun.data}
+          error={lastRun.error}
+        />
+      </div>
     </section>
   );
 }

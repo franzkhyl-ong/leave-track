@@ -1,10 +1,17 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/lib/api/errors';
 import { latestAccrualAt } from '@/lib/data/leave-balances';
 import { loadOrError } from '@/lib/data/load';
 import { logger } from '@/lib/logger';
 import { type LeaveBalanceSummary } from '@/lib/types/domain';
+
+const captureError = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/monitoring/sentry', () => ({ captureError }));
+
+beforeEach(() => {
+  captureError.mockReset().mockResolvedValue(undefined);
+});
 
 describe('loadOrError (page reads → component error prop)', () => {
   it('passes data through', async () => {
@@ -21,14 +28,20 @@ describe('loadOrError (page reads → component error prop)', () => {
       error: 'The database isn’t configured, so your balance can’t be shown.',
     });
     expect(log).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
     log.mockRestore();
   });
 
-  it('logs anything else and shows a generic message (no internals leak)', async () => {
+  it('logs and reports anything else, and shows a generic message (no internals leak)', async () => {
     const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const failure = new Error('relation "leave_balances" does not exist');
     const result = await loadOrError(async () => {
-      throw new Error('relation "leave_balances" does not exist');
+      throw failure;
     }, 'requests');
+    expect(captureError).toHaveBeenCalledWith(failure, {
+      source: 'page-load',
+      tags: { what: 'requests' },
+    });
     expect(result).toEqual({
       data: null,
       error: 'Couldn’t load your requests. Try again in a moment.',

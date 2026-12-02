@@ -3,13 +3,15 @@ import { ZodError } from 'zod';
 import { AppError } from '@/lib/api/errors';
 import { fail } from '@/lib/api/response';
 import { logger } from '@/lib/logger';
+import { captureError } from '@/lib/monitoring/sentry';
 
 type RouteContext<P> = { params: Promise<P> };
 type RouteHandler<P> = (request: NextRequest, context: RouteContext<P>) => Promise<Response>;
 
 /**
  * Wrap every route handler. Maps AppError / ZodError to the standard error
- * envelope and logs anything unexpected without leaking it to the client.
+ * envelope and logs anything unexpected without leaking it to the client. Unexpected errors
+ * and 5xx AppErrors also go to the error tracker (TASK-023); expected 4xx never do.
  */
 export function withErrorHandling<P = Record<string, never>>(
   handler: RouteHandler<P>,
@@ -21,6 +23,11 @@ export function withErrorHandling<P = Record<string, never>>(
       if (error instanceof AppError) {
         if (error.status >= 500) {
           logger.error({ err: error, path: request.nextUrl.pathname }, error.message);
+          await captureError(error, {
+            source: 'route',
+            path: request.nextUrl.pathname,
+            method: request.method,
+          });
         }
         return fail(error.code, error.message);
       }
@@ -32,6 +39,11 @@ export function withErrorHandling<P = Record<string, never>>(
         { err: error, path: request.nextUrl.pathname, method: request.method },
         'Unhandled route error',
       );
+      await captureError(error, {
+        source: 'route',
+        path: request.nextUrl.pathname,
+        method: request.method,
+      });
       return fail('INTERNAL', 'Something went wrong. Please try again.');
     }
   };

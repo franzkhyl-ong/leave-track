@@ -154,6 +154,11 @@ log.error({ err }, 'Accrual failed');
 
 - Structured fields first, message second. Use `err` for errors (pino serializes the stack).
 - Levels: `error` (needs attention), `warn` (unexpected but handled), `info` (business events), `debug` (dev only).
+- Error tracking (TASK-023, ADR-E005): `withErrorHandling`, `loadOrError` and `instrumentation.ts`
+  already send unexpected errors to Sentry via `captureError`. Don't call it for expected 4xx, and
+  never pass headers, cookies or user details in its context — tags are for route, method and
+  source. `captureMessage` is for notable non-errors (an accrual catch-up); `checkIn` belongs to the
+  accrual job only. All three never throw and do nothing without `SENTRY_DSN`.
 
 ## Testing
 

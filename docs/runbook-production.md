@@ -30,6 +30,7 @@ You will create these values on the way — note each one in your password manag
 | Gmail app password          | Step 6     | Supabase SMTP settings         |
 | Anon key, project URL       | Step 8     | Vercel                         |
 | Cron secret                 | Step 8     | Vercel                         |
+| Sentry DSN                  | Step 10    | Vercel                         |
 
 ## 1. Create the Supabase project
 
@@ -227,6 +228,31 @@ Supabase → **Authentication**:
 
 That's TASK-021's checklist: migrations through CI, the health check, two HR admins, the cron.
 
+## 10. Turn on monitoring (Sentry, free)
+
+TASK-023, ADR-LeaveTrack-E005. About 10 minutes. You get an email when the server hits an
+unexpected error, when the daily accrual fails, or when it doesn't run at all.
+
+1. Go to <https://sentry.io/signup/> → sign up (GitHub or Google is fine). Plan: the free
+   **Developer** plan (if a trial of a paid plan starts, it falls back to Developer on its own).
+2. **Create project** → platform **Node.js** → alert frequency: **Alert me on every new issue** →
+   name it `leave-track` → **Create Project**. Skip the "install the SDK" page — LeaveTrack doesn't
+   use the SDK.
+3. **Settings → Projects → leave-track → Client Keys (DSN)** → copy the **DSN** (it looks like
+   `https://<key>@o<number>.ingest.<region>.sentry.io/<number>`).
+4. Vercel → **Settings → Environment Variables** → add `SENTRY_DSN` = the DSN, environment
+   **Production** only (not Preview), **Sensitive** on → **Save**. Then **Deployments → ⋯ →
+   Redeploy**.
+5. Sign in as HR (Isabel) → **Home**. The **Monitoring** card says **Error reporting: On**.
+   ✅ Press **Send a test error** → within a minute, Sentry → **Issues** shows
+   `MonitoringTestError` with `[email]` and `[token]` in its message, and an email arrives.
+6. Run the accrual once (step 9.4, or the `curl` in the README's "Accrual: check and re-run").
+   ✅ Sentry → **Crons** shows `accrual-job` with a green check-in. Sentry created it on its own.
+   Its settings (daily at 00:05 UTC, a 60-minute margin, alert on the first failure) come from
+   the app and are re-sent on every run — don't edit them in Sentry; they'd be overwritten.
+7. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
+   if you want them elsewhere.
+
 ## Before you present
 
 - **Supabase Free pauses a project after about a week without activity.** The day before, open the
@@ -234,6 +260,10 @@ That's TASK-021's checklist: migrations through CI, the health check, two HR adm
 - Sign in once as each persona you'll show (HR: Isabel; manager: Andrea; employee: Bea) so you know
   the codes arrive. Codes expire after 10 minutes; each address can ask for 3 codes per 15 minutes.
 - Gmail sends a few hundred emails a day — plenty for a demo.
+- **If the project was paused,** the daily accrual failed meanwhile (Sentry emailed you). After
+  restoring, re-run it (README, "Accrual: check and re-run"): the missed months are caught up.
+- To show monitoring: **Home → Monitoring → Send a test error**, then the Sentry issue and the
+  email. Mark the issue **Resolved** in Sentry beforehand, so a fresh email arrives live.
 
 ## Troubleshooting
 
@@ -250,6 +280,8 @@ That's TASK-021's checklist: migrations through CI, the health check, two HR adm
 | No code email                                       | SMTP settings, Gmail app password, or rate limit     | Step 7.2; Supabase → **Logs → Auth** shows the error                               |
 | Email arrives with a link, not a code               | Template not replaced                                | Step 7.3, in **both** templates                                                    |
 | Cron log: 503 "Accrual job is not configured"       | `CRON_SECRET` missing in Production                  | Step 8.5, then redeploy                                                            |
+| Monitoring card says "Off"                          | `SENTRY_DSN` missing, mistyped, or not redeployed    | Step 10.3–10.4; Logs show "SENTRY_DSN is not a valid DSN" for a typo               |
+| Test error sent, nothing in Sentry                  | Wrong project's DSN, or the issue already exists     | Check the DSN; an existing issue only gets a new event — open it, or resolve it first |
 | CI: `Apply migrations` says "skipping"              | The `SUPABASE_DB_URL` secret is missing or misnamed  | Step 2.3 — the name is exact                                                       |
 | CI: `password authentication failed` in db push     | `[YOUR-PASSWORD]` not replaced, or a special character | Step 2.2 — reset to a letters-and-digits password                                |
 | CI: `IPv6 is not supported`                         | A direct (`db.<ref>.supabase.co`) URL was used       | Step 2.1 — use the **Session pooler** string                                       |
