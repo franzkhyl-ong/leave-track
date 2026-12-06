@@ -334,6 +334,40 @@ test.describe('monitoring (TASK-023)', () => {
   });
 });
 
+test.describe('abuse limits (TASK-027)', () => {
+  test('over the submit limit, the form shows the server’s message on the phone', async ({
+    page,
+  }) => {
+    // The 429 itself is proven against Postgres (tests/db/rate-limits.db.test.ts); this checks
+    // what the person sees. Only POST is answered here, so the page itself loads normally.
+    await page.route('**/api/leave-requests', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 429,
+            headers: { 'Retry-After': '1200' },
+            json: {
+              success: false,
+              error: {
+                code: 'RATE_LIMITED',
+                message: 'You’re doing that too often — try again in 20 minutes.',
+              },
+            },
+          })
+        : route.continue(),
+    );
+    await signInAs(page, 'employee');
+    await open(page, '/requests/new');
+    const { start, end } = requestDates();
+    await page.getByLabel('Leave type').selectOption({ label: 'Vacation' });
+    await page.getByLabel('Start date').fill(start);
+    await page.getByLabel('End date').fill(end);
+    await page.getByLabel('Reason').fill('Rate limit check');
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    await expect(page.getByText(/too often — try again in 20 minutes/)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+});
+
 test.describe('UI polish (TASK-026)', () => {
   test('My requests: every status tab visible on the phone, none cut off, all 40px', async ({
     page,

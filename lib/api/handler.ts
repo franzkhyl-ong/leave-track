@@ -29,7 +29,13 @@ export function withErrorHandling<P = Record<string, never>>(
             method: request.method,
           });
         }
-        return fail(error.code, error.message);
+        return fail(
+          error.code,
+          error.message,
+          error.retryAfterSeconds === undefined
+            ? undefined
+            : { headers: { 'Retry-After': String(error.retryAfterSeconds) } },
+        );
       }
       if (error instanceof ZodError) {
         const message = error.issues[0]?.message ?? 'Invalid request';

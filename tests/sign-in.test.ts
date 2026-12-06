@@ -13,7 +13,10 @@ const jar = vi.hoisted(() => ({
   delete: vi.fn(),
   value: undefined as string | undefined,
 }));
+// The caller's network (TASK-027): Vercel's x-forwarded-for, hashed by lib/client-key.ts.
+const client = vi.hoisted(() => ({ ip: '203.0.113.7' }));
 vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ 'x-forwarded-for': client.ip }),
   cookies: async () => ({
     get: (name: string) => (jar.value ? { name, value: jar.value } : undefined),
     set: jar.set,
@@ -54,6 +57,9 @@ const data = vi.hoisted(() => ({
   revokeSession: vi.fn(),
 }));
 vi.mock('@/lib/data/sessions', () => data);
+
+const captureMessage = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/monitoring/sentry', () => ({ captureMessage }));
 
 const logged = vi.hoisted(() => [] as unknown[]);
 vi.mock('@/lib/logger', () => {
@@ -99,6 +105,8 @@ beforeEach(() => {
     .mockResolvedValue({ data: { user: { email: MAYA.email } }, error: null });
   deferred.length = 0;
   data.claimAttempt.mockReset().mockResolvedValue({ attemptId: 'attempt-1' });
+  captureMessage.mockReset().mockResolvedValue(undefined);
+  client.ip = '203.0.113.7';
   data.markAttemptSucceeded.mockReset().mockResolvedValue(undefined);
   data.findUserByEmail
     .mockReset()
@@ -142,13 +150,10 @@ describe('asking for a code', () => {
     expect(state.notice).toMatch(/If that email is registered/);
   });
 
-  it('stops sending after 3 requests in 15 minutes, with the same answer', async () => {
-    data.claimAttempt.mockResolvedValue(null);
+  it('stops sending at an address limit, with the same answer as a normal request', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'pair' });
     const state = await send(MAYA.email);
-    expect(data.claimAttempt).toHaveBeenCalledWith(MAYA.email, 'send', {
-      limit: 3,
-      windowMinutes: 15,
-    });
+    expect(data.claimAttempt).toHaveBeenCalledWith(MAYA.email, 'send', expect.any(String));
     await flushAfter();
     expect(auth.signInWithOtp).not.toHaveBeenCalled();
     expect(state).toMatchObject({ step: 'code', email: MAYA.email });
@@ -156,10 +161,11 @@ describe('asking for a code', () => {
 
   it('counts every request, registered or not', async () => {
     await send('nobody@example.com');
-    expect(data.claimAttempt).toHaveBeenCalledWith('nobody@example.com', 'send', {
-      limit: 3,
-      windowMinutes: 15,
-    });
+    expect(data.claimAttempt).toHaveBeenCalledWith(
+      'nobody@example.com',
+      'send',
+      expect.any(String),
+    );
   });
 
   it('rejects an address that isn’t one, without counting it', async () => {
@@ -183,10 +189,7 @@ describe('entering the code', () => {
       type: 'email',
     });
     expect(data.createSession).toHaveBeenCalledWith(MAYA.id);
-    expect(data.claimAttempt).toHaveBeenCalledWith(MAYA.email, 'verify', {
-      limit: 5,
-      windowMinutes: 15,
-    });
+    expect(data.claimAttempt).toHaveBeenCalledWith(MAYA.email, 'verify', expect.any(String));
     expect(data.markAttemptSucceeded).toHaveBeenCalledWith('attempt-1');
     expect(jar.set).toHaveBeenCalledWith(
       'lt_session',
@@ -235,8 +238,8 @@ describe('entering the code', () => {
     expect(data.createSession).not.toHaveBeenCalled();
   });
 
-  it('locks after 5 wrong codes in 15 minutes — Supabase isn’t even asked', async () => {
-    data.claimAttempt.mockResolvedValue(null);
+  it('locks after too many wrong codes — Supabase isn’t even asked', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'pair' });
     const state = await verify(MAYA.email, '123456');
     expect(auth.verifyOtp).not.toHaveBeenCalled();
     expect(state.error).toMatch(/Too many wrong codes/);
@@ -297,5 +300,71 @@ describe('signing out (TASK-019 AC4)', () => {
     data.revokeSession.mockRejectedValue(new Error('connection refused'));
     expect(await redirectOf(signOut())).toBe('/login');
     expect(jar.delete).toHaveBeenCalledWith('lt_session');
+  });
+});
+
+describe('TASK-027 — abuse limits by client', () => {
+  it('passes a hashed client key — never the address — and a different network gets a different key', async () => {
+    await send(MAYA.email);
+    client.ip = '198.51.100.9';
+    await send(MAYA.email);
+    const [first, second] = data.claimAttempt.mock.calls.map((call) => call[2] as string);
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(first).not.toBe(second);
+    expect(JSON.stringify(data.claimAttempt.mock.calls)).not.toContain('203.0.113.7');
+  });
+
+  it('your own repeated requests (pair limit) answer exactly like a normal one — codes did go out', async () => {
+    const normal = await send('nobody@example.com');
+    data.claimAttempt.mockResolvedValue({ blocked: 'pair' });
+    expect(await send('nobody@example.com')).toEqual(normal);
+  });
+
+  it('the address ceiling says so honestly — the same for a registered and an unknown address', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'address' });
+    const registered = await send(MAYA.email);
+    const unknown = await send('nobody@example.com');
+    expect(registered).toEqual({
+      step: 'email',
+      email: MAYA.email,
+      error: expect.stringMatching(/Too many code requests for this address/),
+    });
+    expect({ ...unknown, email: MAYA.email }).toEqual(registered); // nothing about accounts leaks
+    await flushAfter();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+
+  it('the per-client limit says it is about this network, and stays on the email step', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'client' });
+    const state = await send(MAYA.email);
+    expect(state).toMatchObject({
+      step: 'email',
+      error: expect.stringMatching(/from this network/),
+    });
+    await flushAfter();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
+
+  it('the per-client limit on codes says the same; the address ceiling says too many wrong codes', async () => {
+    data.claimAttempt.mockResolvedValueOnce({ blocked: 'client' });
+    expect((await verify(MAYA.email, '123456')).error).toMatch(/from this network/);
+    data.claimAttempt.mockResolvedValueOnce({ blocked: 'address' });
+    expect((await verify(MAYA.email, '123456')).error).toMatch(/Too many wrong codes/);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('AC4: reports each limit to Sentry by layer — never the address or the network', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'address' });
+    await send(MAYA.email);
+    expect(captureMessage).toHaveBeenCalledWith(
+      'Sign-in limit reached: address (send)',
+      'warning',
+      {
+        source: 'sign-in',
+      },
+    );
+    const reported = JSON.stringify([captureMessage.mock.calls, logged]);
+    expect(reported).not.toContain(MAYA.email);
+    expect(reported).not.toContain('203.0.113.7');
   });
 });

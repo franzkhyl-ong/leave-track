@@ -52,14 +52,27 @@ describe('withErrorHandling → error tracker', () => {
     expect(captureError).toHaveBeenCalledOnce();
   });
 
-  it.each<ErrorCode>(['VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT'])(
-    'never reports an expected %s',
-    async (code) => {
-      const response = await run(new AppError(code, 'expected'));
-      expect(response.status).toBeLessThan(500);
-      expect(captureError).not.toHaveBeenCalled();
-    },
-  );
+  it('answers RATE_LIMITED with 429 and Retry-After, and doesn’t report it as an error', async () => {
+    const response = await run(
+      new AppError('RATE_LIMITED', 'Slow down', { retryAfterSeconds: 12.2 }),
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('13'); // whole seconds, rounded up
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it.each<ErrorCode>([
+    'VALIDATION_ERROR',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'CONFLICT',
+    'RATE_LIMITED',
+  ])('never reports an expected %s', async (code) => {
+    const response = await run(new AppError(code, 'expected'));
+    expect(response.status).toBeLessThan(500);
+    expect(captureError).not.toHaveBeenCalled();
+  });
 
   it('never reports a validation failure', async () => {
     expect((await run(new ZodError([]))).status).toBe(400);

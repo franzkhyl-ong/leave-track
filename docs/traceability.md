@@ -14,7 +14,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | BRD | PRD | Built in | Decisions | Evidence (tests) |
 | --- | --- | --- | --- | --- |
 | **BR-01** Submit a leave request | US-01 | TASK-011; TASK-025 (the manager is emailed) | ADR-E006 | `leave-request-form`, `leave-requests-api`, `validation-and-dates`, `db/leave-requests`, `notifications-*`, `db/notifications` |
-| **BR-02** Scoped manager approval | US-03, US-04 | TASK-013, TASK-014; hardened by TASK-019, TASK-021, TASK-027–029 | ADR-E001, E003, E004 | `db/team-queue`, `db/decisions`, `decision-api`, `proxy`, `access`, `db/app-role` (grant matrix), `db/sessions` |
+| **BR-02** Scoped manager approval | US-03, US-04 | TASK-013, TASK-014; hardened by TASK-019, TASK-021, TASK-027–029 | ADR-E001, E003, E004 | `db/team-queue`, `db/decisions`, `decision-api`, `proxy`, `access`, `db/app-role` (grant matrix), `db/sessions` (abuse limits, forced races), `db/rate-limits`, `client-key` |
 | **BR-03** Self-service balance | US-02 | TASK-012; TASK-024 (paging) | — | `db/my-leave`, e2e balance page |
 | **BR-04** Auditable record, 3-year retention | US-05 | TASK-015; TASK-022 (`policy_changes`); TASK-024 (paging, no cap) | ADR-E004 (non-owner role) | `db/audit`, `no-hard-delete`, `db/schema` (delete/truncate/update guards), `db/policies` |
 | **BR-05** Usable on a phone (30% have no laptop) | US-06 | TASK-016; TASK-026; TASK-033 | — | `e2e/mobile.spec.ts` (320/375 px, 40 px targets, axe), a 130-page audit per UI task, an iPhone 15 check |

@@ -4,6 +4,7 @@ import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyRequests, submitLeaveRequest } from '@/lib/data/leave-requests';
+import { claimApiRequest } from '@/lib/data/rate-limits';
 import { getTeamRequests } from '@/lib/data/team';
 import { notifyRequestSubmitted } from '@/lib/notifications';
 import { type MyLeaveResult, type TeamQueueResult } from '@/lib/types/domain';
@@ -52,11 +53,14 @@ export const GET = withErrorHandling(async (request) => {
 /**
  * POST /api/leave-requests — submit a leave request (TASK-011, US-01).
  * Body: LeaveRequestPayload. 201 → SubmitLeaveRequestResult.
- * 400 invalid input (no row is written) · 401 no session · 409 overlapping dates.
+ * 400 invalid input (no row is written) · 401 no session · 409 overlapping dates ·
+ * 429 too many submissions (20 an hour, with Retry-After).
  */
 export const POST = withErrorHandling(async (request) => {
   // The requester is always the session user — never an ID from the body.
   const session = await requireApiSession();
+  // Before reading the body or doing any work: 429 over the limit (TASK-027).
+  await claimApiRequest(session.user.id, 'submit');
 
   // JSON only: a cross-site HTML form can't send application/json without a CORS preflight.
   const contentType = request.headers.get('content-type') ?? '';

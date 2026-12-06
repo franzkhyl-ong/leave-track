@@ -72,6 +72,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
        order by table_name`;
     expect(tables.map((row) => row.table_name)).toEqual([
       'accrual_runs',
+      'api_rate_limits',
       'audit_log',
       'leave_balances',
       'leave_policies',
@@ -115,7 +116,10 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       accrual_runs: ['period', 'ran_at', 'balances_updated'],
       // 20261128000000_sessions (TASK-019, ADR-E003)
       sessions: ['id', 'token_hash', 'user_id', 'created_at', 'expires_at', 'revoked_at'],
-      sign_in_attempts: ['id', 'email', 'kind', 'succeeded', 'attempted_at'],
+      // + client_key: 20261204000000_abuse_limits (TASK-027)
+      sign_in_attempts: ['id', 'email', 'kind', 'succeeded', 'attempted_at', 'client_key'],
+      // 20261204000000_abuse_limits (TASK-027)
+      api_rate_limits: ['user_id', 'action', 'window_start', 'count'],
       // 20261202000000_policy_changes (TASK-022)
       policy_changes: [
         'id',
@@ -148,7 +152,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('declares exactly the foreign keys in the arch doc (plus sessions, staff imports and policy changes)', async () => {
+  it('declares exactly the foreign keys in the arch doc (plus sessions, staff imports, policy changes and rate limits)', async () => {
     const fks = await sql<{ fk: string }[]>`
       select kcu.table_name || '.' || kcu.column_name || ' -> ' ||
              ccu.table_name || '.' || ccu.column_name as fk
@@ -160,6 +164,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
        where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public'
        order by fk`;
     expect(fks.map((row) => row.fk)).toEqual([
+      'api_rate_limits.user_id -> users.id', // TASK-027
       'audit_log.actor_id -> users.id',
       'audit_log.leave_request_id -> leave_requests.id',
       'leave_balances.leave_type_id -> leave_types.id',
@@ -272,7 +277,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(11);
+    expect(tables).toHaveLength(12);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;
@@ -476,6 +481,40 @@ describe('balance type guard — 20261127100000_balance_type_guard (TASK-018, US
     const [{ count }] = await sql<[{ count: number }]>`
       select count(*)::int from leave_balances where leave_type_id = ${LEAVE_TYPE_IDS.unpaid}`;
     expect(count).toBe(0);
+  });
+});
+
+describe('abuse limits — 20261204000000_abuse_limits (TASK-027)', () => {
+  it('keys sign-in attempts by client, indexed for the per-client count', async () => {
+    const [index] = await sql<[{ definition: string }?]>`
+      select pg_get_indexdef('public.sign_in_attempts_client_idx'::regclass) as definition`;
+    expect(index?.definition).toMatch(/\(client_key, kind, attempted_at\)/);
+    const [column] = await sql<[{ column_default: string; is_nullable: string }]>`
+      select column_default, is_nullable from information_schema.columns
+      where table_name = 'sign_in_attempts' and column_name = 'client_key'`;
+    expect(column).toEqual({ column_default: "'unknown'::text", is_nullable: 'NO' });
+  });
+
+  it('counts API requests per user, action and window — two actions, positive counts only', async () => {
+    const window = new Date('2026-12-06T10:00:00Z');
+    await sql`insert into api_rate_limits (user_id, action, window_start, count)
+              values (${USER_IDS.maya}, 'submit', ${window}, 1)`;
+    await expect(
+      sql`insert into api_rate_limits (user_id, action, window_start, count)
+          values (${USER_IDS.maya}, 'submit', ${window}, 1)`,
+    ).rejects.toThrow(/duplicate key/);
+    await expect(
+      sql`insert into api_rate_limits (user_id, action, window_start, count)
+          values (${USER_IDS.maya}, 'delete-everything', ${window}, 1)`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      sql`insert into api_rate_limits (user_id, action, window_start, count)
+          values (${USER_IDS.maya}, 'decide', ${window}, 0)`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      sql`insert into api_rate_limits (user_id, action, window_start, count)
+          values ('00000000-0000-4000-8000-00000000dead', 'decide', ${window}, 1)`,
+    ).rejects.toThrow(/foreign key/);
   });
 });
 

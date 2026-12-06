@@ -884,3 +884,50 @@ picker, bottom nav above the home bar and Menu → Sign out worked on the old bu
 deploy, the status tabs show as a 2×2 grid with nothing cut off, and the reject dialog behaves.
 iOS opens the on-screen keyboard only when the user taps a field — the reason field's focus helps
 keyboard and VoiceOver users, phone users tap it as before. TASK-026 Done; #37 closed.
+
+## TASK-027 decisions (product owner, 2026-12-06)
+
+All recommended: three sign-in layers (address+client 3/5, client 20/30, address ceiling 10/20 per
+15 min); clients as HMACs of the network address (IPv6 /64) keyed with `CLIENT_KEY_SECRET` — no IP
+stored; per-user API limits (submit 20/hour, decide 120/10 min) counted by one atomic upsert → 429
+RATE_LIMITED with Retry-After; only the per-client limit says so ("from this network"), address-level
+limits answer like a normal request; every limit hit is a Sentry warning without addresses.
+Backlog: #45 closed; #17 stays open, narrowed to its body-size half (TASK-028) — its rate-limit
+half is done here.
+
+## TASK-027 VALIDATE (2026-12-06)
+
+- AC1–AC4 pass. Live, on the production build against Supabase's local stack (real Supabase Auth,
+  Mailpit), with networks simulated by `x-forwarded-for` per browser:
+  - an attacker network asked for Maya's code and entered 6 wrong codes → the 6th was locked;
+  - Maya, on her own network, then took the code from the inbox and **signed in** (AC1, AC2);
+  - one network asking for codes for 21 addresses → the 21st got "from this network";
+  - Sentry got "Sign-in limit reached: pair (verify)" and "client (send)" — no addresses or IPs;
+  - 28 stored attempts, all with 64-hex client keys; no IP in the database or the logs.
+  - 21 submissions as one user → 20 processed (each a 400: the body was `{}`), the 21st **429**
+    with `Retry-After: 1772` — the limit applies before the body is read.
+- The migration applies on Supabase's own Postgres; the index and the app role's grants are as
+  planned.
+- Mutation check: 15 breakages (per-address-only counting — #45 itself —, no client layer, no
+  address ceiling, no client lock, off by one, send limits blocking codes, a leaking message, raw
+  IPs, ungrouped IPv6, unreported hits, API limit off or not atomic, either route unlimited, no
+  Retry-After) — each fails a test. Pattern 8l.
+- Backlog: #45 closed; #17 narrowed to its body-size half (TASK-028); #57 added (a low dev-only
+  advisory). After the merge: runbook step 12 (`CLIENT_KEY_SECRET`).
+
+## Code review — TASK-027 (2026-12-06, before the PR, after commit 1e3cb27)
+
+No critical/high findings: lock order (no deadlock), Supavisor transaction mode, the date_bin and
+Retry-After maths, enumeration, spoofing on Vercel, the migration and the grants were confirmed.
+(The first hand-back said "findings below" but listed none; asked again, it restated them.) Fixed:
+
+- **Medium: the address ceiling was cheap to reach** — 10/20 from all networks meant about 4
+  networks could lock an address out, and the UI then said "we've sent a code" when it hadn't.
+  Ceilings raised to 30/100 (still hopeless for guessing: 100 tries in a million), the address limit
+  now says so honestly (the same for every address, so no enumeration), and the ADR states the real
+  trade-off (10 networks to stop codes, 20 to stop entering them).
+- **Medium-low: production fell back to the repository's dev key** → reversible hashes if step 12
+  was skipped. Production now keys with CRON_SECRET (already set), else a per-process random key.
+- **Low:** no usable address in production → a key of its own (no shared bucket); `::ffff:` IPv4 →
+  keyed as IPv4; the README says refused requests count. Already fine: limit reports are sent after
+  the response (TASK-023's reporter).

@@ -41,8 +41,12 @@ auditable, 3-year-retained decision record.
 - Accounts match on `users.email`. Never reveal whether an address has an account; never log an
   email, a code or a token — not in words, not in time: codes are sent after the response
   (`after()`), and a code for an unknown address is still checked with Supabase. Attempt limits
-  (3 code requests, 5 wrong codes per email per 15 min) are claimed atomically before Supabase is
-  called (`claimAttempt`, a per-email advisory lock).
+  are claimed atomically before Supabase is called (`claimAttempt`): per address and client, per
+  client, and per address across clients (`SIGN_IN_LIMITS`, ADR-E003 amendment, TASK-027). A client
+  is a keyed hash of its network address (`lib/client-key.ts`) — never store or log an IP.
+- API writes are rate-limited per user (`claimApiRequest`, `lib/data/rate-limits.ts`): call it right
+  after `requireApiSession()` in any new write route; over the limit → `429 RATE_LIMITED` with
+  `Retry-After`.
 - There is no mock sign-in in any environment. Tests sign in by creating real sessions
   (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
 - Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).

@@ -3,6 +3,8 @@ import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   claimAttempt,
+  SIGN_IN_LIMITS,
+  type AttemptClaim,
   createSession,
   findSession,
   findUserByEmail,
@@ -106,35 +108,74 @@ describe('accounts by email', () => {
   });
 });
 
-describe('sign-in attempts', () => {
-  const LIMITS = { limit: 5, windowMinutes: 15 };
+describe('sign-in attempts (TASK-019; per client since TASK-027)', () => {
+  const allowed = (claim: AttemptClaim) => 'attemptId' in claim;
+  const blocked = (claim: AttemptClaim) => ('blocked' in claim ? claim.blocked : null);
+  // Each test uses its own clients: the per-client layer counts across every address.
 
-  it('allows the limit, then refuses — counting every code request, but only unconfirmed codes', async () => {
+  it('per address and client: 3 code requests, 5 unconfirmed codes — confirmed ones stop counting', async () => {
     const email = 'counted@example.com';
-    for (let i = 0; i < 3; i += 1) {
-      expect(
-        await claimAttempt(email, 'send', { limit: 3, windowMinutes: 15 }, sql),
-      ).not.toBeNull();
-    }
-    expect(
-      await claimAttempt('COUNTED@example.com', 'send', { limit: 3, windowMinutes: 15 }, sql),
-    ).toBeNull();
+    for (let i = 0; i < 3; i += 1)
+      expect(allowed(await claimAttempt(email, 'send', 'c1', sql))).toBe(true);
+    expect(blocked(await claimAttempt('COUNTED@example.com', 'send', 'c1', sql))).toBe('pair');
 
-    // A code that checks out stops counting; one that doesn't (or is still being checked) counts.
-    const good = await claimAttempt(email, 'verify', LIMITS, sql);
-    await markAttemptSucceeded(good!.attemptId, sql);
+    const good = await claimAttempt(email, 'verify', 'c1', sql);
+    await markAttemptSucceeded((good as { attemptId: string }).attemptId, sql);
     for (let i = 0; i < 5; i += 1)
-      expect(await claimAttempt(email, 'verify', LIMITS, sql)).not.toBeNull();
-    expect(await claimAttempt(email, 'verify', LIMITS, sql)).toBeNull();
-    expect(await claimAttempt('other@example.com', 'verify', LIMITS, sql)).not.toBeNull();
+      expect(allowed(await claimAttempt(email, 'verify', 'c1', sql))).toBe(true);
+    expect(blocked(await claimAttempt(email, 'verify', 'c1', sql))).toBe('pair');
+    expect(allowed(await claimAttempt('other@example.com', 'verify', 'c1', sql))).toBe(true);
+  });
+
+  it('AC1 (#45): a stranger burning wrong codes for Maya’s address doesn’t lock Maya out', async () => {
+    const maya = 'maya.santos@example.com';
+    for (let i = 0; i < 5; i += 1) await claimAttempt(maya, 'verify', 'attacker', sql);
+    for (let i = 0; i < 3; i += 1) await claimAttempt(maya, 'send', 'attacker', sql);
+    expect(blocked(await claimAttempt(maya, 'verify', 'attacker', sql))).toBe('pair');
+    expect(blocked(await claimAttempt(maya, 'send', 'attacker', sql))).toBe('pair');
+    // Maya, on her own network, can still ask for a code and enter it.
+    expect(allowed(await claimAttempt(maya, 'send', 'maya-phone', sql))).toBe(true);
+    expect(allowed(await claimAttempt(maya, 'verify', 'maya-phone', sql))).toBe(true);
+  });
+
+  it('AC1: one client spraying many addresses is stopped at the client limit', async () => {
+    const { client } = SIGN_IN_LIMITS.send;
+    for (let i = 0; i < client; i += 1) {
+      expect(allowed(await claimAttempt(`spray${i}@example.com`, 'send', 'sprayer', sql))).toBe(
+        true,
+      );
+    }
+    expect(blocked(await claimAttempt('spray-next@example.com', 'send', 'sprayer', sql))).toBe(
+      'client',
+    );
+    // Nobody else is affected.
+    expect(allowed(await claimAttempt('spray-next@example.com', 'send', 'someone-else', sql))).toBe(
+      true,
+    );
+  });
+
+  it('the address ceiling: many clients together can’t guess beyond it', async () => {
+    const email = 'ceiling@example.com';
+    const { address } = SIGN_IN_LIMITS.verify;
+    for (let i = 0; i < address; i += 1) {
+      expect(allowed(await claimAttempt(email, 'verify', `botnet-${i}`, sql))).toBe(true);
+    }
+    expect(blocked(await claimAttempt(email, 'verify', 'botnet-fresh', sql))).toBe('address');
+  });
+
+  it('AC2: send limits never block entering a code', async () => {
+    const email = 'send-locked@example.com';
+    for (let i = 0; i < 3; i += 1) await claimAttempt(email, 'send', 'c2', sql);
+    expect(blocked(await claimAttempt(email, 'send', 'c2', sql))).toBe('pair');
+    expect(allowed(await claimAttempt(email, 'verify', 'c2', sql))).toBe(true);
   });
 
   it('forgets attempts older than the window', async () => {
     const email = 'old@example.com';
     await sql`
-      insert into sign_in_attempts (email, kind, succeeded, attempted_at)
-      select ${email}, 'verify', false, now() - interval '16 minutes' from generate_series(1, 5)`;
-    expect(await claimAttempt(email, 'verify', LIMITS, sql)).not.toBeNull();
+      insert into sign_in_attempts (email, kind, succeeded, attempted_at, client_key)
+      select ${email}, 'verify', false, now() - interval '16 minutes', 'c3' from generate_series(1, 5)`;
+    expect(allowed(await claimAttempt(email, 'verify', 'c3', sql))).toBe(true);
   });
 
   it('holds the limit when six guesses arrive at once (code review, TASK-019)', async () => {
@@ -154,7 +195,7 @@ describe('sign-in attempts', () => {
     await locked;
 
     const claims = Promise.all(
-      Array.from({ length: 6 }, () => claimAttempt(email, 'verify', LIMITS, sql)),
+      Array.from({ length: 6 }, () => claimAttempt(email, 'verify', 'racer', sql)),
     );
     try {
       const deadline = Date.now() + 5_000;
@@ -171,9 +212,50 @@ describe('sign-in attempts', () => {
     }
 
     const results = await claims;
-    expect(results.filter(Boolean)).toHaveLength(5);
+    expect(results.filter(allowed)).toHaveLength(5);
     const [{ count }] = await sql<[{ count: number }]>`
       select count(*)::int as count from sign_in_attempts where email = ${email}`;
     expect(count).toBe(5);
+  });
+
+  it('AC4: holds the per-client limit when different addresses from one client race', async () => {
+    // One slot left for this client; three claims for three different addresses arrive at once.
+    // Their address locks differ, so only the client lock can keep this to exactly one.
+    const { client } = SIGN_IN_LIMITS.verify;
+    await sql`
+      insert into sign_in_attempts (email, kind, succeeded, client_key)
+      select 'pre' || n || '@example.com', 'verify', false, 'race-client'
+      from generate_series(1, ${client - 1}) n`;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let signalLocked!: () => void;
+    const locked = new Promise<void>((resolve) => (signalLocked = resolve));
+    const holder = sql.begin(async (tx) => {
+      await tx`lock table sign_in_attempts in share row exclusive mode`;
+      signalLocked();
+      await gate;
+    });
+    await locked;
+    const claims = Promise.all(
+      ['r1', 'r2', 'r3'].map((who) =>
+        claimAttempt(`${who}@example.com`, 'verify', 'race-client', sql),
+      ),
+    );
+    try {
+      const deadline = Date.now() + 5_000;
+      for (let waiting = 0; waiting < 3;) {
+        if (Date.now() > deadline) throw new Error(`Only ${waiting} of 3 claims reached a lock`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        [{ waiting }] = await sql<[{ waiting: number }]>`
+          select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`;
+      }
+    } finally {
+      release();
+      await holder;
+    }
+    const results = await claims;
+    expect(results.filter(allowed)).toHaveLength(1);
+    expect(results.filter((r) => blocked(r) === 'client')).toHaveLength(2);
   });
 });

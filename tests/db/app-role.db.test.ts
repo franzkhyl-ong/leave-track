@@ -8,6 +8,7 @@ import { claimAttempt, createSession, findSession, revokeSession } from '@/lib/d
 import { applyStaffImport, previewStaffImport } from '@/lib/data/staff-import';
 import { decideLeaveRequest } from '@/lib/data/team';
 import { LEAVE_TYPE_IDS, USER_IDS, users } from '@/lib/mock/fixtures';
+import { claimApiRequest } from '@/lib/data/rate-limits';
 import {
   APP_ROLE,
   appRoleUrl,
@@ -72,6 +73,8 @@ describe('the role', () => {
     expect(Object.keys(matrix)).toEqual(tables.map((row) => row.table));
     expect(matrix).toEqual({
       accrual_runs: 'INSERT,SELECT,UPDATE',
+      // Counters, pruned (TASK-031) — not a decision record (TASK-027).
+      api_rate_limits: 'DELETE,INSERT,SELECT,UPDATE',
       audit_log: 'SELECT', // + column-level INSERT, below
       leave_balances: 'INSERT,SELECT,UPDATE',
       leave_policies: 'INSERT,SELECT,UPDATE',
@@ -180,12 +183,20 @@ describe('every app path works as the role', () => {
 
   it('signs in: attempts, session, lookup, sign-out', async () => {
     expect(
-      await claimAttempt('maya.santos@example.com', 'send', { limit: 3, windowMinutes: 15 }, app),
-    ).not.toBeNull();
+      await claimAttempt('maya.santos@example.com', 'send', 'app-role-client', app),
+    ).toHaveProperty('attemptId');
     const { token } = await createSession(USER_IDS.maya, app);
     expect((await findSession(token, app))?.user.id).toBe(USER_IDS.maya);
     await revokeSession(token, app);
     expect(await findSession(token, app)).toBeNull();
+  });
+
+  it('counts API requests (TASK-027)', async () => {
+    await claimApiRequest(USER_IDS.liam, 'submit', app);
+    await claimApiRequest(USER_IDS.liam, 'submit', app);
+    const [{ count }] = await app<[{ count: number }]>`
+      select count from api_rate_limits where user_id = ${USER_IDS.liam} and action = 'submit'`;
+    expect(count).toBe(2);
   });
 
   it('submits and decides a request, writing the balance and the audit row', async () => {
