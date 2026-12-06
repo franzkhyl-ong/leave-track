@@ -22,6 +22,9 @@ describe('route access rules', () => {
     expect(isPublicPath('/api/jobs/prune')).toBe(true);
     expect(isPublicPath('/api/jobs/prune-x')).toBe(false);
     expect(isPublicPath('/api/jobs')).toBe(false);
+    // Browser error reports come from any page, the sign-in page included (TASK-032).
+    expect(isPublicPath('/api/client-errors')).toBe(true);
+    expect(isPublicPath('/api/client-errors-x')).toBe(false);
     expect(isPublicPath('/api/jobs/other')).toBe(false);
   });
 

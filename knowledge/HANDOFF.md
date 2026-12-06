@@ -1,4 +1,4 @@
-# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-031)
+# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-032)
 
 A starting point for a new session (human or AI) picking this project up. Read this, then
 `AGENTS.md`. History lives in `knowledge/retros/2026-11-24-day0-validate.md`; open work in
@@ -36,8 +36,8 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
-(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is under way: TASK-026 to TASK-031
-are done (TASK-031 is on its branch until merged). See the table below.
+(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is under way: TASK-026 to TASK-032
+are done (TASK-032 is on its branch until merged). See the table below.
 
 | Task         | What                                                                                                                                                                                                    | Notes                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -58,7 +58,8 @@ are done (TASK-031 is on its branch until merged). See the table below.
 | TASK-028     | EPIC-3: API hardening against the OWASP API Top 10 — origin check (403), body caps (413), strict bodies, input limits, 405s, no-unsafe-SQL lint, injection suite                                        | PR #16, `docs/security/owasp-api-top10.md` |
 | TASK-029     | EPIC-3: nonce-based Content-Security-Policy — a fresh nonce per request from the proxy, no inline scripts; every page rendered per request; zod `jitless` in the browser                                | PR #17                                     |
 | TASK-030     | EPIC-3: graceful database outage — 503 + Retry-After instead of 500, a "temporarily unavailable" page in ~3 s, one grouped Sentry report; checked against a real Supabase pause                         | PR #18                                     |
-| TASK-031     | EPIC-3: daily prune job — old sessions, sign-in attempts and rate-limit windows deleted at 18:00 UTC; protected like accrual; failures reach Sentry (the free plan's one cron monitor stays on accrual) | PR (after #18)                             |
+| TASK-031     | EPIC-3: daily prune job — old sessions, sign-in attempts and rate-limit windows deleted at 18:00 UTC; protected like accrual; failures reach Sentry (the free plan's one cron monitor stays on accrual) | PR #19                                     |
+| TASK-032     | EPIC-3: browser errors reach Sentry through our own endpoint — scrubbed, path only, no SDK, CSP unchanged, 626 bytes a page within a script budget                                                      | PR (after #19)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -180,12 +181,11 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ## 6. Open items and possible next steps
 
 EPIC-3 is planned in `docs/dev-tasks/epic-3-polish-tasks.csv`; start each with
-`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`. Done: TASK-026 to 031. The
-owner's guidance for what's left (2026-12-06): **TASK-032–033 stay a visible roadmap** — a planned, reasoned list is a presentation point.
+`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`. Done: TASK-026 to 032. The
+owner's guidance for what's left (2026-12-06): **TASK-033 stays a visible roadmap** — a planned, reasoned list is a presentation point.
 
 | Task     | What                               | Closes  | Priority |
 | -------- | ---------------------------------- | ------- | -------- |
-| TASK-032 | Track browser errors (optional)    | #52     | Low      |
 | TASK-033 | Wider e2e coverage and a faster CI | #4, #36 | Low      |
 
 **Presentation prep** is best done in a fresh chat that reads this brief, `docs/traceability.md`,
@@ -194,7 +194,7 @@ the documents are the source of truth for "how" and "why".
 
 Still unscheduled in `knowledge/backlog.md`: data design decisions (#41, #47, #48, #51, #34),
 small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" items (#50, #54, #55,
-#56, #60, #46), which need paid tiers or a domain.
+#56, #60, #61, #62, #46), which need paid tiers or a domain.
 
 **Housekeeping:**
 

@@ -43,6 +43,7 @@ staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
 | GET/POST | /api/jobs/accrual              | System (cron) | US-07. Vercel Cron sends GET; POST re-runs it by hand. Bearer `CRON_SECRET`. Idempotent — see ADR-LeaveTrack-E002. |
 | GET/POST | /api/jobs/prune                | System (cron) | TASK-031. Deletes old sessions, sign-in attempts and rate-limit windows — never a record. Bearer `CRON_SECRET`; safe to re-run. |
+| POST   | /api/client-errors               | Anyone        | TASK-032. A browser reports an error; scrubbed and forwarded to Sentry. Same-origin JSON ≤ 16 KB, strict fields. |
 | POST   | /api/ops/test-error              | HR Admin      | TASK-023. Fails on purpose so HR can check error tracking end to end (ADR-LeaveTrack-E005). |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
@@ -63,7 +64,7 @@ A database that can't be reached (e.g. a paused Supabase project) is a `503 SERV
 - API hardening (TASK-028): reviewed against the OWASP API Security Top 10 (2023) — `docs/security/owasp-api-top10.md`; the route inventory is `lib/api/routes.ts`.
 - Notifications (PRD US-01 AC1, US-03): the approver is emailed on submit and the employee on a decision, over SMTP (Gmail in the showcase), after the commit and the response; a failure never affects the action (ADR-LeaveTrack-E006).
 - Performance (BRD 800 concurrent staff; PRD p95 < 500 ms): load-tested in TASK-024 — p95 13 ms at 800 staff online on a local production build; lists are paged with a keyset cursor and an index matching the order. Report: `docs/perf/TASK-024-load-test.md`.
-- Monitoring: unexpected server errors and the accrual job's daily check-ins go to Sentry (free plan) through a small server-side reporter — no SDK, nothing personal sent; a failed or missed run emails HR/ops (ADR-LeaveTrack-E005).
+- Monitoring: unexpected server errors and the accrual job's daily check-ins go to Sentry (free plan) through a small server-side reporter — no SDK, nothing personal sent; a failed or missed run emails HR/ops (ADR-LeaveTrack-E005). Browser errors are sent to `/api/client-errors` and forwarded by the same reporter (TASK-032): no browser SDK, `connect-src 'self'`, and every page within its script budget (`docs/perf/TASK-032-page-weight.md`).
 
 ## Open Questions
 

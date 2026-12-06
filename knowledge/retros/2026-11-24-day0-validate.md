@@ -1155,3 +1155,51 @@ cron check is unchanged in behaviour for accrual. Four small notes:
 - "Never checks in" was asserted in `afterEach` (a failure blamed the wrong phase) — now in each test.
 - Accepted: the prune's filters have no leading-column index (a daily sequential scan of three
   small tables); already noted under apply.
+
+## TASK-032 decisions (product owner, 2026-12-06)
+
+All recommended: browser errors go to **our own endpoint** (`POST /api/client-errors`), which
+forwards them through the server reporter — not Sentry's browser SDK. One scrubber and one set of
+limits for everything, the DSN stays on the server, the CSP keeps `connect-src 'self'`, and a few
+hundred bytes instead of ~25 KB a page; the cost is minified stacks (#61). Anyone may report (the
+sign-in page's errors matter most), with the endpoint's caps. A script budget per page: main's
+size plus 2 KB, enforced in e2e.
+
+## TASK-032 apply notes
+
+- **`instrumentation-client.ts` broke the budget.** It's Next's documented place for client
+  monitoring, but its presence made every page load a new 7.5 KB chunk of Next's own framework
+  code — about +5 KB in total, though our code in it was 626 bytes. The listeners moved to a
+  component in the root layout (`BrowserErrorReporting`); render and hydration errors are caught
+  by the error boundaries anyway. Found by measuring before writing code, which is what the
+  budget is for. Final: `/login` 151,018 B and `/dashboard` 156,050 B, both under main's.
+- **A beacon's body is invisible to Playwright's request object** (`postDataJSON()` is null for a
+  Blob); an intercepted request (`page.route`) has it. The e2e tests read reports that way.
+- React 19's error boundaries swallow render errors (no window `error` event), so `error.tsx` and
+  `global-error.tsx` report in an effect; the reporter sends one error object, or one type and
+  message, once per page load.
+- Stacks from Safari and Firefox (`fn@url:line:col`, no message line) are parsed too; browser
+  frames lose the origin (`/_next/static/chunks/…`). Server stacks parse exactly as before.
+- The User-Agent becomes a coarse family (`Safari mobile`) — enough to see an iPhone-only bug
+  (BR-05), never the string.
+
+## TASK-032 VALIDATE (2026-12-06)
+
+- AC1–AC3 pass. The production build against a fake Sentry: a report with an email and a token in
+  its message, a query and fragment in its path, a Safari stack and an iPhone User-Agent reached
+  Sentry as `TypeError: undefined is not an object ([email], token=[token]`, path `/requests`,
+  `source: browser`, `browser: Safari mobile`, two frames without the origin — nothing leaked.
+  Cross-site → 403, GET → 405, an unknown field → 400, 20 KB → 413. In e2e (320 and 375 px): the
+  sign-in page's uncaught error and the dashboard's unhandled rejection arrive once, path only,
+  nothing typed, no CSP violation; both pages within their script budget.
+- **[FIX NOW] Browser reports shared the server's 30 a minute.** The endpoint is public, so 30
+  made-up reports a minute (each different) would have crowded out real server errors and spent
+  the month's free quota. Browser reports now get their own share: at most 10 a minute and 100 a
+  day per instance (`BROWSER_LIMITS`), counted only when sent (a duplicate costs nothing). Live:
+  61 reports → 10 events. A shared, per-client limit is #62.
+- Mutation check: 30 breakages; 29 caught (one by e2e only: the root layout without the watcher).
+  The miss is equivalent — making server stacks read their first line changes nothing, since a
+  Node stack's message line can't match the frame pattern.
+- The graph kept the browser code in its own community; the only crossing is the endpoint's schema
+  importing the field limits from `lib/monitoring/browser.ts` (no `window` at import time).
+- Backlog: #52 closed; #61 (source maps) and #62 (shared limit) added. Pattern 8p added.

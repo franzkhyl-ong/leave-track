@@ -126,6 +126,12 @@ auditable, 3-year-retained decision record.
   page needs nothing extra. Never add request headers, cookies, bodies or user details to an event;
   the reporter scrubs strings, but don't rely on it. Reporting never throws; expected 4xx are never
   reported.
+- **Browser errors** (TASK-032) go to our own `POST /api/client-errors` (`lib/monitoring/browser.ts`),
+  which forwards them through the same reporter — already wired into `app/error.tsx`,
+  `global-error.tsx` and the root layout (`BrowserErrorReporting`). Never add a Sentry browser SDK,
+  a public DSN or another `connect-src` host; never send a query string, form values, the DOM or the
+  User-Agent. Every page stays within its script budget (`PAGE_WEIGHT_BUDGET`,
+  `docs/perf/TASK-032-page-weight.md`) — a new client library that breaks it is a decision.
 - Server-only modules (`lib/env.ts`, `lib/db`, `lib/logger.ts`) must never be imported by a
   `'use client'` file.
 - Read env through `getEnv()` (zod-validated). New variables go in `lib/env.ts` **and** `.env.example`.

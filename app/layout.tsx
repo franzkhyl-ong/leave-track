@@ -2,6 +2,7 @@ import { GeistSans } from 'geist/font/sans';
 import { type Metadata, type Viewport } from 'next';
 import { connection } from 'next/server';
 import { type ReactNode } from 'react';
+import { BrowserErrorReporting } from '@/components/monitoring/browser-error-reporting';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -26,7 +27,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   return (
     <html lang="en" className={GeistSans.variable}>
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        <BrowserErrorReporting />
+        {children}
+      </body>
     </html>
   );
 }
