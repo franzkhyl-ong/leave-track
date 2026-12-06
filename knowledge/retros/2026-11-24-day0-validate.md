@@ -1040,3 +1040,62 @@ No defects found; three low findings, all fixed:
   request header is overwritten (tested).
 - `lib/security/csp.ts` notes that files outside the matcher get no CSP, so a user-supplied file
   (SVG) must never be served from there.
+
+## TASK-030 decisions (product owner, 2026-12-06)
+
+All recommended: outages are recognised **by error code**, never a catch-all (a real bug stays a
+500); after one, each instance fails fast for 10 s and the connect timeout drops to 3 s; pages are
+rewritten by the proxy to `/unavailable` (the layout falls back to the same page if the database
+drops later); "not configured" and "temporarily unavailable" stay separate messages; Sentry gets
+one grouped report per outage (5-minute window, one fingerprint). The owner paused the real
+Supabase project to see what the app actually receives.
+
+## TASK-030 apply notes
+
+- **A paused project doesn't refuse connections** — the pooler answers, with `XX000` (Postgres's
+  generic "internal error"), severity FATAL, and "(ENOTFOUND) tenant/user leavetrack_app.<ref> not
+  found" (production log, 2026-12-06). Matching `XX000` alone would have turned real bugs into
+  503s, so only that message counts. The runbook's "tenant or user not found" row said "wrong
+  username" — it now says "paused, if it worked before" first.
+- The same error carries only `severity_local`, so Sentry named it by its minified class ("uH");
+  the reporter now names it PostgresError, and scrubs the role and project ref from it.
+- Before: a paused project gave every signed-in page the generic "Something went wrong" after
+  stacked 5 s connection attempts (proxy, then the layout), and API writes a 500.
+- **The proxy can't set the outage page's status:** Next 16 ignores a rewrite's status code
+  (`resolve-routes.js`), so `/unavailable` answers 200 with `Retry-After`. Machines read the API's
+  and `/api/health`'s 503s; people read the page.
+- Tests run the real driver against a closed port, a silent server (CONNECT_TIMEOUT) and a fake
+  pooler that answers exactly as production did; e2e runs a second server from the same build
+  whose database is a closed port.
+
+## TASK-030 VALIDATE (2026-12-06)
+
+- AC1–AC3 pass. The production build against a fake paused pooler (the exact production reply) and
+  a fake Sentry: every signed-in page showed "LeaveTrack is temporarily unavailable" in 5–37 ms,
+  keeping its address; the API answered 503 with Retry-After 30; /login still rendered; **107
+  requests sent one Sentry event** — grouped, named PostgresError, sqlState XX000, without the role
+  or project ref. "Restored": 503 for the rest of the 10 s window, then healthy on its own.
+- Mutation check: 18 breakages. 16 caught at first; **2 missed and fixed with tests**: the
+  AggregateError branch (on this Mac `localhost` refuses with a plain error, so the real-driver test
+  never reached it) and the 3 s connect timeout (a setting nothing asserted). Now 18 of 18.
+- The graph put `lib/data/rate-limits.ts` beside the outage code: it reaches the database through
+  `getDb()`, so it fails fast with the same 503 — shared imports, no change needed.
+- Backlog: #18 and #30 closed. Pattern 8n added. e2e 58/58, unit 529, DB 229.
+
+## TASK-030 code review (2026-12-06)
+
+Two real misclassifications, fixed; outages now mean **failures to connect** only:
+
+- **`08P01` (protocol violation) counted as an outage** — the pattern took all of class 08. It's a
+  bug: it would have shown "temporarily unavailable" and blacked out the instance for 10 s. The
+  SQLSTATEs are now an explicit list (08001, 08004, 57P03, 53300); 08P01 has a negative test.
+- **A connection lost mid-query counted too** (ECONNRESET, CONNECTION_CLOSED, 08006, 57P01…): one
+  blip on a healthy database would black out an instance, and on a write the commit may already
+  have happened, so "503, try again" invites a duplicate. These are 500s again; a real outage still
+  shows on the next connection attempt (the pooler's error, a refusal or a timeout). The underlying
+  duplicate risk isn't new — backlog #59 (idempotency keys).
+- Docs said "one report per outage"; it's one per instance every 5 minutes, grouped into one
+  Sentry issue. Reworded.
+- Accepted: the window isn't cleared early on recovery (up to 10 s to recover), and a report is
+  claimed before it's sent (a failed send isn't retried for 5 minutes — as for every error since
+  TASK-023).

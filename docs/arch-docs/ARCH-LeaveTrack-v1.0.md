@@ -45,6 +45,7 @@ staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
 | POST   | /api/ops/test-error              | HR Admin      | TASK-023. Fails on purpose so HR can check error tracking end to end (ADR-LeaveTrack-E005). |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
+A database that can't be reached (e.g. a paused Supabase project) is a `503 SERVICE_UNAVAILABLE` with `Retry-After`, never a 500; pages show "LeaveTrack is temporarily unavailable" within about 3 s, and each instance fails fast for 10 s after an outage is seen (`lib/db/availability.ts`, TASK-030).
 
 ## Security
 

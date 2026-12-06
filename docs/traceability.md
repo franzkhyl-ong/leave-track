@@ -26,7 +26,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | Source | What it says | Answered by | Evidence |
 | --- | --- | --- | --- |
 | BRD constraint | "Must be in production before the Q3 compliance audit" | EPIC-2: TASK-019 (real sign-in), TASK-021 (production) | ADR-E003, ADR-E004, `docs/runbook-production.md`, live site |
-| BRD constraint / NFR | "800 concurrent staff without degradation" | TASK-024; TASK-030 | `docs/perf/TASK-024-load-test.md` (p95 13 ms locally, ~130–150 ms live) |
+| BRD constraint / NFR | "800 concurrent staff without degradation" | TASK-024; TASK-030 (an outage degrades to a clear page, not a hang) | `docs/perf/TASK-024-load-test.md` (p95 13 ms locally, ~130–150 ms live); e2e `outage.spec.ts` |
 | PRD NFR | "p95 under 500 ms for balance and request-list endpoints" | TASK-024 | the same report |
 | PRD NFR | "Authenticated session; scoping enforced server-side, never client-side only" | TASK-013/014 (scope in SQL), TASK-019, TASK-027, TASK-028 | AGENTS.md rule 1, `db/team-queue`, `proxy`, grant matrix |
 | BRD constraint | "3-year minimum retention on approval records" | TASK-010 (no hard deletes), TASK-021 (the app can't delete) | `no-hard-delete`, `db/schema`, `db/app-role` |
@@ -35,7 +35,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | BRD problem | "Managers report being blindsided by approvals they never saw" | TASK-013 (queue + badge), TASK-025 (email) | `db/notifications`, `mailer`, ADR-E006 |
 | BRD assumptions | ~800 staff, each with one manager; leave policies configured by HR | TASK-020 (staff import), TASK-022 (policy editing) | `db/staff-import`, `db/policies` |
 | ADR-E001 | Mock sign-in "must never ship past the scaffold stage" | TASK-019 | ADR-E003, `sign-in`, `auth-hardening`, `db/sessions` |
-| ADR-E004 | Free tiers: Supabase pauses an idle project | TASK-023 (catch-up), TASK-030 | ADR-E002 amendment 6 |
+| ADR-E004 | Free tiers: Supabase pauses an idle project | TASK-023 (catch-up), TASK-030 (503s, a clear outage page, one Sentry report) | ADR-E002 amendment 6, `db-availability` (the real driver against a fake paused pooler), `proxy`, `service-unavailable`, e2e `outage.spec.ts` |
 
 ## 3. Standards applied (the *how*, where the BRD/PRD stay general)
 

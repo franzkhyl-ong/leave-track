@@ -108,6 +108,14 @@ auditable, 3-year-retained decision record.
   filter or count it in JS.
 - Log with `logger` from `lib/logger.ts` (pino). **`console.*` is a lint error.** Never log
   cookies, tokens, passwords, or email addresses (redaction is configured, don't rely on it).
+- **A database outage is a 503, not a 500** (TASK-030, `lib/db/availability.ts`): `withErrorHandling`,
+  `loadOrError`, `getSession()` and the proxy turn an unreachable database into
+  `DatabaseUnavailableError` (Retry-After), and pages show "LeaveTrack is temporarily unavailable".
+  `isDatabaseUnavailable()` matches failures to **connect**, by error code (and the paused pooler's
+  message) — never a connection lost mid-query (a blip, or a write that may have committed: #59),
+  never a catch-all: a real bug must stay a 500. Widen it only with a test. After an outage,
+  `getDb()` fails at once for 10 s. Sentry gets one report per instance every 5 minutes, grouped
+  into one issue.
 - Unexpected errors reach Sentry through `captureError` (`lib/monitoring/sentry.ts`, ADR-E005) —
   already wired into `withErrorHandling`, `loadOrError` and `instrumentation.ts`, so a new route or
   page needs nothing extra. Never add request headers, cookies, bodies or user details to an event;

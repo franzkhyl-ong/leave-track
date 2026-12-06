@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/lib/api/errors';
+import { DatabaseUnavailableError, resetDatabaseAvailability } from '@/lib/db/availability';
 import { latestAccrualAt } from '@/lib/data/leave-balances';
 import { loadOrError } from '@/lib/data/load';
 import { logger } from '@/lib/logger';
@@ -10,6 +11,7 @@ const captureError = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/monitoring/sentry', () => ({ captureError }));
 
 beforeEach(() => {
+  resetDatabaseAvailability();
   captureError.mockReset().mockResolvedValue(undefined);
 });
 
@@ -32,6 +34,27 @@ describe('loadOrError (page reads → component error prop)', () => {
     });
     expect(log).not.toHaveBeenCalled();
     expect(captureError).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('says LeaveTrack is temporarily unavailable during an outage, and reports it (#30)', async () => {
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    for (const failure of [refused, new DatabaseUnavailableError()]) {
+      const result = await loadOrError(async () => {
+        throw failure;
+      }, 'the audit report');
+      expect(result).toEqual({
+        data: null,
+        error:
+          'LeaveTrack is temporarily unavailable, so the audit report can’t be shown. Try again in a moment.',
+      });
+    }
+    expect(captureError).toHaveBeenCalledTimes(2); // Sentry sends one (tests/monitoring.test.ts)
+    expect(captureError).toHaveBeenCalledWith(expect.any(DatabaseUnavailableError), {
+      source: 'page-load',
+      tags: { what: 'audit report' },
+    });
     log.mockRestore();
   });
 

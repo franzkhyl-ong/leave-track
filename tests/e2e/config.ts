@@ -9,3 +9,10 @@ export const E2E_SIGN_IN = {
   manager: 'daniel.okafor@example.com',
   hr_admin: 'priya.raman@example.com',
 } as const;
+
+/**
+ * A second server from the same build whose database can't be reached (TASK-030): its
+ * DATABASE_URL points at a port nothing listens on. tests/e2e/outage.spec.ts uses it.
+ */
+export const E2E_OUTAGE_PORT = 3101;
+export const E2E_OUTAGE_URL = `http://localhost:${E2E_OUTAGE_PORT}`;

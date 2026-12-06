@@ -15,6 +15,8 @@ export const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
 export const LOGIN_PATH = '/login';
 export const HOME_PATH = '/dashboard';
 export const FORBIDDEN_PATH = '/forbidden';
+/** Shown by the proxy (a rewrite) while the database can't be reached (TASK-030). */
+export const UNAVAILABLE_PATH = '/unavailable';
 
 /**
  * No session needed. The accrual job (TASK-017) is called by Vercel Cron, which has no cookie:

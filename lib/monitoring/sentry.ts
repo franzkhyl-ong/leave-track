@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { after } from 'next/server';
+import { DatabaseUnavailableError, isDatabaseUnavailable } from '@/lib/db/availability';
 import { getEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
 
@@ -12,7 +13,9 @@ import { logger } from '@/lib/logger';
  * Reporting never breaks or slows a request: within a request it is sent after the response
  * (`after()`), each send is bounded at 2s, and failures are logged (without the DSN) and swallowed.
  * The same error is sent at most once per 30s, and at most 30 reports a minute per instance — an
- * outage, or someone hammering a failing endpoint, can't spend the free quota (5k a month).
+ * outage, or someone hammering a failing endpoint, can't spend the free quota (5k a month). A
+ * database outage is one error wherever it's seen (proxy, route, page, render): one report per
+ * instance every 5 minutes, all grouped by Sentry into one issue (TASK-030).
  * No SENTRY_DSN → nothing is sent (dev, CI, previews).
  */
 
@@ -24,6 +27,8 @@ const MAX_TEXT = 4000;
 const MAX_STACK = 16_000;
 const MAX_PATH = 200;
 const DUPLICATE_WINDOW_MS = 30_000;
+const OUTAGE_WINDOW_MS = 5 * 60_000;
+const OUTAGE_KEY = 'database-unavailable';
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 30;
 
@@ -70,6 +75,8 @@ const SCRUBBERS: ReadonlyArray<[RegExp, string | ((match: string) => string)]> =
   // URLs with credentials, and any Postgres URL — before emails, since they contain an "@".
   [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}:[^\s/@]{1,256}@[^\s'"<>]{1,512}/gi, '[db-url]'],
   [/\bpostgres(?:ql)?:\/\/[^\s'"<>]{1,512}/gi, '[db-url]'],
+  // Supabase's pooler names the role and the project: "tenant/user leavetrack_app.<ref>".
+  [/\b(tenant\/user )[^\s'"<>]{1,256}/gi, '$1[tenant]'],
   // Emails: any letters (josé@…, punycode xn--… domains), and URL-encoded ones (a%40b.com).
   [new RegExp(`${EMAIL_LOCAL.replace('%', '')}%40${EMAIL_DOMAIN}`, 'giu'), '[email]'],
   [new RegExp(`${EMAIL_LOCAL}@${EMAIL_DOMAIN}`, 'giu'), '[email]'],
@@ -226,7 +233,9 @@ async function send(type: string, payload: object): Promise<void> {
  * so postgres.js's PostgresError would otherwise show up in Sentry as something like "r4".
  */
 function postgresCode(error: unknown): string | undefined {
-  if (typeof error !== 'object' || error === null || !('severity' in error)) return undefined;
+  if (typeof error !== 'object' || error === null) return undefined;
+  // The pooler's own errors carry only `severity_local` (TASK-030).
+  if (!('severity' in error) && !('severity_local' in error)) return undefined;
   const code = (error as { code?: unknown }).code;
   return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
 }
@@ -262,11 +271,12 @@ let windowStart = 0;
 let windowCount = 0;
 
 /**
- * Whether to send this report: the same key at most once per 30s, and at most 30 reports a
- * minute in all (per instance). Check-ins don't go through this — the monitor needs every one.
+ * Whether to send this report: the same key at most once per window (30s; 5 minutes for an
+ * outage), and at most 30 reports a minute in all (per instance). Check-ins don't go through
+ * this — the monitor needs every one.
  */
-function admit(key: string, now = Date.now()): boolean {
-  for (const [seen, at] of recent) if (now - at > DUPLICATE_WINDOW_MS) recent.delete(seen);
+function admit(key: string, windowMs = DUPLICATE_WINDOW_MS, now = Date.now()): boolean {
+  for (const [seen, until] of recent) if (now >= until) recent.delete(seen);
   if (recent.has(key)) return false;
   if (now - windowStart > RATE_WINDOW_MS) {
     windowStart = now;
@@ -278,7 +288,7 @@ function admit(key: string, now = Date.now()): boolean {
     return false;
   }
   windowCount += 1;
-  if (recent.size < 500) recent.set(key, now);
+  if (recent.size < 500) recent.set(key, now + windowMs);
   return true;
 }
 
@@ -300,6 +310,20 @@ async function dispatch(job: () => Promise<void>): Promise<void> {
 export async function captureError(error: unknown, context: ReportContext): Promise<void> {
   try {
     if (!target()) return;
+    if (isDatabaseUnavailable(error)) {
+      if (!admit(OUTAGE_KEY, OUTAGE_WINDOW_MS)) return;
+      // The driver's own error says what happened (a known-down failure has none).
+      const original =
+        error instanceof DatabaseUnavailableError && error.cause !== undefined
+          ? error.cause
+          : error;
+      const event = errorEvent(original, {
+        ...context,
+        tags: { ...context.tags, outage: 'database' },
+      });
+      await dispatch(() => send('event', { ...event, fingerprint: [OUTAGE_KEY] }));
+      return;
+    }
     const event = errorEvent(error, context);
     const [exception] = event.exception.values;
     if (!admit(`${context.source}|${exception?.type}|${exception?.value.slice(0, 200)}`)) return;
