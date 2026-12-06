@@ -201,6 +201,7 @@ small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" it
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rules for contributors                                      | `AGENTS.md`, `knowledge/rules/coding-standards.md`                                                                                             |
 | Why something is the way it is                              | `docs/arch-docs/ADR-LeaveTrack-E001…E006`                                                                                                      |
+| How each epic and task traces to the BRD/PRD and standards  | `docs/traceability.md`                                                                                                                         |
 | What happened in each task (decisions, validation, reviews) | `knowledge/retros/2026-11-24-day0-validate.md`                                                                                                 |
 | Test and validation patterns learned (8a–8k)                | `knowledge/patterns/implement-and-test.md`                                                                                                     |
 | Open work, by ID (next free ID: **#57**)                    | `knowledge/backlog.md`                                                                                                                         |
