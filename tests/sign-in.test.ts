@@ -314,15 +314,25 @@ describe('TASK-027 — abuse limits by client', () => {
     expect(JSON.stringify(data.claimAttempt.mock.calls)).not.toContain('203.0.113.7');
   });
 
-  it.each(['pair', 'address'] as const)(
-    'a %s limit answers a code request exactly like a normal one (nothing about accounts leaks)',
-    async (layer) => {
-      const normal = await send('nobody@example.com');
-      data.claimAttempt.mockResolvedValue({ blocked: layer });
-      const limited = await send('nobody@example.com');
-      expect(limited).toEqual(normal);
-    },
-  );
+  it('your own repeated requests (pair limit) answer exactly like a normal one — codes did go out', async () => {
+    const normal = await send('nobody@example.com');
+    data.claimAttempt.mockResolvedValue({ blocked: 'pair' });
+    expect(await send('nobody@example.com')).toEqual(normal);
+  });
+
+  it('the address ceiling says so honestly — the same for a registered and an unknown address', async () => {
+    data.claimAttempt.mockResolvedValue({ blocked: 'address' });
+    const registered = await send(MAYA.email);
+    const unknown = await send('nobody@example.com');
+    expect(registered).toEqual({
+      step: 'email',
+      email: MAYA.email,
+      error: expect.stringMatching(/Too many code requests for this address/),
+    });
+    expect({ ...unknown, email: MAYA.email }).toEqual(registered); // nothing about accounts leaks
+    await flushAfter();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+  });
 
   it('the per-client limit says it is about this network, and stays on the email step', async () => {
     data.claimAttempt.mockResolvedValue({ blocked: 'client' });

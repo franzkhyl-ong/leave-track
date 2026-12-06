@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /** TASK-027 — who a request comes from, as a keyed hash: never the address itself. */
 
-async function load(secret = '') {
+async function load(secret = '', env: Record<string, string> = {}) {
   vi.stubEnv('CLIENT_KEY_SECRET', secret);
+  vi.stubEnv('CRON_SECRET', '');
+  vi.stubEnv('APP_ENV', 'development');
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   vi.resetModules();
   return import('@/lib/client-key');
 }
@@ -23,6 +26,14 @@ describe('clientAddress', () => {
     expect(clientAddress(headers({ 'x-real-ip': ' 198.51.100.2 ' }))).toBe('198.51.100.2');
     expect(clientAddress(headers({}))).toBe('local');
     expect(clientAddress(headers({ 'x-forwarded-for': 'not-an-ip; drop table' }))).toBe('local');
+  });
+
+  it('keys IPv4 written as IPv6 (::ffff:…) as the IPv4 address, not a shared /64', async () => {
+    const { clientAddress } = await load();
+    expect(clientAddress(headers({ 'x-forwarded-for': '::ffff:203.0.113.7' }))).toBe('203.0.113.7');
+    expect(clientAddress(headers({ 'x-forwarded-for': '::FFFF:198.51.100.2' }))).toBe(
+      '198.51.100.2',
+    );
   });
 
   it('groups IPv6 by its /64, so rotating within one network doesn’t reset the limits', async () => {
@@ -53,5 +64,33 @@ describe('clientKey', () => {
     expect(
       (await load('s'.repeat(32))).clientKey(headers({ 'x-forwarded-for': '203.0.113.8' })),
     ).not.toBe(prod);
+  });
+});
+
+describe('in production (code review, TASK-027)', () => {
+  const h = headers({ 'x-forwarded-for': '203.0.113.7' });
+
+  it('never uses the development key that is in the repo: CRON_SECRET, else a random one', async () => {
+    const dev = (await load()).clientKey(h);
+    const withCron = (
+      await load('', { APP_ENV: 'production', CRON_SECRET: 'c'.repeat(32) })
+    ).clientKey(h);
+    const bare = (await load('', { APP_ENV: 'production' })).clientKey(h);
+    expect(withCron).not.toBe(dev);
+    expect(bare).not.toBe(dev);
+    expect(bare).not.toBe(withCron);
+    // CLIENT_KEY_SECRET wins when it is set.
+    const own = (
+      await load('s'.repeat(32), { APP_ENV: 'production', CRON_SECRET: 'c'.repeat(32) })
+    ).clientKey(h);
+    expect(own).toBe((await load('s'.repeat(32))).clientKey(h));
+  });
+
+  it('gives a request with no usable address a key of its own — never one shared bucket', async () => {
+    const { clientKey } = await load('s'.repeat(32), { APP_ENV: 'production' });
+    expect(clientKey(headers({}))).not.toBe(clientKey(headers({})));
+    // Outside production (dev, tests), "local" stays one stable key.
+    const dev = await load('s'.repeat(32));
+    expect(dev.clientKey(headers({}))).toBe(dev.clientKey(headers({})));
   });
 });

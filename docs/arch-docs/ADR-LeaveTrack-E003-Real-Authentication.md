@@ -67,15 +67,23 @@ two advisory locks (address, then client):
 | --- | ---: | ---: | --- |
 | This address from this client | 3 | 5 | As before, but a stranger's attempts no longer count against you |
 | This client, all addresses | 20 | 30 | Stops one machine spraying many colleagues; sized for an office behind one address |
-| This address, all clients | 10 | 20 | A ceiling only many machines reach — guessing a 6-digit code stays hopeless |
+| This address, all clients | 30 | 100 | A ceiling: guessing a 6-digit code stays hopeless (100 tries against a million codes) |
 
 - **A client** is an HMAC-SHA-256 of its network address (the first `x-forwarded-for` entry, which
-  Vercel sets; IPv6 grouped by /64), keyed with `CLIENT_KEY_SECRET` (`lib/client-key.ts`). No IP
-  address is stored or logged.
-- **What people see:** the address-level layers answer exactly like an ordinary request ("If that
-  email is registered…" / "Too many wrong codes"), so they reveal nothing about accounts. Only the
-  per-client limit says so — "Too many sign-in attempts from this network" — which is about the
-  caller. Entering a code is never blocked by the send limits.
+  Vercel sets; IPv6 grouped by /64; `::ffff:` IPv4 as IPv4), keyed with `CLIENT_KEY_SECRET`
+  (`lib/client-key.ts`) — in production, `CRON_SECRET` if that is missing, never the repository's
+  development key. A production request with no usable address gets a key of its own, so there is
+  no shared bucket to exhaust. No IP address is stored or logged.
+- **The ceiling is a trade-off, stated plainly:** an attacker can still lock one address out by
+  reaching its ceiling from many networks — 10 networks (3 code requests each) to stop new codes,
+  20 networks (5 wrong codes each) to stop codes being entered — for 15 minutes at a time. Raising
+  it further makes guessing easier; a code sent before the lock still works. (Code review: the
+  first ceilings, 10 and 20, needed only about 4 networks.)
+- **What people see:** your own repeated requests (`pair`) answer exactly like an ordinary one
+  ("If that email is registered…" / "Too many wrong codes"). The network and address limits say
+  so — "Too many sign-in attempts from this network", "Too many code requests for this address" —
+  identically for every address, registered or not, so nothing about accounts leaks. Entering a
+  code is never blocked by the send limits.
 - **Alerts:** every limit hit is a Sentry warning by layer, never with an address or a network.
 - **Not chosen:** a CAPTCHA (a third party, and worse for phone-only staff).
 - **API writes** are limited per user too: 20 submissions an hour, 120 decisions per 10 minutes

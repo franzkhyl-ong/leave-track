@@ -292,8 +292,9 @@ address; this is the key.
    password manager; don't paste them anywhere else).
 2. Vercel → **Settings → Environment Variables** → add `CLIENT_KEY_SECRET` = that value, environment
    **Production** only, **Sensitive** on → **Save** → **Deployments → ⋯ → Redeploy**.
-3. ✅ Sign in as usual — nothing looks different. (Without it, the limits still work; the hashes
-   just use a weaker development key, and Vercel → Logs shows "CLIENT_KEY_SECRET is not set".)
+3. ✅ Sign in as usual — nothing looks different. (Without it, the limits still work and the hashes
+   are keyed with `CRON_SECRET` instead; Vercel → Logs shows "CLIENT_KEY_SECRET is not set". Its own
+   secret is better: one secret, one purpose.)
 
 ## Before you present
 

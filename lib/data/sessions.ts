@@ -83,14 +83,15 @@ export async function findUserByEmail(
  *   can't use up a colleague's attempts (#45);
  * - `client` — this client, all addresses: stops one machine spraying many colleagues; sized
  *   for an office behind one shared address;
- * - `address` — this address from every client: a ceiling only an attacker with many machines
- *   reaches, which keeps guessing a 6-digit code hopeless.
+ * - `address` — this address from every client: a ceiling that keeps guessing a 6-digit code
+ *   hopeless (100 tries against a million codes). It is set high so that locking someone out
+ *   takes about 10 networks for code requests and 20 for codes (code review, TASK-027).
  * 'verify' counts attempts not yet marked as succeeded (wrong codes, and ones in flight).
  */
 export const SIGN_IN_LIMITS = {
   windowMinutes: 15,
-  send: { pair: 3, client: 20, address: 10 },
-  verify: { pair: 5, client: 30, address: 20 },
+  send: { pair: 3, client: 20, address: 30 },
+  verify: { pair: 5, client: 30, address: 100 },
 } as const;
 
 export type LimitLayer = 'pair' | 'client' | 'address';

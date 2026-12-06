@@ -49,6 +49,8 @@ const UNAVAILABLE = 'Sign-in is unavailable right now. Try again in a few minute
 const WRONG_CODE = 'That code is wrong or has expired. Check it, or send a new one.';
 const TOO_MANY_WRONG = 'Too many wrong codes. Send a new code in 15 minutes.';
 const CLIENT_LIMIT = 'Too many sign-in attempts from this network. Try again in 15 minutes.';
+// The same for every address, registered or not — so it says nothing about accounts.
+const ADDRESS_LIMIT = 'Too many code requests for this address right now. Try again in 15 minutes.';
 
 /** A limit was hit: logged and reported by layer only — never the address or the client. */
 async function limitReached(kind: 'send' | 'verify', layer: LimitLayer) {
@@ -98,9 +100,11 @@ async function requestCode(formData: FormData): Promise<SignInState> {
     const claimed = await claimAttempt(email, 'send', clientKey(await headers()));
     if ('blocked' in claimed) {
       await limitReached('send', claimed.blocked);
-      // The per-client limit is about the caller's network, so it can say so; an address-level
-      // limit answers exactly like a normal request.
+      // Your own repeated requests (`pair`) answer like a normal one — codes did go out. The
+      // client and address limits say so honestly: neither depends on whether the address has an
+      // account, so neither reveals one (code review, TASK-027).
       if (claimed.blocked === 'client') return { step: 'email', email, error: CLIENT_LIMIT };
+      if (claimed.blocked === 'address') return { step: 'email', email, error: ADDRESS_LIMIT };
       return { step: 'code', email, notice: SENT_NOTICE };
     }
 

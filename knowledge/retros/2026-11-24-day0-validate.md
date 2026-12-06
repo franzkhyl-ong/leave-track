@@ -914,3 +914,20 @@ half is done here.
   Retry-After) — each fails a test. Pattern 8l.
 - Backlog: #45 closed; #17 narrowed to its body-size half (TASK-028); #57 added (a low dev-only
   advisory). After the merge: runbook step 12 (`CLIENT_KEY_SECRET`).
+
+## Code review — TASK-027 (2026-12-06, before the PR, after commit 1e3cb27)
+
+No critical/high findings: lock order (no deadlock), Supavisor transaction mode, the date_bin and
+Retry-After maths, enumeration, spoofing on Vercel, the migration and the grants were confirmed.
+(The first hand-back said "findings below" but listed none; asked again, it restated them.) Fixed:
+
+- **Medium: the address ceiling was cheap to reach** — 10/20 from all networks meant about 4
+  networks could lock an address out, and the UI then said "we've sent a code" when it hadn't.
+  Ceilings raised to 30/100 (still hopeless for guessing: 100 tries in a million), the address limit
+  now says so honestly (the same for every address, so no enumeration), and the ADR states the real
+  trade-off (10 networks to stop codes, 20 to stop entering them).
+- **Medium-low: production fell back to the repository's dev key** → reversible hashes if step 12
+  was skipped. Production now keys with CRON_SECRET (already set), else a per-process random key.
+- **Low:** no usable address in production → a key of its own (no shared bucket); `::ffff:` IPv4 →
+  keyed as IPv4; the README says refused requests count. Already fine: limit reports are sent after
+  the response (TASK-023's reporter).
