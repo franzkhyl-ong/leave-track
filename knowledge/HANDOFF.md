@@ -1,4 +1,4 @@
-# Handoff brief — LeaveTrack (as of 2026-12-06)
+# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-026)
 
 A starting point for a new session (human or AI) picking this project up. Read this, then
 `AGENTS.md`. History lives in `knowledge/retros/2026-11-24-day0-validate.md`; open work in
@@ -35,23 +35,25 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 ## 2. Status: everything planned is done
 
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
-(`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. `main` is at
-`dfedab1` (PR #12), and CI is green, including "Apply migrations (Supabase)".
+(`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
+(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) has started: TASK-026 is done.
+`main` is at `66ed09e` (PR #13), and CI is green.
 
-| Task         | What                                                                                                                   | Notes                                     |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Day 0        | Scaffold, design system, AGENTS.md, knowledge/                                                                         | mock auth, since replaced                 |
-| TASK-010–015 | DB layer, submit, My requests and balance, approval queues, decisions, audit report                                    | EPIC-1                                    |
-| TASK-016     | Mobile pass (320/375 e2e + axe)                                                                                        |                                           |
-| TASK-017     | Monthly accrual (`accrual_runs` ledger, daily cron 00:05 UTC)                                                          | ADR-E002                                  |
-| TASK-018     | Unpaid leave never balance-checked                                                                                     |                                           |
-| TASK-019     | Real sign-in: emailed 6-digit code (Supabase Auth), opaque DB sessions                                                 | ADR-E003                                  |
-| TASK-020     | Staff import (CSV, preview/apply, leavers marked with `deactivated_at`)                                                |                                           |
-| TASK-021     | Production on free tiers; `leavetrack_app` role; CI `db push`                                                          | ADR-E004, `docs/runbook-production.md`    |
-| TASK-022     | HR edits accrual rates (0–5/month), permanent `policy_changes` history                                                 | PR #9                                     |
-| TASK-023     | Sentry errors (own scrubbed reporter, no SDK), accrual monitor, missed months caught up (≤ 12), HR "Send a test error" | ADR-E005, PR #10                          |
-| TASK-024     | Keyset paging (My requests 20, audit 100); load test: 800 staff, p95 13 ms locally, about 130–150 ms in production     | `docs/perf/TASK-024-load-test.md`, PR #11 |
-| TASK-025     | Email notifications: approver on submit, employee on decision; sent after commit and response                          | ADR-E006, PR #12                          |
+| Task         | What                                                                                                                                      | Notes                                     |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Day 0        | Scaffold, design system, AGENTS.md, knowledge/                                                                                            | mock auth, since replaced                 |
+| TASK-010–015 | DB layer, submit, My requests and balance, approval queues, decisions, audit report                                                       | EPIC-1                                    |
+| TASK-016     | Mobile pass (320/375 e2e + axe)                                                                                                           |                                           |
+| TASK-017     | Monthly accrual (`accrual_runs` ledger, daily cron 00:05 UTC)                                                                             | ADR-E002                                  |
+| TASK-018     | Unpaid leave never balance-checked                                                                                                        |                                           |
+| TASK-019     | Real sign-in: emailed 6-digit code (Supabase Auth), opaque DB sessions                                                                    | ADR-E003                                  |
+| TASK-020     | Staff import (CSV, preview/apply, leavers marked with `deactivated_at`)                                                                   |                                           |
+| TASK-021     | Production on free tiers; `leavetrack_app` role; CI `db push`                                                                             | ADR-E004, `docs/runbook-production.md`    |
+| TASK-022     | HR edits accrual rates (0–5/month), permanent `policy_changes` history                                                                    | PR #9                                     |
+| TASK-023     | Sentry errors (own scrubbed reporter, no SDK), accrual monitor, missed months caught up (≤ 12), HR "Send a test error"                    | ADR-E005, PR #10                          |
+| TASK-024     | Keyset paging (My requests 20, audit 100); load test: 800 staff, p95 13 ms locally, about 130–150 ms in production                        | `docs/perf/TASK-024-load-test.md`, PR #11 |
+| TASK-025     | Email notifications: approver on submit, employee on decision; sent after commit and response                                             | ADR-E006, PR #12                          |
+| TASK-026     | EPIC-3: UI polish — reject focus, no false 0 counts, error wording, phone tab grid, HR tile link, no Unpaid rows; checked on an iPhone 15 | PR #13                                    |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -168,9 +170,9 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 
 ## 6. Open items and possible next steps
 
-Nothing is scheduled. Every planned task is done. A new batch of work would start with
-`/dev-tasks-planner` (EPIC-3) or a direct `/evaluate` of a backlog item. Candidates from
-`knowledge/backlog.md`, with a suggested priority:
+Nothing is scheduled after TASK-026. The next EPIC-3 task would come from an `/evaluate` of a
+backlog item (add its row to `docs/dev-tasks/epic-3-polish-tasks.csv` as TASK-027, …). Candidates
+from `knowledge/backlog.md`, with a suggested priority:
 
 | Priority         | Items                                                                                                                                                                                          | Why                           |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
@@ -178,7 +180,6 @@ Nothing is scheduled. Every planned task is done. A new batch of work would star
 | Reliability      | **#18** DB down returns 500 instead of 503 + **#30** a slow layout when the DB is down; **#43** prune old sessions and sign-in attempts                                                        | Small, contained              |
 | Observability    | **#52** browser errors aren't tracked; **#53** a per-user limit on the test-error button                                                                                                       | Optional for the demo         |
 | Quality          | **#4** extend e2e page by page (tablet/desktop, dark mode); **#36** CI builds twice; **#10** decide on committing `graphify-out/`                                                              | CI time and coverage          |
-| UX               | **#24/#28** tab counts when a list fails; **#32** reject-dialog focus; **#35** "your" wording; **#37** a real-phone check                                                                      | Polish                        |
 | Data             | **#41** guard `tracks_balance` changes; **#47** email change = new person; **#48** DB backstop for the org chart; **#51** prorate mid-month rate changes; **#34** actor's role at the time     | Design decisions first        |
 | Real launch only | **#50** domain + email provider + paid tiers; **#54** load-test a real staging project; **#55** an email outbox with retries; **#56** email preferences; **#46** pre-created Supabase accounts | Not needed for a showcase     |
 

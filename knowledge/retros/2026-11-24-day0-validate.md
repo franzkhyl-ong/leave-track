@@ -876,3 +876,11 @@ overrides and cell widths at 320px, the global focus-visible style, every loadOr
 UTC month (matches getOrgStats), the false-0 fix and the policy table were confirmed. Fixed (both
 low): the policies page's phrase kept its old Sentry tag (`policy changes`); the handoff brief no
 longer names the Supabase project ref.
+
+## TASK-026 closed (2026-12-06)
+
+Merged as PR #13 (`66ed09e`, live). AC7 / #37 checked by the owner on an iPhone 15 in Safari: date
+picker, bottom nav above the home bar and Menu → Sign out worked on the old build; after the
+deploy, the status tabs show as a 2×2 grid with nothing cut off, and the reject dialog behaves.
+iOS opens the on-screen keyboard only when the user taps a field — the reason field's focus helps
+keyboard and VoiceOver users, phone users tap it as before. TASK-026 Done; #37 closed.

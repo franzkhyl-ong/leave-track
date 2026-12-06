@@ -64,9 +64,8 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                       | From     |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #37 | **Real-phone check of the TASK-016 mobile pass.** The e2e and /validate audit emulate iPhone-sized Chromium only. On a real iPhone (Safari) and an Android phone, with `npm run dev`: the native date picker on Request leave, the bottom nav clearing the home indicator (safe-area inset), and Menu → drawer → Sign out. | TASK-016 |
+| ID  | Item | From |
+| --- | ---- | ---- |
 
 ## Decisions pending
 
@@ -81,6 +80,7 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog    | TASK-026              |
 | #24   | My requests: tab counts come from SQL and a failed load shows no count (TASK-024); a test proves it                                                                | TASK-026              |
 | #28   | Approvals: a queue that fails to load shows its tab with no count, never a false 0                                                                                 | TASK-026              |
 | #32   | The reject dialog opens with focus in the reason field and returns focus to Reject                                                                                 | TASK-026              |
