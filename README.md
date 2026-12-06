@@ -272,6 +272,36 @@ insert into accrual_runs (period, balances_updated) values ('2027-11-01', 0), ('
 A row with `balances_updated = 0` and a `ran_at` long after its month is how such a decision shows
 in the ledger.
 
+## Prune job
+
+`GET`/`POST /api/jobs/prune` (TASK-031) deletes rows nothing reads any more, so three tables don't
+grow forever: sessions that expired or were revoked more than 30 days ago, sign-in attempts older
+than a day, and API rate-limit windows older than a day. It never touches a record — requests,
+decisions, audit, balances, policies, imports — and the app's database role can't delete those
+anyway (ADR-LeaveTrack-E004). Vercel Cron calls it daily at 18:00 UTC (02:00 in Manila), with the
+same `CRON_SECRET` as the accrual job; without it the job returns 503 and deletes nothing.
+
+### Prune: check and re-run
+
+**Is it healthy?** Vercel → **Logs**, search `prune`: "Prune job: old rows deleted", with the counts,
+once a day. A failed run is a Sentry issue (and an email). It has no Sentry Cron monitor — the free
+plan has one, and accrual keeps it — so a day it didn't run at all isn't alerted. That is harmless:
+the next run deletes everything that's due.
+
+**Re-run it** — safe at any time; a second run finds nothing to delete:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your-app>.vercel.app/api/jobs/prune
+```
+
+| Response                                                      | Meaning                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `{ "sessions": 3, "signInAttempts": 40, "apiRateLimits": 5 }` | Deleted that many rows. Zeros are normal on a quiet day.                             |
+| 500 `INTERNAL`                                                | The run failed and deleted nothing (one transaction). Read the Sentry issue, re-run. |
+| 503 "Prune job is not configured"                             | `CRON_SECRET` is missing in Vercel Production; add it and redeploy.                  |
+| 503 "LeaveTrack is temporarily unavailable…"                  | The Supabase project is paused or down: restore it. Nothing is lost by a missed day. |
+| 401                                                           | Wrong or missing secret.                                                             |
+
 ## Security
 
 Reviewed against the OWASP API Security Top 10 (2023) in

@@ -1099,3 +1099,59 @@ Two real misclassifications, fixed; outages now mean **failures to connect** onl
 - Accepted: the window isn't cleared early on recovery (up to 10 s to recover), and a report is
   claimed before it's sent (a failed send isn't retried for 5 minutes — as for every error since
   TASK-023).
+
+## TASK-031 decisions (product owner, 2026-12-06)
+
+All recommended: a separate daily cron (`/api/jobs/prune`, 18:00 UTC, 02:00 in Manila — Vercel
+Hobby allows 100 crons, daily) rather than piggybacking on accrual's call; `api_rate_limits` pruned
+too (its migration already promised it); no migration and no new index; one transaction, counts
+only. pg_cron was considered and rejected: it would run as the owner (around ADR-E004's app role)
+and can't report to Sentry.
+
+## TASK-031 apply notes
+
+- **Discovered during apply: Sentry Free has one cron monitor** (more need a paid plan's
+  pay-as-you-go budget; ADR-E005 already said "1 cron monitor"). The plan's `prune-job` monitor
+  wouldn't have worked. The owner chose **errors only**: a failed prune reaches Sentry through
+  `withErrorHandling` (an issue and an email); a missed day isn't alerted, and is harmless — the
+  next run deletes everything due. Accrual keeps the monitor, where a missed run changes balances.
+  AC3 in the CSV now says so; ADR-E005 has an amendment. Lesson: check a free tier's limits at
+  plan time, not apply time — the evaluate step checked Vercel's but not Sentry's.
+- **AC2 needed no migration**: DELETE on `sessions`, `sign_in_attempts` (TASK-021) and
+  `api_rate_limits` (TASK-027) was granted ahead of time. The app-role test now proves the job runs
+  as the role, that DELETE is granted on exactly those three tables, and that deleting from
+  balances, policies, leave types and the accrual ledger is refused too (it already covered
+  requests, audit, users, imports and policy changes).
+- The caller check moved from the accrual route to `lib/api/cron.ts` (`assertCronCaller`), shared
+  by both jobs; accrual's messages and behaviour are unchanged.
+- No index on `expires_at` / `attempted_at`: the prune scans three small tables once a day (a few
+  hundred staff), while an index would cost every sign-in a write.
+
+## TASK-031 VALIDATE (2026-12-06)
+
+- AC1–AC3 pass. The production build against real Postgres, as `leavetrack_app`: no token or a
+  wrong one → 401 (logged without the token); with the token, the first run deleted exactly the
+  old rows (2 sessions, 1 attempt, 1 window) and kept a live session, a 5-minute-old attempt and
+  every record (audit and request counts unchanged); a second run deleted nothing; a cross-site
+  POST with the token works (origin-exempt, like accrual); PUT → 405; the response is `no-store`
+  with the API's `default-src 'none'` CSP.
+- Mutation check: 21 breakages, 20 caught. **Missed: removing the cron from `vercel.json`** —
+  nothing read it. `api-routes.test.ts` now pins both schedules, checks every cron path is a
+  listed, public, origin-exempt GET route, and that accrual's Sentry monitor expects the run when
+  Vercel sends it. 4 more `vercel.json` breakages, all caught.
+- Not tested: that the three deletes are atomic (one `sql.begin`) — by review.
+- Backlog: #43 closed; #60 added (a missing prune run isn’t alerted — real launch only). Pattern 8o
+  added.
+
+## TASK-031 code review (2026-12-06)
+
+No correctness or security defects: no live session or counted row can be pruned (cut-offs far
+past the 15-minute and 60-minute windows; claims take advisory locks, the prune none), the shared
+cron check is unchanged in behaviour for accrual. Four small notes:
+
+- A deleted row was declared under the test's "Kept:" comment — moved above it.
+- The app-role DELETE check read `information_schema`, which only shows grants made by enabled
+  roles — it now asks Postgres (`has_table_privilege`), whoever granted it.
+- "Never checks in" was asserted in `afterEach` (a failure blamed the wrong phase) — now in each test.
+- Accepted: the prune's filters have no leading-column index (a daily sequential scan of three
+  small tables); already noted under apply.

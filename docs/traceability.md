@@ -29,7 +29,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | BRD constraint / NFR | "800 concurrent staff without degradation" | TASK-024; TASK-030 (an outage degrades to a clear page, not a hang) | `docs/perf/TASK-024-load-test.md` (p95 13 ms locally, ~130–150 ms live); e2e `outage.spec.ts` |
 | PRD NFR | "p95 under 500 ms for balance and request-list endpoints" | TASK-024 | the same report |
 | PRD NFR | "Authenticated session; scoping enforced server-side, never client-side only" | TASK-013/014 (scope in SQL), TASK-019, TASK-027, TASK-028 | AGENTS.md rule 1, `db/team-queue`, `proxy`, grant matrix |
-| BRD constraint | "3-year minimum retention on approval records" | TASK-010 (no hard deletes), TASK-021 (the app can't delete) | `no-hard-delete`, `db/schema`, `db/app-role` |
+| BRD constraint | "3-year minimum retention on approval records" | TASK-010 (no hard deletes), TASK-021 (the app can't delete), TASK-031 (the daily prune touches only sessions, sign-in attempts and rate-limit windows) | `no-hard-delete`, `db/schema`, `db/app-role` (DELETE on exactly those three), `db/prune` (records untouched) |
 | BRD risk | "A manager seeing another team's requests is a data-exposure incident" | TASK-013/014, then EPIC-3 security: TASK-027, 028, 029 | the tests above, plus OWASP reviews (TASK-028) |
 | BRD risk | "If accrual logic is wrong, every employee's balance is wrong" | TASK-017 (idempotent ledger), TASK-023 (alerts, catch-up) | `db/accrual`, ADR-E002 amendments, Sentry cron monitor |
 | BRD problem | "Managers report being blindsided by approvals they never saw" | TASK-013 (queue + badge), TASK-025 (email) | `db/notifications`, `mailer`, ADR-E006 |
@@ -42,7 +42,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | Standard | Where | What it decides |
 | --- | --- | --- |
 | **OWASP API Security Top 10 (2023)** | TASK-027 (API4: unrestricted resource consumption), TASK-028 (a route-by-route review: `docs/security/owasp-api-top10.md`) | Rate limits, injection, cross-site requests, body and input limits, headers |
-| **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP: `csp`, `proxy`, e2e sweep and injected-script tests), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned |
+| **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP: `csp`, `proxy`, e2e sweep and injected-script tests), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned (`db/prune`, `prune-api`, `cron-auth`) |
 | **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 | Contrast, focus, 40 px targets, labels; checked with axe |
 | **Conventional Commits, protected `main`, CI gates** | Every task | A reviewable history: one task per PR, tests before merge |
 

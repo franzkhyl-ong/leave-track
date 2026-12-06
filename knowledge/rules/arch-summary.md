@@ -74,14 +74,15 @@ audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
 
 ## API Design (selected)
 
-| Method | Route                            | Auth          | Notes                                                          |
-| ------ | -------------------------------- | ------------- | -------------------------------------------------------------- |
-| POST   | /api/leave-requests              | Employee      | US-01. Validates date range server-side (AC2).                 |
-| GET    | /api/leave-requests?scope=mine   | Employee      | US-02 balance context.                                         |
-| GET    | /api/leave-requests?scope=team   | Manager       | US-04 — server-side filter on `manager_id`, never client-side. |
-| POST   | /api/leave-requests/:id/decision | Manager       | US-03. 403 if requester is not a direct report (AC3).          |
-| GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
-| POST   | /api/jobs/accrual                | System (cron) | US-07. Idempotent — see ADR-LeaveTrack-E002.                   |
+| Method | Route                            | Auth          | Notes                                                           |
+| ------ | -------------------------------- | ------------- | --------------------------------------------------------------- |
+| POST   | /api/leave-requests              | Employee      | US-01. Validates date range server-side (AC2).                  |
+| GET    | /api/leave-requests?scope=mine   | Employee      | US-02 balance context.                                          |
+| GET    | /api/leave-requests?scope=team   | Manager       | US-04 — server-side filter on `manager_id`, never client-side.  |
+| POST   | /api/leave-requests/:id/decision | Manager       | US-03. 403 if requester is not a direct report (AC3).           |
+| GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.   |
+| POST   | /api/jobs/accrual                | System (cron) | US-07. Idempotent — see ADR-LeaveTrack-E002.                    |
+| POST   | /api/jobs/prune                  | System (cron) | TASK-031. Deletes old sessions and sign-in rows; never records. |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
 
@@ -96,6 +97,7 @@ Error format: `{ success: false, error: { code, message } }` on every non-2xx re
 
 - Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct).
 - Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual`.
+- Daily prune job (TASK-031) hits `/api/jobs/prune`: old sessions, sign-in attempts and rate-limit windows.
 
 ## Open Questions
 

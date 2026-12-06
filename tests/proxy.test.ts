@@ -51,10 +51,11 @@ describe('proxy route guard', () => {
     });
   });
 
-  it('lets the accrual job through without a cookie (its handler checks CRON_SECRET), and nothing else under /api/jobs', async () => {
-    const job = await proxy(request('/api/jobs/accrual'));
-    expect(job.headers.get('x-middleware-next')).toBe('1');
-    for (const path of ['/api/jobs/other', '/api/jobs/accrual-x']) {
+  it('lets the scheduled jobs through without a cookie (their handlers check CRON_SECRET), and nothing else under /api/jobs', async () => {
+    for (const path of ['/api/jobs/accrual', '/api/jobs/prune']) {
+      expect((await proxy(request(path))).headers.get('x-middleware-next')).toBe('1');
+    }
+    for (const path of ['/api/jobs/other', '/api/jobs/accrual-x', '/api/jobs/prune-x']) {
       const response = await proxy(request(path));
       expect(response.status).toBe(401);
       expect((await response.json()).error.code).toBe('UNAUTHORIZED');

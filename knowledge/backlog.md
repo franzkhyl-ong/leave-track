@@ -11,18 +11,17 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-030). Next: #60.
+Last updated: 2026-12-06 (TASK-031). Next: #61.
 
 ## Scheduled with a task
 
 EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) schedules these; each stays in its section below
 until its task closes it:
 
-| Task     | Items   | What                                    |
-| -------- | ------- | --------------------------------------- |
-| TASK-031 | #43     | Prune old sessions and sign-in attempts |
-| TASK-032 | #52     | Track browser errors (optional)         |
-| TASK-033 | #4, #36 | Wider e2e coverage and a faster CI      |
+| Task     | Items   | What                               |
+| -------- | ------- | ---------------------------------- |
+| TASK-032 | #52     | Track browser errors (optional)    |
+| TASK-033 | #4, #36 | Wider e2e coverage and a faster CI |
 
 ## Security & hardening
 
@@ -33,18 +32,18 @@ until its task closes it:
 
 ## Reliability & operations
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                                                                   | From           |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| #52 | **Browser errors aren't tracked.** Only server errors reach Sentry (ADR-E005). A client component that throws shows Next's error boundary and nobody hears of it. A real launch would add the browser SDK (with source maps and a CSP `connect-src` for Sentry's ingest host), scrubbing like the server reporter.                                                     | TASK-023       |
-| #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                                   | TASK-023       |
-| #54 | **Load-test a real staging project before a real launch.** TASK-024 measured a local production build (p95 13 ms at 800 staff); Vercel cold starts and Supabase Free's pooler client limit (5 connections per instance × instances) weren't measured. With a staging Supabase + Vercel project, run `tests/load/scenario.js` against it and size the pool to the plan. | TASK-024       |
-| #55 | **A failed notification email is lost.** Emails are sent once, after the response (ADR-E006); Gmail being down means no email (the action itself is safe, and the in-app queue shows it). A real launch: a `notifications` outbox row written in the action's transaction, sent and retried by a job.                                                                  | TASK-025       |
-| #56 | **Nobody can turn notification emails off.** Everyone gets both emails. Add a per-person preference (and a digest for HR) if a real organisation wants it.                                                                                                                                                                                                             | TASK-025       |
-| #43 | **Prune old sessions and sign-in attempts.** `sessions` and `sign_in_attempts` grow without bound. Neither is a decision record (BR-04 doesn't apply): a scheduled job (like accrual) can delete expired/revoked sessions after 30 days and attempts after 1 day. Needs a delete path the no-delete guards don't cover (they don't: these tables have none).           | TASK-019       |
-| #57 | **A low `minimatch` advisory in dev tooling** (GHSA-3924-r96c-gp9w, via the ESLint plugins). Production dependencies are clean and CI audits at `high`, so nothing is blocked. `npm audit fix` updates the lockfile only — do it as its own `chore:` PR and run every gate.                                                                                            | TASK-027 apply |
-| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                                       | Day 0          |
-| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                               | TASK-010       |
-| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness.                                                                                                                   | TASK-016       |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                   | From           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| #52 | **Browser errors aren't tracked.** Only server errors reach Sentry (ADR-E005). A client component that throws shows Next's error boundary and nobody hears of it. A real launch would add the browser SDK (with source maps and a CSP `connect-src` for Sentry's ingest host), scrubbing like the server reporter.                                                                                     | TASK-023       |
+| #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                                                                   | TASK-023       |
+| #54 | **Load-test a real staging project before a real launch.** TASK-024 measured a local production build (p95 13 ms at 800 staff); Vercel cold starts and Supabase Free's pooler client limit (5 connections per instance × instances) weren't measured. With a staging Supabase + Vercel project, run `tests/load/scenario.js` against it and size the pool to the plan.                                 | TASK-024       |
+| #55 | **A failed notification email is lost.** Emails are sent once, after the response (ADR-E006); Gmail being down means no email (the action itself is safe, and the in-app queue shows it). A real launch: a `notifications` outbox row written in the action's transaction, sent and retried by a job.                                                                                                  | TASK-025       |
+| #56 | **Nobody can turn notification emails off.** Everyone gets both emails. Add a per-person preference (and a digest for HR) if a real organisation wants it.                                                                                                                                                                                                                                             | TASK-025       |
+| #60 | **A prune run that never happens isn't alerted.** Sentry Free has one cron monitor and accrual keeps it (ADR-E005 amendment, TASK-031): a _failed_ prune is an issue and an email, a _missing_ one is silent. Harmless — nothing is lost, and the next run deletes what's due — but on a paid plan give `/api/jobs/prune` its own monitor (`checkIn` would take the monitor's name). Real launch only. | TASK-031       |
+| #57 | **A low `minimatch` advisory in dev tooling** (GHSA-3924-r96c-gp9w, via the ESLint plugins). Production dependencies are clean and CI audits at `high`, so nothing is blocked. `npm audit fix` updates the lockfile only — do it as its own `chore:` PR and run every gate.                                                                                                                            | TASK-027 apply |
+| #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                                                                       | Day 0          |
+| #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                                                               | TASK-010       |
+| #36 | **CI builds the app twice.** The `quality` job runs `npm run build`, and the `e2e` job builds again in Playwright's `webServer`. Share the `.next` output as an artifact, or move the build into the `e2e` job only. Costs CI time, not correctness.                                                                                                                                                   | TASK-016       |
 
 ## Testing
 
@@ -86,6 +85,7 @@ until its task closes it:
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
 | #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog    | TASK-026              |
+| #43   | Daily prune (`/api/jobs/prune`): sessions expired or revoked over 30 days ago, sign-in attempts and rate-limit windows over a day old; nothing else is deletable   | TASK-031              |
 | #18   | Database unreachable → 503 with Retry-After, not 500: `isDatabaseUnavailable()` by code (incl. the paused pooler's XX000) in `withErrorHandling` and the proxy     | TASK-030              |
 | #30   | Outage pages fail fast: one attempt (3 s connect timeout), then 10 s of instant failures; the proxy shows `/unavailable`, the layout falls back to it              | TASK-030              |
 | #2    | Nonce-based CSP: a fresh nonce per request from `proxy.ts`, no `'unsafe-inline'` in `script-src`, every page rendered per request (TASK-029)                       | TASK-029              |

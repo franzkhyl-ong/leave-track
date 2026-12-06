@@ -63,6 +63,8 @@ auditable, 3-year-retained decision record.
    least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).
 2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
+   The only rows ever deleted are in `sessions`, `sign_in_attempts` and `api_rate_limits` — not
+   records — by the daily prune job (`/api/jobs/prune`, `lib/data/prune.ts`, TASK-031).
 3. **Every decision writes an `audit_log` row** in the same transaction as the status change.
 4. **One error format**: every non-2xx API response is
    `{ "success": false, "error": { "code": "<ErrorCode>", "message": "<safe text>" } }`;
@@ -90,6 +92,9 @@ auditable, 3-year-retained decision record.
 
 ## Backend standards
 
+- A scheduled job (Vercel Cron) checks its caller with `assertCronCaller()` (`lib/api/cron.ts`,
+  `CRON_SECRET`), and is listed in `vercel.json`, `PUBLIC_PATHS` and `lib/api/routes.ts`. Sentry
+  Free has one cron monitor, and accrual has it; other jobs report failures through `withErrorHandling`.
 - Wrap every route handler in `withErrorHandling()` (`lib/api/handler.ts`). Throw `AppError`
   for expected failures; unexpected errors are logged and returned as `INTERNAL`.
 - Validate every input with zod at the boundary. Share schemas with the UI (`lib/validation/`).

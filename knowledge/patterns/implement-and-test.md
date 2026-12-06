@@ -114,6 +114,13 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    outage is recognised, and a near miss (a wrong password, another `XX000`) still fails loudly —
    and run the production build against the fake to see pages, status codes and error reports
    together (TASK-030).
+   8o. **Pin deployment config in a test, and check every free tier's limits at plan time.** A
+   setting only the platform reads (`vercel.json` crons) is untested by default: deleting the prune
+   cron broke nothing in CI. Read the file in a test and check it against the code that depends on
+   it — each cron is a listed, public, origin-exempt route; the Sentry monitor expects the run when
+   Vercel sends it. And when a plan adds a second of anything on a free tier (a cron, a monitor, a
+   project), check that service's limit before `/apply`: Vercel allowed the second cron, Sentry
+   Free didn't allow the second monitor (TASK-031).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

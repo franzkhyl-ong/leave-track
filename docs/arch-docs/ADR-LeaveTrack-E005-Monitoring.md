@@ -39,6 +39,11 @@ server.
    `5 0 * * *` UTC, 60-minute margin for Vercel Hobby, failure threshold 1), so Sentry creates it on
    the first run. The code is the source of truth for these settings: they're re-sent with every
    check-in, so edits in Sentry's UI are overwritten. A failed run alerts at once; no check-in by about 01:05 UTC alerts within the day.
+   *Amendment (TASK-031):* the daily prune job (`/api/jobs/prune`) has **no** cron monitor. The
+   Developer plan includes one (more need a paid plan's pay-as-you-go budget), and it stays on
+   accrual, where a missed run matters: it changes balances. A failed prune is still reported (an
+   issue and an email, through `withErrorHandling`); a missed one changes nothing, since the next
+   run deletes everything that's due. A real launch on a paid plan would give it a monitor too.
 5. **Missed months are caught up** by the next successful run (ADR-E002 amendment 6), and reported
    as a warning.
 6. **A test error for HR** (`POST /api/ops/test-error`, a button on HR's dashboard) goes through the
