@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from '@/lib/auth/access';
 import { AppError } from '@/lib/api/errors';
@@ -16,7 +17,7 @@ vi.mock('@/lib/data/sessions', () => ({ findSession }));
 const captureError = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/monitoring/sentry', () => ({ captureError }));
 
-const { proxy } = await import('@/proxy');
+const { proxy, config } = await import('@/proxy');
 
 function request(path: string, token?: string, cookieName = SESSION_COOKIE) {
   const req = new NextRequest(new URL(path, 'http://localhost:3000'));
@@ -220,5 +221,18 @@ describe('API request checks (TASK-028)', () => {
       403,
     );
     expect((await api('/api/jobs/accrual', { headers: foreign, role: null })).status).not.toBe(403);
+  });
+});
+
+describe('the proxy matcher (TASK-028 code review)', () => {
+  it.each(['/api/audit/x.png', '/api/leave-requests/a.svg/decision', '/api/health', '/dashboard'])(
+    'runs the proxy for %s',
+    (url) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+    },
+  );
+
+  it.each(['/_next/static/chunk.js', '/icon.svg', '/images/logo.png'])('skips %s', (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });
 });

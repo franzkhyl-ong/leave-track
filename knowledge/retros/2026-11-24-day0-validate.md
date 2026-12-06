@@ -972,3 +972,20 @@ real Postgres; a route inventory with 405 + Allow, checked against the files; th
   inventory, the policies cap lifted). 16 caught at once; the policies cap had no test — added, now
   caught.
 - Backlog: #17 closed. The handoff brief is up to date for TASK-027/028.
+
+## TASK-028 code review (2026-12-06)
+
+No high or critical findings. Fixed:
+
+- **The proxy skipped API paths that end like a file** (`/api/audit/x.png`): the static-asset
+  exclusion in the matcher applied to `/api` too. Harmless today (that route re-checks HR and the
+  UUID), but a future write route would have lost the origin check. `/api/:path*` is now always
+  matched, tested with Next's `unstable_doesMiddlewareMatch`.
+- The body-cap test now proves reading **stops** near the cap (it pulls ~17 of 1,000 chunks), not
+  just that 413 is thrown.
+- The route-inventory test now sees `export function` and `export { … }` methods too.
+- **Docs said more than the code does:** the SQL lint rule catches the direct forms only (a string
+  built earlier and passed by name isn't caught), API7 is proven by review rather than a test, and
+  a policy change's `userId` is the employee being changed, legitimately in the body. Reworded;
+  `Allow` before sign-in noted as accepted.
+- Mutation-checked: removing the matcher entry, and adding a function-style `DELETE`, each fail a test.

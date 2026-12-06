@@ -160,7 +160,8 @@ auditable, 3-year-retained decision record.
   answers other methods with 405 and refuses cross-site writes (403). Read bodies only through
   `readJson` / `readForm` (`lib/api/body.ts`) with a cap; build body schemas with `bodyObject`
   (unknown fields → 400) and give every text field a maximum. No `.unsafe()` or string-built SQL
-  in app code — a lint rule enforces it.
+  in app code — a lint rule catches `.unsafe()` and a template or `+` passed straight to
+  `sql(…)`/`tx(…)`, not a string built earlier and passed by name, so review still matters.
 
 ## Git conventions
 

@@ -6,12 +6,13 @@ import { AppError } from '@/lib/api/errors';
 /** TASK-028 AC4 — request bodies are read with a size cap, counted as they arrive (#17). */
 
 /** A body of `count` chunks, served one at a time as the reader asks — like a slow upload. */
-function streamOf(chunks: number[], chunkBytes = 1024) {
+function streamOf(chunks: number[], chunkBytes = 1024, pulled = { count: 0 }) {
   let sent = 0;
   return new ReadableStream<Uint8Array>({
     pull(controller) {
       if (sent < chunks.length) {
         sent += 1;
+        pulled.count = sent;
         controller.enqueue(new Uint8Array(chunkBytes).fill(0x20));
       } else {
         controller.close();
@@ -49,9 +50,15 @@ describe('readBytes', () => {
     expect(error.message).toBe('The request is too large (the limit is 16 KB)');
   });
 
-  it('stops a body with no length (chunked) once it passes the cap', async () => {
-    const error = await failure(readBytes(request(streamOf(Array(40).fill(0))), 16 * 1024));
+  it('stops a body with no length (chunked) once it passes the cap — reading no further', async () => {
+    const pulled = { count: 0 };
+    const error = await failure(
+      readBytes(request(streamOf(Array(1000).fill(0), 1024, pulled)), 16 * 1024),
+    );
     expect(error.code).toBe('PAYLOAD_TOO_LARGE');
+    // 17 chunks cross the 16 KB cap; the stream may queue a couple ahead, never the 1,000.
+    expect(pulled.count).toBeGreaterThanOrEqual(17);
+    expect(pulled.count).toBeLessThan(25);
   });
 
   it('stops a body whose Content-Length lies', async () => {

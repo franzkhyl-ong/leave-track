@@ -28,11 +28,26 @@ const onDisk = Object.fromEntries(
         .slice(0, -1)
         .map((segment) => segment.replace(/^\[(.+)\]$/, ':$1'))
         .join('/');
+    const source = readFileSync(file, 'utf8');
+    // `export const GET =`, `export (async) function GET`, and `export { GET }` / `{ x as GET }`.
+    const declared = source.matchAll(
+      /export\s+(?:const|(?:async\s+)?function)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/g,
+    );
+    const listed = [...source.matchAll(/export\s*\{([^}]*)\}/g)].flatMap((match) =>
+      (match[1] ?? '').split(',').map(
+        (name) =>
+          name
+            .trim()
+            .split(/\s+as\s+/)
+            .pop() ?? '',
+      ),
+    );
     const methods = [
-      ...readFileSync(file, 'utf8').matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g),
-    ]
-      .map((match) => match[1])
-      .sort();
+      ...new Set([
+        ...[...declared].map((match) => match[1]),
+        ...listed.filter((name) => /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(name)),
+      ]),
+    ].sort();
     return [path, methods];
   }),
 );

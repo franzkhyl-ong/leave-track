@@ -84,5 +84,8 @@ export const config = {
   matcher: [
     // Everything except Next internals and static assets.
     '/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)',
+    // Every API path, even one ending like a file (/api/audit/x.png) — the API checks never skip
+    // a route (code review, TASK-028).
+    '/api/:path*',
   ],
 };
