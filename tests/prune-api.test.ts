@@ -50,8 +50,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // The free plan's one cron monitor is accrual's: the prune job never checks in.
-  expect(monitoring.checkIn).not.toHaveBeenCalled();
   vi.unstubAllEnvs();
   resetDatabaseAvailability();
 });
@@ -67,6 +65,7 @@ describe('/api/jobs/prune', () => {
     });
     expect(pruneStaleRows).not.toHaveBeenCalled();
     expect(monitoring.captureError).toHaveBeenCalledOnce(); // the 503 is reported
+    expect(monitoring.checkIn).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -99,6 +98,8 @@ describe('/api/jobs/prune', () => {
       expect(await response.json()).toEqual({ success: true, data: RESULT });
       expect(pruneStaleRows).toHaveBeenCalledTimes(1);
       expect(monitoring.captureError).not.toHaveBeenCalled();
+      // The free plan's one cron monitor is accrual's: the prune job never checks in.
+      expect(monitoring.checkIn).not.toHaveBeenCalled();
     },
   );
 
@@ -112,6 +113,7 @@ describe('/api/jobs/prune', () => {
       message: 'Something went wrong. Please try again.',
     });
     expect(monitoring.captureError).toHaveBeenCalledOnce();
+    expect(monitoring.checkIn).not.toHaveBeenCalled();
   });
 
   it('answers a database outage with 503 and Retry-After, and reports it (TASK-030)', async () => {
@@ -124,5 +126,6 @@ describe('/api/jobs/prune', () => {
     expect(response.headers.get('retry-after')).toBe('30');
     expect((await response.json()).error.code).toBe('SERVICE_UNAVAILABLE');
     expect(monitoring.captureError).toHaveBeenCalledOnce();
+    expect(monitoring.checkIn).not.toHaveBeenCalled();
   });
 });

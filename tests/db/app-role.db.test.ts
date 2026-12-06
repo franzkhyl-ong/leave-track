@@ -181,11 +181,13 @@ describe('TASK-021 AC3 — it can’t switch off a guard', () => {
       values ('maya.santos@example.com', 'send', true, 'app-role-prune', now() - interval '2 days')`;
     const result = await pruneStaleRows(app);
     expect(result.signInAttempts).toBeGreaterThanOrEqual(1);
-    // DELETE is granted on exactly these three (the matrix above pins it), and nowhere else.
+    // The role may delete from exactly these three tables, and nowhere else — asked of Postgres
+    // itself, whoever granted it (information_schema only shows grants by enabled roles).
     const deletable = await db.sql<{ table: string }[]>`
-      select table_name as table from information_schema.role_table_grants
-      where grantee = ${APP_ROLE} and table_schema = 'public' and privilege_type = 'DELETE'
-      order by table_name`;
+      select c.relname as table from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r'
+        and has_table_privilege(${APP_ROLE}, c.oid, 'DELETE')
+      order by c.relname`;
     expect(deletable.map((row) => row.table)).toEqual([
       'api_rate_limits',
       'sessions',

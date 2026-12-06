@@ -1142,3 +1142,16 @@ and can't report to Sentry.
 - Not tested: that the three deletes are atomic (one `sql.begin`) — by review.
 - Backlog: #43 closed; #60 added (a missing prune run isn’t alerted — real launch only). Pattern 8o
   added.
+
+## TASK-031 code review (2026-12-06)
+
+No correctness or security defects: no live session or counted row can be pruned (cut-offs far
+past the 15-minute and 60-minute windows; claims take advisory locks, the prune none), the shared
+cron check is unchanged in behaviour for accrual. Four small notes:
+
+- A deleted row was declared under the test's "Kept:" comment — moved above it.
+- The app-role DELETE check read `information_schema`, which only shows grants made by enabled
+  roles — it now asks Postgres (`has_table_privilege`), whoever granted it.
+- "Never checks in" was asserted in `afterEach` (a failure blamed the wrong phase) — now in each test.
+- Accepted: the prune's filters have no leading-column index (a daily sequential scan of three
+  small tables); already noted under apply.

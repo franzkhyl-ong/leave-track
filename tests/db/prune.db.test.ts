@@ -72,10 +72,10 @@ describe('AC1: sessions', () => {
   it('deletes sessions expired or revoked more than 30 days ago — and keeps every other one', async () => {
     const expiredLongAgo = await session('31 days 8 hours', '-31 days');
     const revokedLongAgo = await session('40 days', '-39 days 16 hours', '31 days');
+    const revoked31DaysAgoNotExpired = await session('31 days 1 hour', '1 hour', '31 days');
     // Kept:
     const expired29DaysAgo = await session('29 days 8 hours', '-29 days');
     const revokedYesterday = await session('2 days', '-1 day 16 hours', '1 day');
-    const revoked31DaysAgoNotExpired = await session('31 days 1 hour', '1 hour', '31 days');
     const { token } = await createSession(USER_IDS.maya, sql); // a live one
 
     const result = await pruneStaleRows(sql);
