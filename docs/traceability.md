@@ -1,0 +1,64 @@
+# Traceability — from requirements to evidence
+
+How every piece of LeaveTrack traces back to a reason: **BRD → PRD → epic → task → ADR → tests**.
+Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, the task lists in
+`docs/dev-tasks/` (each row's `user_story` column names its source), the ADRs in
+`docs/arch-docs/`, and the history in `knowledge/retros/`.
+
+> **In one line:** EPIC-1 builds what the BRD and PRD ask for; EPIC-2 meets their constraints and
+> non-functional requirements in production; EPIC-3 hardens the risks they name, using recognised
+> standards (OWASP, WCAG) for the *how* — and its items were found by the workflow itself.
+
+## 1. Business requirements → stories → tasks → evidence
+
+| BRD | PRD | Built in | Decisions | Evidence (tests) |
+| --- | --- | --- | --- | --- |
+| **BR-01** Submit a leave request | US-01 | TASK-011; TASK-025 (the manager is emailed) | ADR-E006 | `leave-request-form`, `leave-requests-api`, `validation-and-dates`, `db/leave-requests`, `notifications-*`, `db/notifications` |
+| **BR-02** Scoped manager approval | US-03, US-04 | TASK-013, TASK-014; hardened by TASK-019, TASK-021, TASK-027–029 | ADR-E001, E003, E004 | `db/team-queue`, `db/decisions`, `decision-api`, `proxy`, `access`, `db/app-role` (grant matrix), `db/sessions` |
+| **BR-03** Self-service balance | US-02 | TASK-012; TASK-024 (paging) | — | `db/my-leave`, e2e balance page |
+| **BR-04** Auditable record, 3-year retention | US-05 | TASK-015; TASK-022 (`policy_changes`); TASK-024 (paging, no cap) | ADR-E004 (non-owner role) | `db/audit`, `no-hard-delete`, `db/schema` (delete/truncate/update guards), `db/policies` |
+| **BR-05** Usable on a phone (30% have no laptop) | US-06 | TASK-016; TASK-026; TASK-033 | — | `e2e/mobile.spec.ts` (320/375 px, 40 px targets, axe), a 130-page audit per UI task, an iPhone 15 check |
+| **BR-06** Automatic monthly accrual | US-07 | TASK-017; TASK-022 (HR sets rates); TASK-023 (missed months, alerts) | ADR-E002, E005 | `db/accrual` (idempotency, forced race, catch-up), `accrual-api`, `db/policies` |
+| **BR-07** Independent leave types | US-08 | TASK-018 | — | `db/leave-requests`, `db/decisions`, `db/my-leave`, `db/accrual`, `db/schema` (`guard_balance_type`) |
+
+## 2. Constraints, non-functional requirements and risks → tasks
+
+| Source | What it says | Answered by | Evidence |
+| --- | --- | --- | --- |
+| BRD constraint | "Must be in production before the Q3 compliance audit" | EPIC-2: TASK-019 (real sign-in), TASK-021 (production) | ADR-E003, ADR-E004, `docs/runbook-production.md`, live site |
+| BRD constraint / NFR | "800 concurrent staff without degradation" | TASK-024; TASK-030 | `docs/perf/TASK-024-load-test.md` (p95 13 ms locally, ~130–150 ms live) |
+| PRD NFR | "p95 under 500 ms for balance and request-list endpoints" | TASK-024 | the same report |
+| PRD NFR | "Authenticated session; scoping enforced server-side, never client-side only" | TASK-013/014 (scope in SQL), TASK-019, TASK-027, TASK-028 | AGENTS.md rule 1, `db/team-queue`, `proxy`, grant matrix |
+| BRD constraint | "3-year minimum retention on approval records" | TASK-010 (no hard deletes), TASK-021 (the app can't delete) | `no-hard-delete`, `db/schema`, `db/app-role` |
+| BRD risk | "A manager seeing another team's requests is a data-exposure incident" | TASK-013/014, then EPIC-3 security: TASK-027, 028, 029 | the tests above, plus OWASP reviews (TASK-028) |
+| BRD risk | "If accrual logic is wrong, every employee's balance is wrong" | TASK-017 (idempotent ledger), TASK-023 (alerts, catch-up) | `db/accrual`, ADR-E002 amendments, Sentry cron monitor |
+| BRD problem | "Managers report being blindsided by approvals they never saw" | TASK-013 (queue + badge), TASK-025 (email) | `db/notifications`, `mailer`, ADR-E006 |
+| BRD assumptions | ~800 staff, each with one manager; leave policies configured by HR | TASK-020 (staff import), TASK-022 (policy editing) | `db/staff-import`, `db/policies` |
+| ADR-E001 | Mock sign-in "must never ship past the scaffold stage" | TASK-019 | ADR-E003, `sign-in`, `auth-hardening`, `db/sessions` |
+| ADR-E004 | Free tiers: Supabase pauses an idle project | TASK-023 (catch-up), TASK-030 | ADR-E002 amendment 6 |
+
+## 3. Standards applied (the *how*, where the BRD/PRD stay general)
+
+| Standard | Where | What it decides |
+| --- | --- | --- |
+| **OWASP API Security Top 10 (2023)** | TASK-027 (API4: unrestricted resource consumption), TASK-028 (a route-by-route review) | Rate limits, injection, cross-site requests, body and input limits, headers |
+| **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned |
+| **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 | Contrast, focus, 40 px targets, labels; checked with axe |
+| **Conventional Commits, protected `main`, CI gates** | Every task | A reviewable history: one task per PR, tests before merge |
+
+## 4. Where each epic's work came from
+
+| Epic | Driven by | Recorded in |
+| --- | --- | --- |
+| **EPIC-1** — leave requests and approvals | BR-01–BR-07 → US-01–US-08 | `epic-1-leave-request-tasks.csv`, ADR-E001/E002, ARCH |
+| **EPIC-2** — production readiness | BRD constraints (Q3, 800 staff, retention), PRD NFRs, ADR-E001's "never ship mock auth", BRD assumptions | `epic-2-production-readiness-tasks.csv`, ADR-E003–E006, runbook, perf report |
+| **EPIC-3** — polish and hardening | BRD risks + NFRs, OWASP and WCAG for the *how*, and the backlog the workflow built itself | `epic-3-polish-tasks.csv`, `knowledge/backlog.md` |
+
+## 5. How the process feeds itself
+
+Every task runs **evaluate → plan → apply → validate**, then a code review. Anything a validation
+or review finds but doesn't fix gets a permanent ID in `knowledge/backlog.md` with where it came
+from (e.g. #45 "anyone can lock a colleague out of sign-in" — from TASK-019's code review). EPIC-3
+turns those IDs into tasks, and each task closes them by ID. The retro
+(`knowledge/retros/2026-11-24-day0-validate.md`) records, per task, the decisions, what validation
+proved (including deliberately broken code that the tests caught), and what review fixed.

@@ -20,6 +20,7 @@ auditable, 3-year-retained decision record.
 | Coding standards (full)                   | `knowledge/rules/coding-standards.md`           |
 | Backlog (open items, by ID)               | `knowledge/backlog.md`                          |
 | Retros (history per task)                 | `knowledge/retros/`                             |
+| Traceability (BRD → task → tests)         | `docs/traceability.md`                          |
 
 ## Stack
 

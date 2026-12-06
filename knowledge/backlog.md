@@ -11,11 +11,22 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-026). Next: #57.
+Last updated: 2026-12-06 (EPIC-3 planned). Next: #57.
 
 ## Scheduled with a task
 
-EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
+EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) schedules these; each stays in its section below
+until its task closes it:
+
+| Task     | Items                  | What                                       |
+| -------- | ---------------------- | ------------------------------------------ |
+| TASK-027 | #45, #17 (rate limits) | Sign-in and API abuse limits               |
+| TASK-028 | #17 (body size)        | API hardening against the OWASP API Top 10 |
+| TASK-029 | #2                     | Stricter Content-Security-Policy (nonces)  |
+| TASK-030 | #18, #30               | Graceful database outage                   |
+| TASK-031 | #43                    | Prune old sessions and sign-in attempts    |
+| TASK-032 | #52                    | Track browser errors (optional)            |
+| TASK-033 | #4, #36                | Wider e2e coverage and a faster CI         |
 
 ## Security & hardening
 
@@ -64,9 +75,8 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                       | From     |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #37 | **Real-phone check of the TASK-016 mobile pass.** The e2e and /validate audit emulate iPhone-sized Chromium only. On a real iPhone (Safari) and an Android phone, with `npm run dev`: the native date picker on Request leave, the bottom nav clearing the home indicator (safe-area inset), and Menu → drawer → Sign out. | TASK-016 |
+| ID  | Item | From |
+| --- | ---- | ---- |
 
 ## Decisions pending
 
@@ -81,6 +91,7 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog    | TASK-026              |
 | #24   | My requests: tab counts come from SQL and a failed load shows no count (TASK-024); a test proves it                                                                | TASK-026              |
 | #28   | Approvals: a queue that fails to load shows its tab with no count, never a false 0                                                                                 | TASK-026              |
 | #32   | The reject dialog opens with focus in the reason field and returns focus to Reject                                                                                 | TASK-026              |
