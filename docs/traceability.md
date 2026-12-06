@@ -17,7 +17,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | **BR-02** Scoped manager approval | US-03, US-04 | TASK-013, TASK-014; hardened by TASK-019, TASK-021, TASK-027–029 | ADR-E001, E003, E004 | `db/team-queue`, `db/decisions`, `decision-api`, `proxy`, `access`, `db/app-role` (grant matrix), `db/sessions` (abuse limits, forced races), `db/rate-limits`, `client-key` |
 | **BR-03** Self-service balance | US-02 | TASK-012; TASK-024 (paging) | — | `db/my-leave`, e2e balance page |
 | **BR-04** Auditable record, 3-year retention | US-05 | TASK-015; TASK-022 (`policy_changes`); TASK-024 (paging, no cap) | ADR-E004 (non-owner role) | `db/audit`, `no-hard-delete`, `db/schema` (delete/truncate/update guards), `db/policies` |
-| **BR-05** Usable on a phone (30% have no laptop) | US-06 | TASK-016; TASK-026; TASK-032 (phone browsers' errors reach Sentry; a script budget per page); TASK-033 | ADR-E005 amendment 7 | `e2e/mobile.spec.ts` (320/375 px, 40 px targets, axe), a 130-page audit per UI task, an iPhone 15 check; `e2e/browser-errors.spec.ts`, `docs/perf/TASK-032-page-weight.md` |
+| **BR-05** Usable on a phone (30% have no laptop) | US-06 | TASK-016; TASK-026; TASK-032 (phone browsers' errors reach Sentry; a script budget per page); TASK-033 (tablet and desktop too, light and dark) | ADR-E005 amendment 7 | `e2e/mobile.spec.ts` (320/375 px, 40 px targets, axe), a 130-page audit per UI task, an iPhone 15 check; `e2e/browser-errors.spec.ts`, `docs/perf/TASK-032-page-weight.md` |
 | **BR-06** Automatic monthly accrual | US-07 | TASK-017; TASK-022 (HR sets rates); TASK-023 (missed months, alerts) | ADR-E002, E005 | `db/accrual` (idempotency, forced race, catch-up), `accrual-api`, `db/policies` |
 | **BR-07** Independent leave types | US-08 | TASK-018 | — | `db/leave-requests`, `db/decisions`, `db/my-leave`, `db/accrual`, `db/schema` (`guard_balance_type`) |
 
@@ -43,8 +43,8 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | --- | --- | --- |
 | **OWASP API Security Top 10 (2023)** | TASK-027 (API4: unrestricted resource consumption), TASK-028 (a route-by-route review: `docs/security/owasp-api-top10.md`) | Rate limits, injection, cross-site requests, body and input limits, headers |
 | **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP: `csp`, `proxy`, e2e sweep and injected-script tests), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned (`db/prune`, `prune-api`, `cron-auth`) |
-| **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 | Contrast, focus, 40 px targets, labels; checked with axe |
-| **Conventional Commits, protected `main`, CI gates** | Every task | A reviewable history: one task per PR, tests before merge |
+| **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 (every page at 768/1280 px, light and dark, axe in CI: `e2e/pages.spec.ts`) | Contrast, focus, 40 px targets, labels; checked with axe |
+| **Conventional Commits, protected `main`, CI gates** | Every task; TASK-033 (one build in CI, `docs/perf/TASK-033-ci-timing.md`) | A reviewable history: one task per PR, tests before merge |
 
 ## 4. Where each epic's work came from
 

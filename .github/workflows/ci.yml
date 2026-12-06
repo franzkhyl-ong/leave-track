@@ -19,8 +19,10 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
+  # The app is built once, in the e2e job (TASK-033, #36): a build that fails there fails CI just the
+  # same, and db-push still waits for it.
   quality:
-    name: Lint · Typecheck · Test · Build
+    name: Lint · Typecheck · Unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,11 +46,6 @@ jobs:
 
       - name: Test
         run: npm test
-
-      - name: Build
-        run: npm run build
-        env:
-          APP_ENV: staging
 
   # Not a required check (backlog R8): a new advisory shows red here without blocking every merge.
   audit:
@@ -97,7 +94,7 @@ jobs:
         run: npm run test:db
 
   e2e:
-    name: Mobile end-to-end (Playwright)
+    name: Build · End-to-end (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -125,10 +122,14 @@ jobs:
 
       - run: npm ci
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # Headless runs use Chromium's headless shell: a smaller download than the full browser.
+      # Not cached — Playwright advises a restore takes about as long as the download.
+      - name: Install Chromium (headless shell)
+        run: npx playwright install --with-deps --only-shell chromium
 
-      - name: Submit form and balance page on 320/375px phones (US-06)
+      # Playwright's webServer runs `npm run build` (the one build in CI), then every page at
+      # tablet and desktop widths, light and dark (TASK-033), then the phone tests (TASK-016).
+      - name: Build, then pages at 768/1280px light and dark, then 320/375px phones
         run: npm run test:e2e
 
       - name: Upload the Playwright report

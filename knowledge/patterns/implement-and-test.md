@@ -129,6 +129,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    endpoint that feeds a shared quota gets its **own** share of it, or anyone can crowd out the
    reports that matter (TASK-032). In Playwright, a `sendBeacon` body is only visible on an
    intercepted request (`page.route`), not on the request event.
+   8q. **An accessibility sweep checks settled pages.** axe reads computed colours, so a dialog
+   fading in (150 ms) showed "contrast 3.99" on one run and passed on the next. Wait for the
+   element's animations (`element.getAnimations({ subtree: true })` → `finished`) before scanning,
+   and add a guard that the condition under test is real (the page's computed `color-scheme` is the
+   emulated one) — a sweep that passes first time is a reason to check it can fail (TASK-033).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
