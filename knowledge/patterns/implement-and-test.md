@@ -106,6 +106,14 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    server's real HTML with `page.route` to add a script with no nonce. Watch for pages built ahead
    of time (they can't carry a nonce — check the build's ○ routes) and for libraries that probe
    `eval` (zod 4: `z.config({ jitless: true })` in the browser) (TASK-029).
+   8n. **Reproduce a production failure from its real error, not a guess.** Capture what the
+   failing dependency actually returned (a paused Supabase answered `XX000` "tenant/user … not
+   found", not a refused connection — and `XX000` alone also means "internal error", so match it
+   only with its message). Then fake that exact reply: a few lines of `node:net` speaking the wire
+   protocol, so the real client library throws the real error object. Prove both sides — the
+   outage is recognised, and a near miss (a wrong password, another `XX000`) still fails loudly —
+   and run the production build against the fake to see pages, status codes and error reports
+   together (TASK-030).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

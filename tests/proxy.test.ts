@@ -4,6 +4,7 @@ import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from '@/lib/auth/access';
 import { AppError } from '@/lib/api/errors';
+import { DatabaseUnavailableError, resetDatabaseAvailability } from '@/lib/db/availability';
 import { findSessionByRole } from './support/fake-sessions';
 
 /**
@@ -26,6 +27,7 @@ function request(path: string, token?: string, cookieName = SESSION_COOKIE) {
 }
 
 beforeEach(() => {
+  resetDatabaseAvailability();
   findSession.mockReset().mockImplementation(findSessionByRole);
   captureError.mockReset().mockResolvedValue(undefined);
 });
@@ -316,5 +318,72 @@ describe('Content-Security-Policy (TASK-029)', () => {
     const response = await proxy(req);
     expect(response.status).toBe(307);
     expect(response.headers.get('content-security-policy')).toMatch(/'nonce-/);
+  });
+});
+
+describe('a database outage (TASK-030)', () => {
+  const pooler = () =>
+    Object.assign(new Error('(ENOTFOUND) tenant/user leavetrack_app.ref not found'), {
+      code: 'XX000',
+      severity_local: 'FATAL',
+    });
+
+  beforeEach(() => {
+    findSession.mockRejectedValue(pooler());
+  });
+
+  it('shows a page the "temporarily unavailable" page, keeping its address, nonce and CSP (#30)', async () => {
+    const response = await proxy(request('/requests?status=pending', 'employee'));
+    const rewrite = new URL(response.headers.get('x-middleware-rewrite') ?? '', 'http://x');
+    expect(rewrite.pathname).toBe('/unavailable');
+    const csp = response.headers.get('content-security-policy');
+    expect(csp).toMatch(/'nonce-/);
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
+    expect(response.headers.get('retry-after')).toBe('30');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    // The outage page needs no database, so the proxy reports it — as the outage.
+    expect(captureError).toHaveBeenCalledOnce();
+    expect(captureError.mock.calls[0]![0]).toBeInstanceOf(DatabaseUnavailableError);
+  });
+
+  it('answers an API call with a 503 envelope and Retry-After (#18)', async () => {
+    const response = await proxy(request('/api/leave-requests', 'employee'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('30');
+    const body = await response.json();
+    expect(body.error).toEqual({
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'LeaveTrack is temporarily unavailable. Try again in a moment.',
+    });
+    expect(JSON.stringify(body)).not.toMatch(/tenant|leavetrack_app/);
+  });
+
+  it('leaves /login alone — sign-in says it is unavailable itself', async () => {
+    const response = await proxy(request('/login', 'employee'));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('fails fast once the database is known down', async () => {
+    findSession.mockRejectedValueOnce(pooler()).mockRejectedValue(new DatabaseUnavailableError());
+    await proxy(request('/dashboard', 'employee'));
+    const second = await proxy(request('/balance', 'employee'));
+    expect(new URL(second.headers.get('x-middleware-rewrite') ?? '', 'http://x').pathname).toBe(
+      '/unavailable',
+    );
+  });
+
+  it('keeps any other lookup failure on the page’s own error handling', async () => {
+    findSession.mockRejectedValue(new Error('relation "sessions" does not exist'));
+    const response = await proxy(request('/dashboard', 'employee'));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('sends a direct visit to /unavailable home — it is only shown through the rewrite', async () => {
+    findSession.mockImplementation(findSessionByRole);
+    const response = await proxy(request('/unavailable', 'employee'));
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/dashboard');
   });
 });

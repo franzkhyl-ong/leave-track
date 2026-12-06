@@ -1,11 +1,23 @@
 import { type ReactNode } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
-import { requireSession } from '@/lib/auth/session';
+import { ServiceUnavailable } from '@/components/status/service-unavailable';
+import { requireSession, type Session } from '@/lib/auth/session';
+import { DatabaseUnavailableError } from '@/lib/db/availability';
 import { loadOrError } from '@/lib/data/load';
 import { countPendingApprovals } from '@/lib/data/team';
+import { captureError } from '@/lib/monitoring/sentry';
 
 export default async function AuthenticatedLayout({ children }: { children: ReactNode }) {
-  const session = await requireSession();
+  let session: Session;
+  try {
+    session = await requireSession();
+  } catch (error) {
+    // The database went down after the proxy let this request through (TASK-030): say so,
+    // instead of the generic error page. Reported once per outage, wherever it's seen.
+    if (!(error instanceof DatabaseUnavailableError)) throw error;
+    await captureError(error, { source: 'render', tags: { what: 'session' } });
+    return <ServiceUnavailable />;
+  }
   // The badge wraps every page: if the count fails (no database, DB down), show no badge —
   // never let it take the page down.
   const pendingApprovals =

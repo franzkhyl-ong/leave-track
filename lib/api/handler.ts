@@ -2,6 +2,7 @@ import { type NextRequest } from 'next/server';
 import { ZodError } from 'zod';
 import { AppError } from '@/lib/api/errors';
 import { fail } from '@/lib/api/response';
+import { asDatabaseUnavailable } from '@/lib/db/availability';
 import { logger } from '@/lib/logger';
 import { captureError } from '@/lib/monitoring/sentry';
 
@@ -11,7 +12,8 @@ type RouteHandler<P> = (request: NextRequest, context: RouteContext<P>) => Promi
 /**
  * Wrap every route handler. Maps AppError / ZodError to the standard error
  * envelope and logs anything unexpected without leaking it to the client. Unexpected errors
- * and 5xx AppErrors also go to the error tracker (TASK-023); expected 4xx never do.
+ * and 5xx AppErrors also go to the error tracker (TASK-023); expected 4xx never do. A database
+ * that can't be reached is a 503 with Retry-After, not a 500 (TASK-030, #18).
  */
 export function withErrorHandling<P = Record<string, never>>(
   handler: RouteHandler<P>,
@@ -19,7 +21,8 @@ export function withErrorHandling<P = Record<string, never>>(
   return async (request, context) => {
     try {
       return await handler(request, context);
-    } catch (error) {
+    } catch (thrown) {
+      const error = asDatabaseUnavailable(thrown) ?? thrown;
       if (error instanceof AppError) {
         if (error.status >= 500) {
           logger.error({ err: error, path: request.nextUrl.pathname }, error.message);

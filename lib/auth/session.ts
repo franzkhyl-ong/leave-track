@@ -8,6 +8,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
 } from '@/lib/auth/access';
 import { AppError } from '@/lib/api/errors';
+import { asDatabaseUnavailable } from '@/lib/db/availability';
 import { findSession } from '@/lib/data/sessions';
 import { type Role, type User } from '@/lib/types/domain';
 
@@ -32,7 +33,14 @@ export const getSession = cache(async (): Promise<Session | null> => {
   // before this let `next build` prerender authenticated pages as static — with
   // the build machine's env baked in (a permanent redirect to /login).
   const store = await cookies();
-  const found = await findSession(store.get(SESSION_COOKIE)?.value);
+  let found;
+  try {
+    found = await findSession(store.get(SESSION_COOKIE)?.value);
+  } catch (error) {
+    // An outage becomes DatabaseUnavailableError, which the layout shows as "temporarily
+    // unavailable" and a route handler answers with 503 (TASK-030).
+    throw asDatabaseUnavailable(error) ?? error;
+  }
   if (!found) return null;
   return { role: found.user.role, user: found.user, sessionId: found.sessionId };
 });

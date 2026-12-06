@@ -11,19 +11,18 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-029). Next: #59.
+Last updated: 2026-12-06 (TASK-030). Next: #59.
 
 ## Scheduled with a task
 
 EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) schedules these; each stays in its section below
 until its task closes it:
 
-| Task     | Items    | What                                    |
-| -------- | -------- | --------------------------------------- |
-| TASK-030 | #18, #30 | Graceful database outage                |
-| TASK-031 | #43      | Prune old sessions and sign-in attempts |
-| TASK-032 | #52      | Track browser errors (optional)         |
-| TASK-033 | #4, #36  | Wider e2e coverage and a faster CI      |
+| Task     | Items   | What                                    |
+| -------- | ------- | --------------------------------------- |
+| TASK-031 | #43     | Prune old sessions and sign-in attempts |
+| TASK-032 | #52     | Track browser errors (optional)         |
+| TASK-033 | #4, #36 | Wider e2e coverage and a faster CI      |
 
 ## Security & hardening
 
@@ -42,8 +41,6 @@ until its task closes it:
 | #55 | **A failed notification email is lost.** Emails are sent once, after the response (ADR-E006); Gmail being down means no email (the action itself is safe, and the in-app queue shows it). A real launch: a `notifications` outbox row written in the action's transaction, sent and retried by a job.                                                                  | TASK-025       |
 | #56 | **Nobody can turn notification emails off.** Everyone gets both emails. Add a per-person preference (and a digest for HR) if a real organisation wants it.                                                                                                                                                                                                             | TASK-025       |
 | #43 | **Prune old sessions and sign-in attempts.** `sessions` and `sign_in_attempts` grow without bound. Neither is a decision record (BR-04 doesn't apply): a scheduled job (like accrual) can delete expired/revoked sessions after 30 days and attempts after 1 day. Needs a delete path the no-delete guards don't cover (they don't: these tables have none).           | TASK-019       |
-| #18 | **Database unreachable → 500, not 503.** A configured-but-down database surfaces as `INTERNAL`. Map connection errors to `SERVICE_UNAVAILABLE` in `withErrorHandling` (and `loadOrError`).                                                                                                                                                                             | TASK-011       |
-| #30 | **DB down slows every manager/HR page** — the layout badge waits for the failed connection. Fix with #18: short connect timeout, or skip the badge after the first failure.                                                                                                                                                                                            | TASK-013       |
 | #57 | **A low `minimatch` advisory in dev tooling** (GHSA-3924-r96c-gp9w, via the ESLint plugins). Production dependencies are clean and CI audits at `high`, so nothing is blocked. `npm audit fix` updates the lockfile only — do it as its own `chore:` PR and run every gate.                                                                                            | TASK-027 apply |
 | #1  | **ESLint 10 peer warnings.** `eslint-config-next@16.4.6` plugins declare `eslint ≤ 9` peers; `npm ci` prints `ERESOLVE overriding peer dependency` but lint runs clean. Drop the override when upstream updates.                                                                                                                                                       | Day 0          |
 | #12 | **`db:seed:generate` uses POSIX env syntax** (`UPDATE_SEED=1 …`), so it won't run in Windows `cmd`. Switch to `cross-env` or a node script if Windows contributors join.                                                                                                                                                                                               | TASK-010       |
@@ -88,6 +85,8 @@ until its task closes it:
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
 | #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog    | TASK-026              |
+| #18   | Database unreachable → 503 with Retry-After, not 500: `isDatabaseUnavailable()` by code (incl. the paused pooler's XX000) in `withErrorHandling` and the proxy     | TASK-030              |
+| #30   | Outage pages fail fast: one attempt (3 s connect timeout), then 10 s of instant failures; the proxy shows `/unavailable`, the layout falls back to it              | TASK-030              |
 | #2    | Nonce-based CSP: a fresh nonce per request from `proxy.ts`, no `'unsafe-inline'` in `script-src`, every page rendered per request (TASK-029)                       | TASK-029              |
 | #17   | Request limits: per-user rate limits (TASK-027) and body-size caps on every route, counted as the body arrives → 413 (TASK-028)                                    | TASK-027, TASK-028    |
 | #45   | Sign-in limits per address and client, per client and per address ceiling; clients are keyed hashes; a stranger can't lock a colleague out (ADR-E003 amendment)    | TASK-027              |

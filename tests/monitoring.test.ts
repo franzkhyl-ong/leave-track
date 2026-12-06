@@ -269,6 +269,46 @@ describe('limits — an outage can’t spend the quota or slow requests', () => 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('sends a database outage once per 5 minutes, wherever it was seen, as one Sentry issue', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+    try {
+      const { captureError } = await load({ SENTRY_DSN: DSN });
+      const { DatabaseUnavailableError } = await import('@/lib/db/availability');
+      const pooler = Object.assign(
+        new Error('(ENOTFOUND) tenant/user leavetrack_app.testprojectref not found'),
+        { name: 'uH', code: 'XX000', severity_local: 'FATAL' },
+      );
+      const sources = ['proxy', 'route', 'page-load', 'render'];
+      for (let i = 0; i < 40; i++) {
+        const error = i % 2 ? new DatabaseUnavailableError(pooler) : new DatabaseUnavailableError();
+        await captureError(error, { source: sources[i % 4]!, path: `/x${i}` });
+      }
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const { payload, raw } = sent();
+      expect(payload.fingerprint).toEqual(['database-unavailable']);
+      expect(payload.tags.outage).toBe('database');
+      // A known-down failure has no driver error; the first report here was one.
+      expect(payload.exception.values[0].type).toBe('DatabaseUnavailableError');
+
+      await captureError(new Error('something else'), { source: 'route' });
+      expect(fetchSpy).toHaveBeenCalledTimes(2); // other errors aren't held back
+
+      vi.setSystemTime(5 * 60_000);
+      await captureError(new DatabaseUnavailableError(pooler), { source: 'proxy' });
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      // The driver's error, named by kind, without the role or the project.
+      const third = sent(2);
+      expect(third.payload.exception.values[0]).toMatchObject({
+        type: 'PostgresError',
+        value: '(ENOTFOUND) tenant/user [tenant] not found',
+      });
+      expect(third.payload.tags.sqlState).toBe('XX000');
+      expect(raw + third.raw).not.toMatch(/leavetrack_app|testprojectref/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends at most 30 reports a minute in all', async () => {
     const { captureError } = await load({ SENTRY_DSN: DSN });
     for (let i = 0; i < 40; i++) await captureError(new Error(`failure ${i}`), { source: 'route' });

@@ -6,9 +6,11 @@ import {
   isPublicPath,
   LOGIN_PATH,
   SESSION_COOKIE,
+  UNAVAILABLE_PATH,
 } from '@/lib/auth/access';
 import { guardApiRequest } from '@/lib/api/guard';
 import { fail } from '@/lib/api/response';
+import { asDatabaseUnavailable, RETRY_AFTER_SECONDS } from '@/lib/db/availability';
 import { findSession } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
 import { captureError } from '@/lib/monitoring/sentry';
@@ -28,17 +30,23 @@ import { type Role } from '@/lib/types/domain';
  * Every response leaves with a Content-Security-Policy (TASK-029, lib/security/csp.ts). A page
  * request gets a fresh nonce, handed to Next's renderer on the request so it stamps the nonce on
  * its scripts; an API response gets the strict JSON policy.
+ *
+ * While the database can't be reached (TASK-030), a page is rewritten to /unavailable — one
+ * attempt, then fast failures (lib/db/availability.ts) — and an API call gets a 503.
  */
 export async function proxy(request: NextRequest) {
   const isApi = request.nextUrl.pathname.startsWith('/api/');
   const nonce = isApi ? null : createNonce();
   const csp = nonce ? pageCsp(nonce) : API_CSP;
-  const carryOn = () => {
+  /** Goes on to the page — or, given a path, renders that page instead (a rewrite). */
+  const carryOn = (rewriteTo?: string) => {
     if (!nonce) return NextResponse.next();
     const headers = new Headers(request.headers);
     headers.set('Content-Security-Policy', csp);
     headers.set('x-nonce', nonce); // for a <Script> a page might add: headers().get('x-nonce')
-    return NextResponse.next({ request: { headers } });
+    return rewriteTo
+      ? NextResponse.rewrite(new URL(rewriteTo, request.url), { request: { headers } })
+      : NextResponse.next({ request: { headers } });
   };
   const response = await route(request, isApi, carryOn);
   response.headers.set('Content-Security-Policy', csp);
@@ -48,7 +56,7 @@ export async function proxy(request: NextRequest) {
 async function route(
   request: NextRequest,
   isApi: boolean,
-  carryOn: () => NextResponse,
+  carryOn: (rewriteTo?: string) => NextResponse,
 ): Promise<NextResponse | Response> {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -58,6 +66,9 @@ async function route(
     if (refused) return refused;
   }
 
+  // Only ever shown through the rewrite below; a direct visit means nothing is wrong.
+  if (pathname === UNAVAILABLE_PATH) return NextResponse.redirect(new URL(HOME_PATH, request.url));
+
   // Public paths need no session; /login only uses one to send a signed-in user home.
   if (isPublicPath(pathname) && pathname !== LOGIN_PATH) return carryOn();
 
@@ -66,15 +77,29 @@ async function route(
     try {
       role = (await findSession(token))?.user.role ?? null;
     } catch (error) {
-      // No database: an API caller gets a 503; a page (or /login) goes on to render, and
-      // requireSession() shows the error page instead of a login loop.
       logger.error({ err: error, path: pathname }, 'Proxy: session lookup failed');
+      const outage = asDatabaseUnavailable(error);
       if (isApi) {
-        // Reported here: no route runs after this. A page's failure is reported by its render
-        // (instrumentation.ts), so reporting it here too would count it twice (TASK-023).
-        await captureError(error, { source: 'proxy', path: pathname, method: request.method });
-        return fail('SERVICE_UNAVAILABLE', 'Service unavailable');
+        // Reported here: no route runs after this (TASK-023).
+        await captureError(outage ?? error, {
+          source: 'proxy',
+          path: pathname,
+          method: request.method,
+        });
+        return outage
+          ? fail(outage.code, outage.message, { headers: retryLater })
+          : fail('SERVICE_UNAVAILABLE', 'Service unavailable');
       }
+      // /login renders anyway: sign-in says it's unavailable itself.
+      if (outage && pathname !== LOGIN_PATH) {
+        // The page that shows this needs no database, so it's reported here (TASK-030).
+        await captureError(outage, { source: 'proxy', path: pathname, method: request.method });
+        const response = carryOn(UNAVAILABLE_PATH);
+        for (const [name, value] of Object.entries(retryLater)) response.headers.set(name, value);
+        return response;
+      }
+      // Anything else: the page goes on to render, and requireSession() shows the error page
+      // instead of a login loop; its render reports it (instrumentation.ts), once.
       return carryOn();
     }
   }
@@ -103,6 +128,8 @@ async function route(
 
   return carryOn();
 }
+
+const retryLater = { 'Retry-After': String(RETRY_AFTER_SECONDS), 'Cache-Control': 'no-store' };
 
 export const config = {
   matcher: [
