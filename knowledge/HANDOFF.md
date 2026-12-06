@@ -36,8 +36,8 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
-(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete: TASK-026 to TASK-033
-(TASK-033 is on its branch until merged). See the table below.
+(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete and merged: TASK-026 to
+TASK-033 (PRs #13 and #15–#21). See the table below.
 
 | Task         | What                                                                                                                                                                                                                            | Notes                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -60,7 +60,7 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 | TASK-030     | EPIC-3: graceful database outage — 503 + Retry-After instead of 500, a "temporarily unavailable" page in ~3 s, one grouped Sentry report; checked against a real Supabase pause                                                 | PR #18                                     |
 | TASK-031     | EPIC-3: daily prune job — old sessions, sign-in attempts and rate-limit windows deleted at 18:00 UTC; protected like accrual; failures reach Sentry (the free plan's one cron monitor stays on accrual)                         | PR #19                                     |
 | TASK-032     | EPIC-3: browser errors reach Sentry through our own endpoint — scrubbed, path only, no SDK, CSP unchanged, 626 bytes a page within a script budget                                                                              | PR #20                                     |
-| TASK-033     | EPIC-3: every page checked at tablet and desktop widths, light and dark (axe) in CI; the app built once in CI. **AC3 "CI no slower" not met** (+~20 s, 146 s a run) — measured, reported, and the coverage chosen over it (#63) | PR (after #20)                             |
+| TASK-033     | EPIC-3: every page checked at tablet and desktop widths, light and dark (axe) in CI; the app built once in CI. **AC3 "CI no slower" not met** (+~20 s, 146 s a run) — measured, reported, and the coverage chosen over it (#63) | PR #21                                     |
 
 **Production runbook** (`docs/runbook-production.md`):
 
