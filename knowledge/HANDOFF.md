@@ -170,18 +170,22 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 
 ## 6. Open items and possible next steps
 
-Nothing is scheduled after TASK-026. The next EPIC-3 task would come from an `/evaluate` of a
-backlog item (add its row to `docs/dev-tasks/epic-3-polish-tasks.csv` as TASK-027, …). Candidates
-from `knowledge/backlog.md`, with a suggested priority:
+EPIC-3 is planned in `docs/dev-tasks/epic-3-polish-tasks.csv`; start each with
+`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`, in this order:
 
-| Priority         | Items                                                                                                                                                                                          | Why                           |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| Security         | **#45** sign-in lockout of colleagues (per-email limits only) + **#17** API rate limits; **#2** nonce-based CSP (drop `'unsafe-inline'`)                                                       | The most real-world risk left |
-| Reliability      | **#18** DB down returns 500 instead of 503 + **#30** a slow layout when the DB is down; **#43** prune old sessions and sign-in attempts                                                        | Small, contained              |
-| Observability    | **#52** browser errors aren't tracked; **#53** a per-user limit on the test-error button                                                                                                       | Optional for the demo         |
-| Quality          | **#4** extend e2e page by page (tablet/desktop, dark mode); **#36** CI builds twice; **#10** decide on committing `graphify-out/`                                                              | CI time and coverage          |
-| Data             | **#41** guard `tracks_balance` changes; **#47** email change = new person; **#48** DB backstop for the org chart; **#51** prorate mid-month rate changes; **#34** actor's role at the time     | Design decisions first        |
-| Real launch only | **#50** domain + email provider + paid tiers; **#54** load-test a real staging project; **#55** an email outbox with retries; **#56** email preferences; **#46** pre-created Supabase accounts | Not needed for a showcase     |
+| Task     | What                                                                                                                 | Closes           | Priority |
+| -------- | -------------------------------------------------------------------------------------------------------------------- | ---------------- | -------- |
+| TASK-027 | Sign-in and API abuse limits                                                                                         | #45, #17 (rates) | High     |
+| TASK-028 | API hardening against the OWASP API Top 10 (SQL injection rule, Origin check, body caps, input limits, header tests) | #17 (body size)  | High     |
+| TASK-029 | Stricter Content-Security-Policy (per-request nonces)                                                                | #2               | Medium   |
+| TASK-030 | Graceful database outage (503s, fast error pages)                                                                    | #18, #30         | Medium   |
+| TASK-031 | Prune old sessions and sign-in attempts                                                                              | #43              | Low      |
+| TASK-032 | Track browser errors (optional)                                                                                      | #52              | Low      |
+| TASK-033 | Wider e2e coverage and a faster CI                                                                                   | #4, #36          | Low      |
+
+Still unscheduled in `knowledge/backlog.md`: data design decisions (#41, #47, #48, #51, #34),
+small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" items (#50, #54, #55,
+#56, #46), which need paid tiers or a domain.
 
 **Housekeeping:**
 

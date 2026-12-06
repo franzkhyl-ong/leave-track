@@ -11,11 +11,22 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-026). Next: #57.
+Last updated: 2026-12-06 (EPIC-3 planned). Next: #57.
 
 ## Scheduled with a task
 
-EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
+EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) schedules these; each stays in its section below
+until its task closes it:
+
+| Task     | Items                  | What                                       |
+| -------- | ---------------------- | ------------------------------------------ |
+| TASK-027 | #45, #17 (rate limits) | Sign-in and API abuse limits               |
+| TASK-028 | #17 (body size)        | API hardening against the OWASP API Top 10 |
+| TASK-029 | #2                     | Stricter Content-Security-Policy (nonces)  |
+| TASK-030 | #18, #30               | Graceful database outage                   |
+| TASK-031 | #43                    | Prune old sessions and sign-in attempts    |
+| TASK-032 | #52                    | Track browser errors (optional)            |
+| TASK-033 | #4, #36                | Wider e2e coverage and a faster CI         |
 
 ## Security & hardening
 
