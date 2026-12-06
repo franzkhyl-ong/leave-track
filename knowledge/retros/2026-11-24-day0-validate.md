@@ -1025,3 +1025,18 @@ session check).
   proxy's response header (verified: all scripts still carry it). The request header stays, as
   Next's guide documents it, so we don't depend on the undocumented path.
 - Backlog: #2 closed; #58 added (nonce-only styles). Pattern 8m added.
+- Flaky e2e during validation was the machine, not the code: a repeat run's one failure lined up
+  with macOS "Thermal Emergency Sleep" (`pmset -g log`); a clean full run (50/50) preceded the commit.
+
+## TASK-029 code review (2026-12-06)
+
+No defects found; three low findings, all fixed:
+
+- **The sweep only loaded pages.** A new e2e test submits an invalid form (zod in the browser),
+  makes a client-side navigation (checked to stay in the same document) and opens the reject
+  dialog — no CSP violation in any.
+- **Untested response paths:** the sign-in page dropping an ended session and the database-down
+  page now assert their policy; an API 503 gets the JSON one. A client-sent `x-nonce` or CSP
+  request header is overwritten (tested).
+- `lib/security/csp.ts` notes that files outside the matcher get no CSP, so a user-supplied file
+  (SVG) must never be served from there.

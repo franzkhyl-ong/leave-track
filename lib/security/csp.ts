@@ -9,6 +9,10 @@
  *   and an injected style can't run code.
  * - **API responses** are JSON, which never needs anything: `default-src 'none'`.
  *
+ * Files outside the proxy's matcher (`_next/static`, `icon.svg`, images and fonts) get **no**
+ * CSP — they are the app's own build output. Never serve a user-supplied file (an SVG can carry
+ * script) from a path the matcher skips.
+ *
  * `'unsafe-eval'` and `ws:` are for the dev server only (React Refresh, hot reload). No
  * `upgrade-insecure-requests`: every resource is same-origin, HSTS covers production, and it
  * would break http://localhost.

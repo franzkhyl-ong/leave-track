@@ -465,6 +465,44 @@ test.describe('Content-Security-Policy (TASK-029)', () => {
     }
   });
 
+  test('forms, a dialog and client-side navigation run with no CSP violation (code review)', async ({
+    page,
+  }) => {
+    const violations = await watchViolations(page);
+    await signInAs(page, 'employee');
+    await open(page, '/requests/new');
+    await expectHydrated(page);
+    // A failed submit runs the shared zod schemas in the browser (jitless — no eval).
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    await expect(page.getByLabel('Start date')).toBeFocused();
+    // A client-side navigation loads the next page's code through 'strict-dynamic'.
+    await page.evaluate(
+      () => ((window as unknown as { __sameDocument: boolean }).__sameDocument = true),
+    );
+    await page
+      .getByRole('link', { name: 'Balance', exact: true })
+      .filter({ visible: true })
+      .first()
+      .tap();
+    await expect(page).toHaveURL(/\/balance$/);
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(
+      await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument),
+    ).toBe(true);
+    expect(await violations(), 'employee: form and navigation').toEqual([]);
+
+    await page.context().clearCookies();
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    await expectHydrated(page);
+    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await violations(), 'manager: the reject dialog').toEqual([]);
+  });
+
   test('a script injected into the page doesn’t run — Next’s own still do (AC3)', async ({
     page,
   }) => {

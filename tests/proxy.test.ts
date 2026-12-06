@@ -264,9 +264,34 @@ describe('Content-Security-Policy (TASK-029)', () => {
     ['a redirect to sign in', '/balance', undefined],
     ['a redirect to /forbidden', '/audit', 'employee'],
     ['a public page', '/forbidden', undefined],
+    ['the sign-in page dropping an ended session', '/login', 'no-such-session'],
   ])('sends a page policy on %s', async (_, path, token) => {
     const response = await proxy(request(path, token));
     expect(response.headers.get('content-security-policy')).toMatch(/'nonce-/);
+  });
+
+  it('sends a policy when the database is down: the page keeps its nonce, the API 503 the JSON one', async () => {
+    findSession.mockRejectedValue(new AppError('SERVICE_UNAVAILABLE', 'Database down'));
+    const page = await proxy(request('/dashboard', 'employee'));
+    const csp = page.headers.get('content-security-policy');
+    expect(page.headers.get('x-middleware-request-x-nonce')).toBe(nonceOf(csp));
+    const api = await proxy(request('/api/leave-requests', 'employee'));
+    expect(api.status).toBe(503);
+    expect(api.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+  });
+
+  it('ignores a nonce or policy the client sends', async () => {
+    const req = new NextRequest(new URL('/dashboard', 'http://localhost:3000'), {
+      headers: { 'x-nonce': 'chosen', 'content-security-policy': "script-src 'unsafe-inline'" },
+    });
+    req.cookies.set(SESSION_COOKIE, 'employee');
+    const response = await proxy(req);
+    const csp = response.headers.get('content-security-policy');
+    expect(response.headers.get('x-middleware-request-x-nonce')).not.toBe('chosen');
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBe(nonceOf(csp));
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
   });
 
   it.each([
