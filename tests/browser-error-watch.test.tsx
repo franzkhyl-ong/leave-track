@@ -21,6 +21,21 @@ function errorEvent(init: ErrorEventInit) {
   window.dispatchEvent(new ErrorEvent('error', init));
 }
 
+/**
+ * An error event while our watcher is gone. Vitest treats an error event that no listener on
+ * window hears as an uncaught exception and fails the run, so another listener stands in for the
+ * page's own (Next registers one too).
+ */
+function errorEventWithoutWatcher(init: ErrorEventInit) {
+  const bystander = () => undefined;
+  window.addEventListener('error', bystander);
+  try {
+    errorEvent(init);
+  } finally {
+    window.removeEventListener('error', bystander);
+  }
+}
+
 function rejection(reason: unknown) {
   const event = new Event('unhandledrejection') as Event & { reason: unknown };
   Object.assign(event, { reason });
@@ -62,7 +77,7 @@ describe('watchBrowserErrors', () => {
 
   it('stops listening when cleaned up', () => {
     watchBrowserErrors()();
-    errorEvent({ error: new Error('after cleanup') });
+    errorEventWithoutWatcher({ error: new Error('after cleanup') });
     expect(beacon).not.toHaveBeenCalled();
   });
 });
@@ -73,7 +88,7 @@ describe('BrowserErrorReporting', () => {
     expect(container).toBeEmptyDOMElement();
     errorEvent({ error: new Error('while mounted') });
     unmount();
-    errorEvent({ error: new Error('after unmount') });
+    errorEventWithoutWatcher({ error: new Error('after unmount') });
     expect(beacon).toHaveBeenCalledOnce();
   });
 });
