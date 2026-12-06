@@ -482,6 +482,48 @@ describe('captureBrowserError (TASK-032)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(BROWSER_LIMITS.perMinute);
   });
 
+  it('strips the query string and fragment from any URL in a message or a frame (AC3)', async () => {
+    const { browserErrorEvent, scrub } = await load({ SENTRY_DSN: DSN });
+    expect(
+      scrub('Failed to fetch https://leave-track.example/api/x?name=Jane+Doe&dob=1990-01-01'),
+    ).toBe('Failed to fetch https://leave-track.example/api/x');
+    expect(scrub('see http://a.example/p#section-2 and https://b.example/?q=1')).toBe(
+      'see http://a.example/p and https://b.example/',
+    );
+    const stack = 'run@https://leave-track.example/_next/static/chunks/a.js?dpl=dpl_abc123:1:2';
+    expect(
+      browserErrorEvent({ ...REPORT, stack }).exception.values[0]!.stacktrace!.frames[0],
+    ).toMatchObject({
+      filename: '/_next/static/chunks/a.js',
+      lineno: 1,
+      colno: 2,
+    });
+  });
+
+  it('logs only a report within the limits — never the message — even without a DSN', async () => {
+    const warn = vi.fn();
+    const child = { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    vi.doMock('@/lib/logger', () => ({ logger: { child: () => child } }));
+    try {
+      const { captureBrowserError, BROWSER_LIMITS } = await load();
+      for (let i = 0; i < 50; i += 1) {
+        await captureBrowserError({ ...REPORT, message: `made up ${i}` });
+      }
+      const reported = warn.mock.calls.filter(([, msg]) => msg === 'Browser error reported');
+      expect(reported).toHaveLength(BROWSER_LIMITS.perMinute);
+      expect(reported[0]![0]).toEqual({
+        kind: 'uncaught',
+        type: 'TypeError',
+        path: '/requests',
+        browser: 'Chrome mobile',
+      });
+      expect(JSON.stringify(reported)).not.toMatch(/made up|maya/);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('@/lib/logger');
+    }
+  });
+
   it('never throws', async () => {
     const { captureBrowserError } = await load({ SENTRY_DSN: DSN });
     fetchSpy.mockRejectedValueOnce(new Error('offline'));

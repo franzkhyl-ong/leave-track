@@ -6,7 +6,8 @@
  *
  * Only these fields are ever collected: the error's type, message and stack, the page's **path**
  * (never its query string or fragment), and Next's digest. Never form values, the DOM, cookies,
- * storage or console output (AC3). The same error is sent once, and at most 5 a page load.
+ * storage or console output (AC3). The same error is sent once, and at most 5 a page load (plus
+ * one error-screen report, which noise before it can't crowd out).
  * Reporting never throws and never waits: a report still goes out when the page is closing.
  */
 
@@ -36,12 +37,14 @@ export const REPORT_LIMITS = {
 let seenErrors = new WeakSet<object>();
 let seenKeys = new Set<string>();
 let sent = 0;
+let boundarySent = false;
 
 /** Tests only: start a fresh page load. */
 export function resetBrowserReporting(): void {
   seenErrors = new WeakSet();
   seenKeys = new Set();
   sent = 0;
+  boundarySent = false;
 }
 
 function describe(error: unknown): Pick<BrowserErrorReport, 'type' | 'message' | 'stack'> {
@@ -56,6 +59,10 @@ function describe(error: unknown): Pick<BrowserErrorReport, 'type' | 'message' |
   return { type: error === null ? 'null' : typeof error, message: String(error) };
 }
 
+/** Control characters the endpoint refuses (an ANSI colour, a NUL): dropped, not the report. */
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+const clean = (text: string, max: number) => text.replace(CONTROL, '').slice(0, max);
+
 export function buildReport(error: unknown, kind: BrowserErrorKind): BrowserErrorReport {
   const { type, message, stack } = describe(error);
   const digest =
@@ -64,12 +71,12 @@ export function buildReport(error: unknown, kind: BrowserErrorKind): BrowserErro
       : undefined;
   return {
     kind,
-    type: type.slice(0, REPORT_LIMITS.type),
-    message: message.slice(0, REPORT_LIMITS.message),
-    ...(stack ? { stack: stack.slice(0, REPORT_LIMITS.stack) } : {}),
+    type: clean(type, REPORT_LIMITS.type) || 'Error',
+    message: clean(message, REPORT_LIMITS.message),
+    ...(stack ? { stack: clean(stack, REPORT_LIMITS.stack) } : {}),
     // The path only: a query string or fragment can carry anything (AC3).
     path: (window.location.pathname || '/').slice(0, REPORT_LIMITS.path),
-    ...(digest ? { digest: digest.slice(0, REPORT_LIMITS.digest) } : {}),
+    ...(digest ? { digest: clean(digest, REPORT_LIMITS.digest) } : {}),
   };
 }
 
@@ -96,7 +103,9 @@ function send(body: string): void {
 /** Reports one browser error, once. Never throws. */
 export function reportBrowserError(error: unknown, kind: BrowserErrorKind): void {
   try {
-    if (sent >= MAX_REPORTS_PER_PAGE) return;
+    // An error screen's report always gets through once, however noisy the page was before it.
+    const reserved = kind === 'boundary' && !boundarySent;
+    if (sent >= MAX_REPORTS_PER_PAGE && !reserved) return;
     if (typeof error === 'object' && error !== null) {
       if (seenErrors.has(error)) return;
       seenErrors.add(error);
@@ -106,6 +115,7 @@ export function reportBrowserError(error: unknown, kind: BrowserErrorKind): void
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     sent += 1;
+    if (kind === 'boundary') boundarySent = true;
     send(JSON.stringify(report));
   } catch {
     // As above.

@@ -64,7 +64,10 @@ server.
    and the browser sends one error once and at most 5 a page load. On the server, the same error goes
    once per 30s, and browser reports get their own share of the 30 a minute — **at most 10 a minute
    and 100 a day per instance** (`BROWSER_LIMITS`) — so made-up reports can't crowd out server
-   errors or spend the month's quota (TASK-032 validate; a shared limit is #62).
+   errors, and only a report within them is logged. Per instance: several Vercel instances each
+   get that share, and forged reports can use up a day's share and hide real ones until the next
+   day — a shared, per-client limit is #62. Messages and frames lose any URL's query string and
+   fragment (the scrubber, for server events too).
 
 ## Consequences
 

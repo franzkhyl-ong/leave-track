@@ -1,8 +1,7 @@
 import { BODY_LIMITS, readJson } from '@/lib/api/body';
 import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
-import { logger } from '@/lib/logger';
-import { captureBrowserError, scrub } from '@/lib/monitoring/sentry';
+import { captureBrowserError } from '@/lib/monitoring/sentry';
 import { browserFamily } from '@/lib/monitoring/user-agent';
 import { clientErrorSchema } from '@/lib/validation/client-error';
 
@@ -14,21 +13,15 @@ import { clientErrorSchema } from '@/lib/validation/client-error';
  *   (cross-site → 403), JSON of at most 16 KB, strict fields with maximums (400 otherwise).
  * - 200 whether or not the report was sent on (duplicates and the rate limit drop it), so a
  *   caller learns nothing about the limits.
- * - Logged with the kind, type, path and browser (scrubbed: anyone can send anything) — never the
- *   message, which may quote anything.
+ * - Logged (kind, type, path, browser — never the message) only when within the reporter's limits,
+ *   so the endpoint can't flood the logs.
  */
-
-const log = logger.child({ module: 'client-errors' });
 
 export const POST = withErrorHandling(async (request) => {
   const report = clientErrorSchema.parse(await readJson(request, BODY_LIMITS.small));
   const browser = browserFamily(request.headers.get('user-agent'));
   // Only the path, whatever was sent (AC3).
   const path = report.path.split(/[?#]/)[0] || '/';
-  log.warn(
-    { kind: report.kind, type: scrub(report.type, 100), path: scrub(path, 200), browser },
-    'Browser error reported',
-  );
   await captureBrowserError({ ...report, path, browser });
   return ok({}, { headers: { 'Cache-Control': 'no-store' } });
 });

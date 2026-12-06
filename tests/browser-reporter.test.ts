@@ -104,6 +104,21 @@ describe('reportBrowserError', () => {
     expect(await bodies()).toHaveLength(MAX_REPORTS_PER_PAGE);
   });
 
+  it('drops control characters the endpoint would refuse, instead of losing the report', async () => {
+    const error = new Error('\u001b[31mred\u001b[0m and a NUL\u0000 here');
+    reportBrowserError(error, 'uncaught');
+    expect((await bodies())[0]!.message).toBe('[31mred[0m and a NUL here');
+  });
+
+  it('always lets one error-screen report through, however noisy the page was before it', async () => {
+    for (let i = 0; i < 10; i += 1) reportBrowserError(new Error(`noise ${i}`), 'uncaught');
+    reportBrowserError(new Error('render failed'), 'boundary');
+    reportBrowserError(new Error('render failed again'), 'boundary');
+    const sent = await bodies();
+    expect(sent).toHaveLength(MAX_REPORTS_PER_PAGE + 1);
+    expect(sent.at(-1)).toMatchObject({ kind: 'boundary', message: 'render failed' });
+  });
+
   it('falls back to fetch (keepalive, same-origin) when the beacon is refused or missing', async () => {
     beacon.mockReturnValue(false);
     reportBrowserError(new Error('refused beacon'), 'uncaught');

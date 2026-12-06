@@ -1203,3 +1203,24 @@ size plus 2 KB, enforced in e2e.
 - The graph kept the browser code in its own community; the only crossing is the endpoint's schema
   importing the field limits from `lib/monitoring/browser.ts` (no `window` at import time).
 - Backlog: #52 closed; #61 (source maps) and #62 (shared limit) added. Pattern 8p added.
+
+## TASK-032 code review (2026-12-06)
+
+No high or critical findings; it confirmed the User-Agent and cookies never leave, the stack
+patterns aren't ReDoS-prone, beacons pass the CSP and the same-origin guard, and no client file
+imports server code. Fixed:
+
+- **A URL quoted inside a message kept its query string** (`Failed to fetch …?name=Jane`) — only
+  the page path was cut. The scrubber now strips any URL's query and fragment (server events
+  too), and browser frames drop `?dpl=…` (AC3).
+- **Every valid report was logged before any limit**: a script could flood the logs. Logging moved
+  into the reporter, after the limits (still logged without a DSN).
+- **A control character in a message turned the report into a 400**, silently: the browser now
+  drops them first.
+- **Noise could crowd out the error screen's report** (5 a page): one boundary report always gets
+  through.
+- A doc comment sat above the wrong declaration.
+
+Accepted, documented: browser limits are per instance and forged reports can use up a day's share
+(#62; the ADR now says so); the page-weight budget is absolute sizes from one build (the perf doc
+says to re-measure on an upgrade).

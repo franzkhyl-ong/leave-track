@@ -10,7 +10,9 @@ The script a page loads, gzipped as sent (`encodedBodySize` of every script reso
 Chromium by `tests/e2e/browser-errors.spec.ts` at 320 and 375 px): **what `main` loaded before
 TASK-032, plus 2 KB**. The numbers live in `PAGE_WEIGHT_BUDGET` (`tests/e2e/config.ts`); the e2e
 suite fails a page over it, so an SDK or a heavy library can't slip in unnoticed. Raising a budget
-is a decision: record it here, with why.
+is a decision: record it here, with why. It's a coarse guard: absolute sizes from one build, so a
+Next.js upgrade or a dependency bump can move them by more than our 626 bytes — re-measure `main`
+then, and record the new baseline here rather than quietly raising the number.
 
 | Page | `main` before TASK-032 | Budget | With TASK-032 |
 | --- | --- | --- | --- |

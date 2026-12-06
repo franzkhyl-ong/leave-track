@@ -83,6 +83,9 @@ const SCRUBBERS: ReadonlyArray<[RegExp, string | ((match: string) => string)]> =
   // URLs with credentials, and any Postgres URL — before emails, since they contain an "@".
   [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}:[^\s/@]{1,256}@[^\s'"<>]{1,512}/gi, '[db-url]'],
   [/\bpostgres(?:ql)?:\/\/[^\s'"<>]{1,512}/gi, '[db-url]'],
+  // Any other URL keeps its address but loses its query string and fragment, which can carry
+  // anything — a name, a date of birth, a search (TASK-032 code review, AC3).
+  [/(\bhttps?:\/\/[^\s?#'"<>]{1,512})[?#][^\s'"<>]{0,2048}/gi, '$1'],
   // Supabase's pooler names the role and the project: "tenant/user leavetrack_app.<ref>".
   [/\b(tenant\/user )[^\s'"<>]{1,256}/gi, '$1[tenant]'],
   // Emails: any letters (josé@…, punycode xn--… domains), and URL-encoded ones (a%40b.com).
@@ -176,7 +179,10 @@ function parseStack(stack: string | undefined, from: 'server' | 'browser' = 'ser
     const text = line.slice(0, 1000);
     const match = V8_FRAME.exec(text) ?? (from === 'browser' ? AT_FRAME.exec(text.trim()) : null);
     if (!match) continue;
-    const file = from === 'browser' ? match[2]!.replace(/^https?:\/\/[^/]+/i, '') : match[2]!;
+    const file =
+      from === 'browser'
+        ? match[2]!.replace(/^https?:\/\/[^/]+/i, '').replace(/[?#].*$/, '')
+        : match[2]!;
     const filename = scrub(file);
     frames.push({
       ...(match[1] ? { function: scrub(match[1]) } : {}),
@@ -391,11 +397,6 @@ export function browserErrorEvent(input: BrowserErrorInput) {
   };
 }
 
-/**
- * Reports an error a browser sent us (TASK-032). The same error once per 30s, within the same 30
- * a minute as server errors — and browser reports only ever take 10 of those, and 100 a day
- * (BROWSER_LIMITS). Never throws.
- */
 const browserBudget = { minuteStart: 0, minute: 0, dayStart: 0, day: 0 };
 
 /** Whether browser reports still have room this minute and this day (not counting this one). */
@@ -413,9 +414,14 @@ function browserRoom(now: number): boolean {
   );
 }
 
+/**
+ * Reports an error a browser sent us (TASK-032). The same error once per 30s, within the same 30
+ * a minute as server errors — and browser reports only ever take 10 of those, and 100 a day
+ * (BROWSER_LIMITS). Only a report within those limits is logged, so the public endpoint can't
+ * flood the logs either (code review); it is logged even without a DSN. Never throws.
+ */
 export async function captureBrowserError(input: BrowserErrorInput): Promise<void> {
   try {
-    if (!target()) return;
     const now = Date.now();
     if (!browserRoom(now)) return;
     const event = browserErrorEvent(input);
@@ -425,6 +431,17 @@ export async function captureBrowserError(input: BrowserErrorInput): Promise<voi
     }
     browserBudget.minute += 1;
     browserBudget.day += 1;
+    // Never the message: it may quote anything.
+    log.warn(
+      {
+        kind: event.tags.kind,
+        type: exception?.type,
+        path: event.tags.path,
+        browser: event.tags.browser,
+      },
+      'Browser error reported',
+    );
+    if (!target()) return;
     await dispatch(() => send('event', event));
   } catch {
     // As above.
