@@ -14,7 +14,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
       : ((
           await loadOrError(
             () => countPendingApprovals({ id: session.user.id, role: session.role }),
-            'approval count',
+            'your approval count',
           )
         ).data ?? 0);
 

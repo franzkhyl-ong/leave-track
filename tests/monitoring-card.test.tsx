@@ -29,7 +29,8 @@ describe('MonitoringCard', () => {
   it('when reporting is off, says why and disables the button', () => {
     render(<MonitoringCard reportingOn={false} lastRun={null} />);
     expect(screen.getByText('Off')).toBeInTheDocument();
-    expect(screen.getByText(/SENTRY_DSN isn’t set/)).toBeInTheDocument();
+    expect(screen.getByText(/Error reporting isn’t set up yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/SENTRY_DSN/)).toBeNull(); // no developer jargon for HR
     expect(screen.getByText('Not run yet')).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Send a test error' });
     expect(button).toBeDisabled();
@@ -38,9 +39,15 @@ describe('MonitoringCard', () => {
 
   it('shows the last-run error state', () => {
     render(
-      <MonitoringCard reportingOn lastRun={null} error="Couldn’t load your accrual status." />,
+      <MonitoringCard
+        reportingOn
+        lastRun={null}
+        error="Couldn’t load the accrual status. Try again in a moment."
+      />,
     );
-    expect(screen.getByText('Couldn’t load your accrual status.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Couldn’t load the accrual status. Try again in a moment.'),
+    ).toBeInTheDocument();
   });
 
   it('sends a test error and says it went through when the server fails on purpose', async () => {

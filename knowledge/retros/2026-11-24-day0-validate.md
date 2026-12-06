@@ -846,3 +846,33 @@ and the config were confirmed. Fixed (both low):
   "Nobody to notify about a new request".
 - Ports other than 465 used opportunistic STARTTLS (strippable, exposing the app password); they
   now require it, except a server on this machine (Mailpit speaks plain SMTP).
+
+## TASK-026 decisions (product owner, 2026-12-06) — EPIC-3 starts
+
+A UI review of every page as employee, manager and HR (375/1440 px, light/dark, 38 screenshots)
+plus the visible UX backlog. All recommended: track it as EPIC-3 / TASK-026
+(`docs/dev-tasks/epic-3-polish-tasks.csv`); fix F1–F7; phone tabs as an equal grid; "Decided this
+month" opens this month's audit report; Monitoring card without jargon; Leave policies without
+Unpaid columns; the owner does the real-phone check (#37) during validate. Checked and left as is:
+the Request leave panel's "0 days" (it is titled "after pending requests"), sign-in, dark mode,
+desktop layouts.
+
+## TASK-026 VALIDATE (2026-12-06)
+
+- AC1–AC6 pass. AC7 (#37, a real phone) is the owner's, on the live site after the merge —
+  previews have no database (ADR-E004), so it can't be checked on a preview.
+- Browser: 13 pages as employee/manager/HR × 320/375/768/1024/1440 × light/dark — 130 loads,
+  0 issues (no sideways scroll, no tab off screen, 40px controls, axe clean, no console errors).
+  After-screenshots: My requests' four tabs in a 2×2 grid at 320px; the HR tile "See them in the
+  audit report"; the Monitoring card without jargon; Leave policies with Vacation and Sick only.
+- Mutation check: 10 breakages (dialog focus ×3, the false 0, "your" everywhere, the Sentry tag,
+  scrolling tabs, the tile link, the jargon, the Unpaid column) — each fails a test.
+- Backlog: #24, #28, #32, #35 closed; #37 stays open until the phone check.
+
+## Code review — TASK-026 (2026-12-06, before the PR, after commit dae83bd)
+
+No high/correctness findings: dialog focus order and ref stability, the tab grid's Tailwind v4
+overrides and cell widths at 320px, the global focus-visible style, every loadOrError caller, the
+UTC month (matches getOrgStats), the false-0 fix and the policy table were confirmed. Fixed (both
+low): the policies page's phrase kept its old Sentry tag (`policy changes`); the handoff brief no
+longer names the Supabase project ref.

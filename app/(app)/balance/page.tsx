@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Balance' };
 
 export default async function BalancePage() {
   const { user } = await requireSession();
-  const balances = await loadOrError(() => getBalanceSummaries(user.id), 'balance');
+  const balances = await loadOrError(() => getBalanceSummaries(user.id), 'your balance');
   const accruedAt = balances.data ? latestAccrualAt(balances.data) : null;
 
   return (

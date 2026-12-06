@@ -87,7 +87,7 @@ export function MonitoringCard({ reportingOn, lastRun, error = null }: Monitorin
                   <CircleOff aria-hidden />
                   Off
                 </Badge>{' '}
-                SENTRY_DSN isn’t set, so nothing is reported.
+                Error reporting isn’t set up yet (production runbook, step 10).
               </>
             )}
           </dd>

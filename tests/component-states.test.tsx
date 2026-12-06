@@ -128,7 +128,8 @@ describe('PolicyTable (#21)', () => {
       />,
     );
     expect(screen.getAllByText('No policy assigned').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Not tracked').length).toBeGreaterThan(0);
+    // Unpaid has no rate, so no column at all since TASK-026 (the page says so once).
+    expect(screen.queryAllByText('Not tracked')).toHaveLength(0);
     expect(screen.queryByText(/^0 d$/)).not.toBeInTheDocument();
   });
 });

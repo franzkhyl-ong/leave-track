@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Request leave' };
 
 export default async function NewRequestPage() {
   const { user } = await requireSession();
-  const loaded = await loadOrError(() => getBalanceSummaries(user.id), 'balance');
+  const loaded = await loadOrError(() => getBalanceSummaries(user.id), 'your balance');
   const header = (
     <PageHeader
       title="Request leave"

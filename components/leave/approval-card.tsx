@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, UserX, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { StatusBadge } from '@/components/leave/status-badge';
 import { Alert } from '@/components/ui/alert';
@@ -38,6 +38,7 @@ type CardStatus =
 export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps) {
   const [status, setStatus] = useState<CardStatus>({ kind: 'idle' });
   const [rejectOpen, setRejectOpen] = useState(false);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string>();
   const isPending = request.status === 'pending';
@@ -152,6 +153,8 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
       <Dialog
         open={rejectOpen}
         onClose={() => setRejectOpen(false)}
+        // The reason is required, so keyboard users start there (#32).
+        initialFocusRef={reasonRef}
         title={`Reject ${request.requester.name}’s request?`}
         description={`${request.leaveType.name} · ${formatDateRange(request.startDate, request.endDate)}. No balance will change.`}
         footer={
@@ -175,6 +178,7 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
           {(control) => (
             <Textarea
               {...control}
+              ref={reasonRef}
               rows={3}
               maxLength={500}
               value={rejectReason}
