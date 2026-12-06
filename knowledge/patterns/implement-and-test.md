@@ -94,6 +94,11 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    `[local_smtp]`), run the production build against it, act through the real API, and read the
    inbox (`/api/v1/messages`): recipients, subjects, escaping — and point SMTP at an unroutable host
    to prove a hanging server doesn't hold the response (TASK-025).
+   8l. **Test a limit as two people, not one.** A per-email limit passes every "N attempts, then
+   blocked" test and still lets a stranger lock the owner out (#45). Give the attacker and the owner
+   different clients and assert the owner still gets through; then race claims that share only the
+   _client_ (different addresses), so the second lock is proven too. Live, simulate networks with
+   `x-forwarded-for` per browser context and read the real code from Mailpit (TASK-027).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

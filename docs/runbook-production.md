@@ -32,6 +32,7 @@ You will create these values on the way — note each one in your password manag
 | Cron secret                 | Step 8     | Vercel                         |
 | Sentry DSN                  | Step 10    | Vercel                         |
 | Gmail app password (again)  | Step 11    | Vercel (`SMTP_PASSWORD`)       |
+| Client-key secret           | Step 12    | Vercel (`CLIENT_KEY_SECRET`)   |
 
 ## 1. Create the Supabase project
 
@@ -281,6 +282,18 @@ arrive in your inbox.
 
 Nothing arrives? Vercel → **Logs**, search `Email` — "Email failed" shows an SMTP code (e.g. `SMTP
 535` = wrong app password), and Sentry has the issue.
+
+## 12. Add the client-key secret (abuse limits)
+
+TASK-027. About 2 minutes. Sign-in limits count per network, stored only as a keyed hash of the
+address; this is the key.
+
+1. In your terminal: `openssl rand -hex 32` — copy the 64 characters it prints (keep them in your
+   password manager; don't paste them anywhere else).
+2. Vercel → **Settings → Environment Variables** → add `CLIENT_KEY_SECRET` = that value, environment
+   **Production** only, **Sensitive** on → **Save** → **Deployments → ⋯ → Redeploy**.
+3. ✅ Sign in as usual — nothing looks different. (Without it, the limits still work; the hashes
+   just use a weaker development key, and Vercel → Logs shows "CLIENT_KEY_SECRET is not set".)
 
 ## Before you present
 

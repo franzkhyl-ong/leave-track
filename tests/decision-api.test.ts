@@ -21,6 +21,8 @@ vi.mock('next/headers', () => ({
 
 const decideLeaveRequest = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ decideLeaveRequest }));
+const claimApiRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/data/rate-limits', () => ({ claimApiRequest }));
 const notifyRequestDecided = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/notifications', () => ({ notifyRequestDecided }));
 
@@ -44,6 +46,7 @@ beforeEach(() => {
   cookieJar.role = 'manager';
   decideLeaveRequest.mockReset();
   notifyRequestDecided.mockReset().mockResolvedValue(undefined);
+  claimApiRequest.mockReset().mockResolvedValue(undefined);
   decideLeaveRequest.mockResolvedValue({ requestId: REQUEST_ID, status: 'approved', balance: 2 });
 });
 
@@ -142,6 +145,21 @@ describe('POST /api/leave-requests/:id/decision', () => {
     expect(decideLeaveRequest.mock.invocationCallOrder[0]).toBeLessThan(
       notifyRequestDecided.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('TASK-027 AC3: over the limit → 429 with Retry-After, before anything is decided', async () => {
+    claimApiRequest.mockRejectedValue(
+      new AppError('RATE_LIMITED', 'You’re doing that too often — try again in 2 minutes.', {
+        retryAfterSeconds: 61,
+      }),
+    );
+    const response = await post({ decision: 'approve' });
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('61');
+    expect((await response.json()).error.code).toBe('RATE_LIMITED');
+    expect(claimApiRequest).toHaveBeenCalledWith(expect.any(String), 'decide');
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+    expect(notifyRequestDecided).not.toHaveBeenCalled();
   });
 
   it('TASK-025: nothing is sent for a refused decision', async () => {

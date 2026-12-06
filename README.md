@@ -272,6 +272,19 @@ insert into accrual_runs (period, balances_updated) values ('2027-11-01', 0), ('
 A row with `balances_updated = 0` and a `ran_at` long after its month is how such a decision shows
 in the ledger.
 
+## Sign-in and API limits
+
+To stop anyone using up a colleague's sign-in attempts or flooding the API (TASK-027,
+ADR-LeaveTrack-E003 amendment):
+
+- **Sign-in, per 15 minutes:** 3 code requests and 5 wrong codes per address _from one network_;
+  20 and 30 per network across all addresses; 10 and 20 per address across all networks. A stranger
+  on another network can't lock you out. Networks are stored only as keyed hashes
+  (`CLIENT_KEY_SECRET`), never as IP addresses.
+- **API writes, per person:** 20 leave requests an hour and 120 decisions per 10 minutes. Over that
+  the API answers `429 RATE_LIMITED` with `Retry-After`, and the form shows "try again in N minutes".
+- Every limit hit is a Sentry warning (no addresses).
+
 ## Monitoring
 
 Unexpected server errors and the accrual job go to **Sentry** (free plan, ADR-LeaveTrack-E005),

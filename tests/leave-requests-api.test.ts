@@ -27,6 +27,8 @@ vi.mock('@/lib/data/leave-requests', () => ({ submitLeaveRequest, getMyRequests 
 vi.mock('@/lib/data/leave-balances', () => ({ getBalanceSummaries }));
 const getTeamRequests = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/team', () => ({ getTeamRequests }));
+const claimApiRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/data/rate-limits', () => ({ claimApiRequest }));
 const notifyRequestSubmitted = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/notifications', () => ({ notifyRequestSubmitted }));
 
@@ -54,6 +56,7 @@ function post(body: unknown, contentType = 'application/json') {
 beforeEach(() => {
   cookieJar.role = 'employee';
   notifyRequestSubmitted.mockReset().mockResolvedValue(undefined);
+  claimApiRequest.mockReset().mockResolvedValue(undefined);
   submitLeaveRequest.mockReset();
   submitLeaveRequest.mockResolvedValue({
     request: { id: 'r1', status: 'pending' },
@@ -140,6 +143,32 @@ describe('POST /api/leave-requests', () => {
     expect(submitLeaveRequest.mock.invocationCallOrder[0]).toBeLessThan(
       notifyRequestSubmitted.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('TASK-027 AC3: over the limit → 429 with Retry-After, before the body is read or anything written', async () => {
+    claimApiRequest.mockRejectedValue(
+      new AppError('RATE_LIMITED', 'You’re doing that too often — try again in 7 minutes.', {
+        retryAfterSeconds: 400,
+      }),
+    );
+    const response = await post('not even json', 'text/plain');
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('400');
+    expect(await response.json()).toEqual({
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'You’re doing that too often — try again in 7 minutes.',
+      },
+    });
+    expect(claimApiRequest).toHaveBeenCalledWith(USER_IDS.maya, 'submit');
+    expect(submitLeaveRequest).not.toHaveBeenCalled();
+    expect(notifyRequestSubmitted).not.toHaveBeenCalled();
+  });
+
+  it('TASK-027: counts against the session user, never a userId in the body', async () => {
+    await post({ ...valid, userId: USER_IDS.grace });
+    expect(claimApiRequest).toHaveBeenCalledWith(USER_IDS.maya, 'submit');
   });
 
   it('TASK-025: nothing is sent for a request that is refused', async () => {

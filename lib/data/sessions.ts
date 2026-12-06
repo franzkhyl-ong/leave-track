@@ -78,31 +78,59 @@ export async function findUserByEmail(
 }
 
 /**
- * Claims one sign-in attempt for `email`, atomically: a per-email advisory lock serialises
- * concurrent claims, so `limit` holds even when many requests arrive at once (code review,
- * TASK-019). Counted in the window: every code request ('send'); for 'verify', every attempt not
- * yet marked as succeeded — including ones still in flight. Over the limit → `null`, nothing
- * written. Otherwise the attempt is recorded (a 'verify' as failed until `markAttemptSucceeded`).
+ * Sign-in limits per 15 minutes (TASK-027, ADR-LeaveTrack-E003 amendment), in three layers:
+ * - `pair` — this address from this client: as before TASK-027, but per client, so a stranger
+ *   can't use up a colleague's attempts (#45);
+ * - `client` — this client, all addresses: stops one machine spraying many colleagues; sized
+ *   for an office behind one shared address;
+ * - `address` — this address from every client: a ceiling only an attacker with many machines
+ *   reaches, which keeps guessing a 6-digit code hopeless.
+ * 'verify' counts attempts not yet marked as succeeded (wrong codes, and ones in flight).
+ */
+export const SIGN_IN_LIMITS = {
+  windowMinutes: 15,
+  send: { pair: 3, client: 20, address: 10 },
+  verify: { pair: 5, client: 30, address: 20 },
+} as const;
+
+export type LimitLayer = 'pair' | 'client' | 'address';
+
+export type AttemptClaim = { attemptId: string } | { blocked: LimitLayer };
+
+/**
+ * Claims one sign-in attempt for `email` from `clientKey`, atomically: advisory locks on the
+ * address and on the client (always in that order, so two claims can't deadlock) serialise
+ * concurrent claims, so every limit holds however many requests arrive at once (TASK-019 review,
+ * TASK-027). Blocked → which layer; nothing written. Otherwise the attempt is recorded (a
+ * 'verify' as failed until `markAttemptSucceeded`).
  */
 export async function claimAttempt(
   email: string,
   kind: AttemptKind,
-  { limit, windowMinutes }: { limit: number; windowMinutes: number },
+  clientKey: string,
   sql: postgres.Sql = getDb(),
-): Promise<{ attemptId: string } | null> {
+): Promise<AttemptClaim> {
   const address = email.trim().toLowerCase();
-  return sql.begin(async (tx) => {
+  const limits = SIGN_IN_LIMITS[kind];
+  return sql.begin(async (tx): Promise<AttemptClaim> => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`sign-in:${kind}:${address}`}, 0))`;
-    const [{ count }] = await tx<[{ count: number }]>`
-      select count(*)::int as count from sign_in_attempts
-      where email = ${address}
-        and kind = ${kind}
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`sign-in-client:${kind}:${clientKey}`}, 0))`;
+    const [counts] = await tx<[{ pair: number; client: number; address: number }]>`
+      select
+        count(*) filter (where email = ${address} and client_key = ${clientKey})::int as pair,
+        count(*) filter (where client_key = ${clientKey})::int as client,
+        count(*) filter (where email = ${address})::int as address
+      from sign_in_attempts
+      where kind = ${kind}
         and (kind = 'send' or not succeeded)
-        and attempted_at > now() - make_interval(mins => ${windowMinutes})`;
-    if (count >= limit) return null;
+        and attempted_at > now() - make_interval(mins => ${SIGN_IN_LIMITS.windowMinutes})
+        and (email = ${address} or client_key = ${clientKey})`;
+    for (const layer of ['pair', 'client', 'address'] as const) {
+      if (counts[layer] >= limits[layer]) return { blocked: layer };
+    }
     const [row] = await tx<[{ id: string }]>`
-      insert into sign_in_attempts (email, kind, succeeded)
-      values (${address}, ${kind}, ${kind === 'send'})
+      insert into sign_in_attempts (email, kind, succeeded, client_key)
+      values (${address}, ${kind}, ${kind === 'send'}, ${clientKey})
       returning id`;
     return { attemptId: row.id };
   });

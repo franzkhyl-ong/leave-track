@@ -20,6 +20,8 @@ const envSchema = z.object({
   // Error tracking and the accrual monitor (TASK-023, ADR-LeaveTrack-E005). Server-only. Checked
   // where it's used, not here: a mistyped DSN turns reporting off — it never takes the app down.
   SENTRY_DSN: z.string().optional(),
+  // Abuse limits (TASK-027): the key for hashing client addresses (lib/client-key.ts). Server-only.
+  CLIENT_KEY_SECRET: z.string().min(32).optional(),
   // Email notifications (TASK-025, ADR-LeaveTrack-E006). Server-only. No SMTP_USER/SMTP_PASSWORD →
   // nothing is sent. Gmail by default (an app password); locally, Supabase's Mailpit.
   SMTP_HOST: z.string().default('smtp.gmail.com'),

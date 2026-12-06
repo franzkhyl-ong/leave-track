@@ -1,20 +1,23 @@
 'use server';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { LOGIN_PATH, safeRedirectPath, SESSION_COOKIE } from '@/lib/auth/access';
 import { sessionCookieOptions } from '@/lib/auth/session';
 import { getAuthClient } from '@/lib/auth/supabase';
+import { clientKey } from '@/lib/client-key';
 import {
   claimAttempt,
   createSession,
   findUserByEmail,
   markAttemptSucceeded,
   revokeSession,
+  type LimitLayer,
 } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
+import { captureMessage } from '@/lib/monitoring/sentry';
 
 /**
  * Sign-in with an emailed 6-digit code (TASK-019, ADR-LeaveTrack-E003). Supabase Auth sends and
@@ -22,8 +25,12 @@ import { logger } from '@/lib/logger';
  * - The answer to "send me a code" is the same whether or not the email has an account — in
  *   words and in time: the code is sent after the response (`after()`), and a code for an
  *   unknown address is still checked with Supabase.
- * - At most 3 code requests and 5 wrong codes per email per 15 minutes, claimed atomically
- *   before Supabase is called, so parallel requests can't get past the limit.
+ * - Limits per 15 minutes, claimed atomically before Supabase is called (SIGN_IN_LIMITS,
+ *   TASK-027): per address *and* client — so a stranger can't use up a colleague's attempts —
+ *   per client across all addresses, and a ceiling per address across all clients. A client is a
+ *   keyed hash of its network address (lib/client-key.ts), never the address itself.
+ * - Address-level limits answer like a normal request, so they reveal nothing about accounts;
+ *   only the per-client limit says so ("from this network"), which is about the caller.
  * - Logs never contain the email address or the code.
  */
 
@@ -35,15 +42,21 @@ export interface SignInState {
   error?: string;
 }
 
-const ATTEMPT_WINDOW_MINUTES = 15;
-const MAX_CODE_REQUESTS = 3;
-const MAX_WRONG_CODES = 5;
-
 const SENT_NOTICE =
   'If that email is registered, we’ve sent a 6-digit code to it. The code expires in 10 minutes — if it doesn’t arrive in a few minutes, send a new one.';
 const NOT_CONFIGURED = 'Sign-in isn’t configured for this environment.';
 const UNAVAILABLE = 'Sign-in is unavailable right now. Try again in a few minutes.';
 const WRONG_CODE = 'That code is wrong or has expired. Check it, or send a new one.';
+const TOO_MANY_WRONG = 'Too many wrong codes. Send a new code in 15 minutes.';
+const CLIENT_LIMIT = 'Too many sign-in attempts from this network. Try again in 15 minutes.';
+
+/** A limit was hit: logged and reported by layer only — never the address or the client. */
+async function limitReached(kind: 'send' | 'verify', layer: LimitLayer) {
+  log.warn({ kind, layer }, 'Sign-in limit reached');
+  await captureMessage(`Sign-in limit reached: ${layer} (${kind})`, 'warning', {
+    source: 'sign-in',
+  });
+}
 
 const log = logger.child({ module: 'sign-in' });
 
@@ -82,12 +95,12 @@ async function requestCode(formData: FormData): Promise<SignInState> {
 
   try {
     // Claimed for every address, registered or not, so the limit says nothing either.
-    const claimed = await claimAttempt(email, 'send', {
-      limit: MAX_CODE_REQUESTS,
-      windowMinutes: ATTEMPT_WINDOW_MINUTES,
-    });
-    if (!claimed) {
-      log.warn('Code request limit reached');
+    const claimed = await claimAttempt(email, 'send', clientKey(await headers()));
+    if ('blocked' in claimed) {
+      await limitReached('send', claimed.blocked);
+      // The per-client limit is about the caller's network, so it can say so; an address-level
+      // limit answers exactly like a normal request.
+      if (claimed.blocked === 'client') return { step: 'email', email, error: CLIENT_LIMIT };
       return { step: 'code', email, notice: SENT_NOTICE };
     }
 
@@ -123,14 +136,12 @@ async function verifyCode(previous: SignInState, formData: FormData): Promise<Si
 
   let token: string;
   try {
-    // Recorded as a wrong code until it checks out, so parallel guesses all count.
-    const claimed = await claimAttempt(email.data, 'verify', {
-      limit: MAX_WRONG_CODES,
-      windowMinutes: ATTEMPT_WINDOW_MINUTES,
-    });
-    if (!claimed) {
-      log.warn('Wrong-code limit reached');
-      return { ...back, error: 'Too many wrong codes. Send a new code in 15 minutes.' };
+    // Recorded as a wrong code until it checks out, so parallel guesses all count. The send
+    // limits are never checked here: a code already sent still works (TASK-027 AC2).
+    const claimed = await claimAttempt(email.data, 'verify', clientKey(await headers()));
+    if ('blocked' in claimed) {
+      await limitReached('verify', claimed.blocked);
+      return { ...back, error: claimed.blocked === 'client' ? CLIENT_LIMIT : TOO_MANY_WRONG };
     }
 
     // Asked even for an address with no account, so both take the same time. Without a users

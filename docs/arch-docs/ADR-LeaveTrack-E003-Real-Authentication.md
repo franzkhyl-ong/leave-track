@@ -55,3 +55,28 @@ The app already routes every page and API through `proxy.ts`, `getSession()`, `r
 - `sessions` and `sign_in_attempts` grow without bound until pruned (backlog). Neither is a decision
   record, so the BR-04 retention rule doesn't apply to them.
 - A leaver's sessions must be revoked when TASK-020 deactivates them.
+
+## Amendment — abuse limits (2026-12-06, TASK-027)
+
+The original limits were per email only, so anyone could use up a colleague's attempts — 5 wrong
+codes blocked their real code for 15 minutes (backlog #45). Since TASK-027, `claimAttempt` counts
+three layers per 15 minutes (`SIGN_IN_LIMITS` in `lib/data/sessions.ts`), claimed atomically under
+two advisory locks (address, then client):
+
+| Layer | Code requests | Wrong codes | Why |
+| --- | ---: | ---: | --- |
+| This address from this client | 3 | 5 | As before, but a stranger's attempts no longer count against you |
+| This client, all addresses | 20 | 30 | Stops one machine spraying many colleagues; sized for an office behind one address |
+| This address, all clients | 10 | 20 | A ceiling only many machines reach — guessing a 6-digit code stays hopeless |
+
+- **A client** is an HMAC-SHA-256 of its network address (the first `x-forwarded-for` entry, which
+  Vercel sets; IPv6 grouped by /64), keyed with `CLIENT_KEY_SECRET` (`lib/client-key.ts`). No IP
+  address is stored or logged.
+- **What people see:** the address-level layers answer exactly like an ordinary request ("If that
+  email is registered…" / "Too many wrong codes"), so they reveal nothing about accounts. Only the
+  per-client limit says so — "Too many sign-in attempts from this network" — which is about the
+  caller. Entering a code is never blocked by the send limits.
+- **Alerts:** every limit hit is a Sentry warning by layer, never with an address or a network.
+- **Not chosen:** a CAPTCHA (a third party, and worse for phone-only staff).
+- **API writes** are limited per user too: 20 submissions an hour, 120 decisions per 10 minutes
+  (`lib/data/rate-limits.ts`, one atomic upsert per request) → `429 RATE_LIMITED` with `Retry-After`.
