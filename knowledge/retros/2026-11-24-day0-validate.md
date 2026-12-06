@@ -1081,3 +1081,21 @@ Supabase project to see what the app actually receives.
 - The graph put `lib/data/rate-limits.ts` beside the outage code: it reaches the database through
   `getDb()`, so it fails fast with the same 503 — shared imports, no change needed.
 - Backlog: #18 and #30 closed. Pattern 8n added. e2e 58/58, unit 529, DB 229.
+
+## TASK-030 code review (2026-12-06)
+
+Two real misclassifications, fixed; outages now mean **failures to connect** only:
+
+- **`08P01` (protocol violation) counted as an outage** — the pattern took all of class 08. It's a
+  bug: it would have shown "temporarily unavailable" and blacked out the instance for 10 s. The
+  SQLSTATEs are now an explicit list (08001, 08004, 57P03, 53300); 08P01 has a negative test.
+- **A connection lost mid-query counted too** (ECONNRESET, CONNECTION_CLOSED, 08006, 57P01…): one
+  blip on a healthy database would black out an instance, and on a write the commit may already
+  have happened, so "503, try again" invites a duplicate. These are 500s again; a real outage still
+  shows on the next connection attempt (the pooler's error, a refusal or a timeout). The underlying
+  duplicate risk isn't new — backlog #59 (idempotency keys).
+- Docs said "one report per outage"; it's one per instance every 5 minutes, grouped into one
+  Sentry issue. Reworded.
+- Accepted: the window isn't cleared early on recovery (up to 10 s to recover), and a report is
+  claimed before it's sent (a failed send isn't retried for 5 minutes — as for every error since
+  TASK-023).

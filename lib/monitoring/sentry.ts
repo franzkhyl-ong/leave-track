@@ -15,7 +15,7 @@ import { logger } from '@/lib/logger';
  * The same error is sent at most once per 30s, and at most 30 reports a minute per instance — an
  * outage, or someone hammering a failing endpoint, can't spend the free quota (5k a month). A
  * database outage is one error wherever it's seen (proxy, route, page, render): one report per
- * 5 minutes, grouped by Sentry into one issue (TASK-030).
+ * instance every 5 minutes, all grouped by Sentry into one issue (TASK-030).
  * No SENTRY_DSN → nothing is sent (dev, CI, previews).
  */
 

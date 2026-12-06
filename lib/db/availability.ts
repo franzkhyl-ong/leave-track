@@ -5,40 +5,37 @@ import { AppError } from '@/lib/api/errors';
  * reached, most likely a paused Supabase Free project (ADR-LeaveTrack-E004).
  *
  * - `isDatabaseUnavailable()` says whether an error means "can't reach the database", by code
- *   only. Anything else is a real failure and stays a 500. Its cause chain is not followed: a
- *   failed `fetch` (Sentry, Supabase Auth) carries the same network codes in its cause.
+ *   only — and only a failure to **connect**. Anything else is a real failure and stays a 500:
+ *   a protocol error (08P01) is a bug, and a connection lost in the middle of a query
+ *   (ECONNRESET, CONNECTION_CLOSED, 08006, 57P01…) may be one blip on a healthy database — or,
+ *   on a write, may have happened after the commit, so "try again" could duplicate it (#59).
+ *   If the database really went away, the next connection attempt says so. The cause chain is
+ *   not followed: a failed `fetch` (Sentry, Supabase Auth) carries network codes in its cause.
  * - A real outage marks the database **known down** for 10 s in this instance; `getDb()` then
  *   fails at once instead of waiting for another connection to time out. The first request
  *   after the window tries for real. Kept on globalThis: the proxy and the pages are separate
  *   bundles in one process.
  * - Every caller turns it into one error, `DatabaseUnavailableError` (503, Retry-After), whose
- *   message never names the host, the role or the project.
+ *   message never names the host, the role or the project (code review, TASK-030).
  */
 
-/** Node's network errors: nothing answered, or the name didn't resolve. */
+/** Node's network errors while connecting: refused, the name didn't resolve, no route. */
 const NETWORK_CODES = new Set([
   'ECONNREFUSED',
-  'ECONNRESET',
   'ENOTFOUND',
   'EAI_AGAIN',
-  'ETIMEDOUT',
   'EHOSTUNREACH',
   'ENETUNREACH',
 ]);
 
-/** postgres.js's own: the connection timed out, or closed under a query. */
-const DRIVER_CODES = new Set([
-  'CONNECT_TIMEOUT',
-  'CONNECTION_CLOSED',
-  'CONNECTION_ENDED',
-  'CONNECTION_DESTROYED',
-]);
+/** postgres.js's own: no connection within `connect_timeout`. */
+const DRIVER_CODES = new Set(['CONNECT_TIMEOUT']);
 
 /**
- * SQLSTATEs: connection exceptions (class 08), the server shutting down or starting up
- * (57P01–57P03), too many connections (53300).
+ * SQLSTATEs the server sends instead of a connection: it can't establish one (08001), rejected it
+ * (08004), is starting up (57P03), or has too many (53300).
  */
-const UNAVAILABLE_SQLSTATE = /^(?:08[0-9A-Z]{3}|57P0[1-3]|53300)$/;
+const UNAVAILABLE_SQLSTATES = new Set(['08001', '08004', '57P03', '53300']);
 
 /**
  * Supabase's pooler (Supavisor) when the project is paused — seen in production, 2026-12-06:
@@ -74,7 +71,7 @@ function isUnreachable(error: unknown, depth = 0): boolean {
     errors?: unknown;
   };
   if (typeof code === 'string') {
-    if (NETWORK_CODES.has(code) || DRIVER_CODES.has(code) || UNAVAILABLE_SQLSTATE.test(code)) {
+    if (NETWORK_CODES.has(code) || DRIVER_CODES.has(code) || UNAVAILABLE_SQLSTATES.has(code)) {
       return true;
     }
     if (code === 'XX000' && typeof message === 'string' && POOLER_TENANT_NOT_FOUND.test(message)) {

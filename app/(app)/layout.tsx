@@ -13,7 +13,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     session = await requireSession();
   } catch (error) {
     // The database went down after the proxy let this request through (TASK-030): say so,
-    // instead of the generic error page. Reported once per outage, wherever it's seen.
+    // instead of the generic error page. One report per outage (per instance), wherever it's seen.
     if (!(error instanceof DatabaseUnavailableError)) throw error;
     await captureError(error, { source: 'render', tags: { what: 'session' } });
     return <ServiceUnavailable />;

@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-030). Next: #59.
+Last updated: 2026-12-06 (TASK-030). Next: #60.
 
 ## Scheduled with a task
 
@@ -57,6 +57,7 @@ until its task closes it:
 
 | ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                            | From     |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #59 | **A write whose connection drops after the commit reports a failure.** The request may have been saved, but the client sees an error, and a retry can create a duplicate (e.g. two identical leave requests). Rare, and not new; an outage is never told to "try again" for it (TASK-030 code review). Fix with an idempotency key on writes (a client-generated id checked in the same transaction).                                           | TASK-030 |
 | #47 | **An email change makes a new person.** The staff import matches on email, so a changed address shows as one leaver plus one new person: the new account has no history, balances or policies from the old one. Add an `old_email` column (or a rename action) if HR changes addresses.                                                                                                                                                         | TASK-020 |
 | #48 | **No database backstop for the org chart.** The import checks that managers are active managers or HR admins and that manager chains don't loop, but only in code — it is the only writer of `users` today. Add a deferred constraint trigger if anything else ever writes `users`.                                                                                                                                                             | TASK-020 |
 | #34 | **Actor's role at the time.** The audit report shows each actor's _current_ role (`users.role`). If Legal needs the role when they acted, record it in `audit_log` (migration + ADR).                                                                                                                                                                                                                                                           | TASK-015 |

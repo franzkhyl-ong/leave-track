@@ -135,27 +135,41 @@ describe('isDatabaseUnavailable', () => {
 
   it.each([
     'ECONNREFUSED',
-    'ECONNRESET',
     'ENOTFOUND',
     'EAI_AGAIN',
-    'ETIMEDOUT',
     'EHOSTUNREACH',
     'ENETUNREACH',
     'CONNECT_TIMEOUT',
-    'CONNECTION_CLOSED',
-    'CONNECTION_ENDED',
-    'CONNECTION_DESTROYED',
-    '08006',
     '08001',
-    '57P01',
-    '57P02',
+    '08004',
     '57P03',
     '53300',
-  ])('%s is an outage', (code) => {
+  ])('%s (no connection) is an outage', (code) => {
     expect(isDatabaseUnavailable(pg(code))).toBe(true);
   });
 
+  // Lost mid-query: maybe one blip on a healthy database, maybe after a write committed — a 500,
+  // never "try again" (code review). A real outage shows on the next connection attempt.
   it.each([
+    'ECONNRESET',
+    'ETIMEDOUT',
+    'CONNECTION_CLOSED',
+    'CONNECTION_ENDED',
+    'CONNECTION_DESTROYED',
+    '08000',
+    '08003',
+    '08006',
+    '08007',
+    '57P01',
+    '57P02',
+  ])('%s (a connection lost mid-query) is not', (code) => {
+    expect(isDatabaseUnavailable(pg(code))).toBe(false);
+    expect(asDatabaseUnavailable(pg(code))).toBeNull();
+    expect(isDatabaseKnownDown()).toBe(false);
+  });
+
+  it.each([
+    ['a protocol violation (08P01) — a bug, not an outage', pg('08P01')],
     ['a syntax error', pg('42601')],
     ['a unique violation', pg('23505')],
     ['a missing table', pg('42P01', 'relation "leave_balances" does not exist')],

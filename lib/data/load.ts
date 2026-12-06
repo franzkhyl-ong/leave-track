@@ -21,7 +21,7 @@ export async function loadOrError<T>(load: () => Promise<T>, phrase: string): Pr
     const what = phrase.replace(/^(your|the)\s+/, '');
     const outage = asDatabaseUnavailable(error);
     if (outage) {
-      // Reported once per outage, whichever page saw it (lib/monitoring/sentry.ts, TASK-030).
+      // One report per outage (per instance), whichever page saw it (lib/monitoring/sentry.ts, TASK-030).
       logger.error({ err: error, what }, 'Page data load failed: database unavailable');
       await captureError(outage, { source: 'page-load', tags: { what } });
       return {
