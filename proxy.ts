@@ -7,6 +7,7 @@ import {
   LOGIN_PATH,
   SESSION_COOKIE,
 } from '@/lib/auth/access';
+import { guardApiRequest } from '@/lib/api/guard';
 import { fail } from '@/lib/api/response';
 import { findSession } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
@@ -19,11 +20,19 @@ import { type Role } from '@/lib/types/domain';
  *
  * Pages re-check access with requireSession()/requireRole() — never rely on
  * the proxy alone.
+ *
+ * API requests are checked first (TASK-028): the method, the query length, and that a write
+ * comes from this app (lib/api/guard.ts).
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const isApi = pathname.startsWith('/api/');
+
+  if (isApi) {
+    const refused = guardApiRequest(request);
+    if (refused) return refused;
+  }
 
   // Public paths need no session; /login only uses one to send a signed-in user home.
   if (isPublicPath(pathname) && pathname !== LOGIN_PATH) return NextResponse.next();
@@ -75,5 +84,8 @@ export const config = {
   matcher: [
     // Everything except Next internals and static assets.
     '/((?!_next/static|_next/image|favicon.ico|icon.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)',
+    // Every API path, even one ending like a file (/api/audit/x.png) — the API checks never skip
+    // a route (code review, TASK-028).
+    '/api/:path*',
   ],
 };

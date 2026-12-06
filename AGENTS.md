@@ -155,6 +155,13 @@ auditable, 3-year-retained decision record.
 - Post-login redirects go through `safeRedirectPath()` (no open redirects).
 - Route access rules live in one place: `ROUTE_ROLES` in `lib/auth/access.ts`. Pages re-check with
   `requireRole()`; API handlers re-check the session and scope in the query.
+- API hardening (TASK-028, `docs/security/owasp-api-top10.md`): every route and its methods are in
+  `lib/api/routes.ts` (a test checks it against the files) — a new route goes there too. The proxy
+  answers other methods with 405 and refuses cross-site writes (403). Read bodies only through
+  `readJson` / `readForm` (`lib/api/body.ts`) with a cap; build body schemas with `bodyObject`
+  (unknown fields → 400) and give every text field a maximum. No `.unsafe()` or string-built SQL
+  in app code — a lint rule catches `.unsafe()` and a template or `+` passed straight to
+  `sql(…)`/`tx(…)`, not a string built earlier and passed by name, so review still matters.
 
 ## Git conventions
 

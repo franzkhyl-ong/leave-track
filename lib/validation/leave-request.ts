@@ -3,6 +3,11 @@ import { cursorSchema, MY_REQUESTS_PAGE_SIZE, pageSizeSchema } from '@/lib/valid
 import { LEAVE_STATUSES } from '@/lib/types/domain';
 import { countLeaveDays } from '@/lib/utils/dates';
 import { isoDate } from '@/lib/validation/iso-date';
+import {
+  bodyObject,
+  CONTROL_CHARACTER_MESSAGE,
+  NO_CONTROL_CHARACTERS,
+} from '@/lib/validation/strict';
 
 /** Longest single request, in calendar days — a sanity bound on input, not a leave policy. */
 export const MAX_REQUEST_DAYS = 365;
@@ -14,19 +19,19 @@ export const MAX_REQUEST_DAYS = 365;
  * Past dates are allowed on purpose: employees file sick days after the fact,
  * and the manager still approves or rejects every request.
  */
-export const leaveRequestSchema = z
-  .object({
-    leaveTypeId: z.uuid({ error: 'Choose a leave type' }),
-    startDate: isoDate('Enter a start date'),
-    endDate: isoDate('Enter an end date'),
-    startHalfDay: z.boolean().default(false),
-    endHalfDay: z.boolean().default(false),
-    reason: z
-      .string()
-      .trim()
-      .min(1, 'Add a short reason')
-      .max(500, 'Keep the reason under 500 characters'),
-  })
+export const leaveRequestSchema = bodyObject({
+  leaveTypeId: z.uuid({ error: 'Choose a leave type' }),
+  startDate: isoDate('Enter a start date'),
+  endDate: isoDate('Enter an end date'),
+  startHalfDay: z.boolean().default(false),
+  endHalfDay: z.boolean().default(false),
+  reason: z
+    .string()
+    .trim()
+    .min(1, 'Add a short reason')
+    .max(500, 'Keep the reason under 500 characters')
+    .regex(NO_CONTROL_CHARACTERS, CONTROL_CHARACTER_MESSAGE),
+})
   .refine((value) => value.endDate >= value.startDate, {
     path: ['endDate'],
     message: 'End date can’t be before the start date',

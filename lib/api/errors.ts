@@ -4,7 +4,11 @@ export const ERROR_STATUS = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  /** The route exists but not with this method (TASK-028); sent with Allow. */
+  METHOD_NOT_ALLOWED: 405,
   CONFLICT: 409,
+  /** The body is over the route's size cap (TASK-028). */
+  PAYLOAD_TOO_LARGE: 413,
   /** Too many requests from this user (TASK-027); sent with Retry-After. */
   RATE_LIMITED: 429,
   INTERNAL: 500,

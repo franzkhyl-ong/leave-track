@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bodyObject } from '@/lib/validation/strict';
 
 /**
  * PUT /api/policies (TASK-022). Shared by the route handler and the policy editor. Who made the
@@ -18,7 +19,7 @@ export const rateSchema = z
   .max(RATE_MAX, `A rate can be at most ${RATE_MAX} days a month`)
   .refine(hasTwoDecimals, 'Use at most two decimal places, like 1.25');
 
-export const policyChangeSchema = z.object({
+export const policyChangeSchema = bodyObject({
   userId: z.uuid({ error: 'Choose an employee from the list' }),
   leaveTypeId: z.uuid({ error: 'Choose a leave type' }),
   rate: rateSchema,
@@ -26,7 +27,7 @@ export const policyChangeSchema = z.object({
   expected: rateSchema.nullable(),
 });
 
-export const policyUpdateSchema = z.object({
+export const policyUpdateSchema = bodyObject({
   changes: z
     .array(policyChangeSchema, { error: 'Send the changes as a list' })
     .min(1, 'Choose at least one rate to change')

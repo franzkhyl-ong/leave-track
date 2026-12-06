@@ -73,9 +73,18 @@ describe('PUT /api/policies', () => {
     expect(setPolicies).toHaveBeenCalledWith([change(2), change(0, null)], USER_IDS.priya);
   });
 
-  it('ignores a changedBy in the body — who changed it is the session', async () => {
-    await put({ changes: [change(2)], changedBy: USER_IDS.maya });
-    expect(setPolicies).toHaveBeenCalledWith([change(2)], USER_IDS.priya);
+  it('refuses a changedBy in the body — who changed it is the session, and nothing else (TASK-028)', async () => {
+    const response = await put({ changes: [change(2)], changedBy: USER_IDS.maya });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Unknown field: changedBy');
+    expect(setPolicies).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unknown field inside a change too', async () => {
+    const response = await put({ changes: [{ ...change(2), userIdOverride: USER_IDS.maya }] });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Unknown field: userIdOverride');
+    expect(setPolicies).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -94,6 +103,15 @@ describe('PUT /api/policies', () => {
     const response = await put(body);
     expect(response.status).toBe(400);
     expect((await response.json()).error.message).toMatch(message);
+    expect(setPolicies).not.toHaveBeenCalled();
+  });
+
+  it('refuses a save over 512 KB with 413, before parsing it (TASK-028)', async () => {
+    const response = await put({ changes: [change(2)], padding: 'x'.repeat(600 * 1024) });
+    expect(response.status).toBe(413);
+    expect((await response.json()).error.message).toBe(
+      'The request is too large (the limit is 512 KB)',
+    );
     expect(setPolicies).not.toHaveBeenCalled();
   });
 

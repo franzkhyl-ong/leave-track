@@ -1,4 +1,4 @@
-# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-026)
+# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-028)
 
 A starting point for a new session (human or AI) picking this project up. Read this, then
 `AGENTS.md`. History lives in `knowledge/retros/2026-11-24-day0-validate.md`; open work in
@@ -36,28 +36,32 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
-(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) has started: TASK-026 is done.
-`main` is at `66ed09e` (PR #13), and CI is green.
+(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is under way: TASK-026, TASK-027
+and TASK-028 are done (TASK-028 is on its branch until merged). See the table below.
 
-| Task         | What                                                                                                                                      | Notes                                     |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Day 0        | Scaffold, design system, AGENTS.md, knowledge/                                                                                            | mock auth, since replaced                 |
-| TASK-010–015 | DB layer, submit, My requests and balance, approval queues, decisions, audit report                                                       | EPIC-1                                    |
-| TASK-016     | Mobile pass (320/375 e2e + axe)                                                                                                           |                                           |
-| TASK-017     | Monthly accrual (`accrual_runs` ledger, daily cron 00:05 UTC)                                                                             | ADR-E002                                  |
-| TASK-018     | Unpaid leave never balance-checked                                                                                                        |                                           |
-| TASK-019     | Real sign-in: emailed 6-digit code (Supabase Auth), opaque DB sessions                                                                    | ADR-E003                                  |
-| TASK-020     | Staff import (CSV, preview/apply, leavers marked with `deactivated_at`)                                                                   |                                           |
-| TASK-021     | Production on free tiers; `leavetrack_app` role; CI `db push`                                                                             | ADR-E004, `docs/runbook-production.md`    |
-| TASK-022     | HR edits accrual rates (0–5/month), permanent `policy_changes` history                                                                    | PR #9                                     |
-| TASK-023     | Sentry errors (own scrubbed reporter, no SDK), accrual monitor, missed months caught up (≤ 12), HR "Send a test error"                    | ADR-E005, PR #10                          |
-| TASK-024     | Keyset paging (My requests 20, audit 100); load test: 800 staff, p95 13 ms locally, about 130–150 ms in production                        | `docs/perf/TASK-024-load-test.md`, PR #11 |
-| TASK-025     | Email notifications: approver on submit, employee on decision; sent after commit and response                                             | ADR-E006, PR #12                          |
-| TASK-026     | EPIC-3: UI polish — reject focus, no false 0 counts, error wording, phone tab grid, HR tile link, no Unpaid rows; checked on an iPhone 15 | PR #13                                    |
+| Task         | What                                                                                                                                                             | Notes                                     |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Day 0        | Scaffold, design system, AGENTS.md, knowledge/                                                                                                                   | mock auth, since replaced                 |
+| TASK-010–015 | DB layer, submit, My requests and balance, approval queues, decisions, audit report                                                                              | EPIC-1                                    |
+| TASK-016     | Mobile pass (320/375 e2e + axe)                                                                                                                                  |                                           |
+| TASK-017     | Monthly accrual (`accrual_runs` ledger, daily cron 00:05 UTC)                                                                                                    | ADR-E002                                  |
+| TASK-018     | Unpaid leave never balance-checked                                                                                                                               |                                           |
+| TASK-019     | Real sign-in: emailed 6-digit code (Supabase Auth), opaque DB sessions                                                                                           | ADR-E003                                  |
+| TASK-020     | Staff import (CSV, preview/apply, leavers marked with `deactivated_at`)                                                                                          |                                           |
+| TASK-021     | Production on free tiers; `leavetrack_app` role; CI `db push`                                                                                                    | ADR-E004, `docs/runbook-production.md`    |
+| TASK-022     | HR edits accrual rates (0–5/month), permanent `policy_changes` history                                                                                           | PR #9                                     |
+| TASK-023     | Sentry errors (own scrubbed reporter, no SDK), accrual monitor, missed months caught up (≤ 12), HR "Send a test error"                                           | ADR-E005, PR #10                          |
+| TASK-024     | Keyset paging (My requests 20, audit 100); load test: 800 staff, p95 13 ms locally, about 130–150 ms in production                                               | `docs/perf/TASK-024-load-test.md`, PR #11 |
+| TASK-025     | Email notifications: approver on submit, employee on decision; sent after commit and response                                                                    | ADR-E006, PR #12                          |
+| TASK-026     | EPIC-3: UI polish — reject focus, no false 0 counts, error wording, phone tab grid, HR tile link, no Unpaid rows; checked on an iPhone 15                        | PR #13                                    |
+| TASK-027     | EPIC-3: sign-in limits per address and network (no colleague lockouts), per-user API limits → 429; networks stored only as keyed hashes                          | ADR-E003 amendment, PR #15                |
+| TASK-028     | EPIC-3: API hardening against the OWASP API Top 10 — origin check (403), body caps (413), strict bodies, input limits, 405s, no-unsafe-SQL lint, injection suite | `docs/security/owasp-api-top10.md`        |
 
 **Production runbook** (`docs/runbook-production.md`):
 
 - Steps 1–10 are done and verified live: health ok, accrual cron, demo import, Sentry test error and `accrual-job` check-ins.
+- **Step 12 (`CLIENT_KEY_SECRET`) is the owner's to do** — optional (production falls back to
+  `CRON_SECRET`), but one secret per purpose is cleaner.
 - **Step 11 (SMTP for notifications) is the owner's to do.** Add `SMTP_USER` and `SMTP_PASSWORD` in Vercel (Production, Sensitive), redeploy, then submit as Bea and check Andrea's email. Check it's done before relying on notification emails in the demo.
 
 ---
@@ -171,17 +175,22 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ## 6. Open items and possible next steps
 
 EPIC-3 is planned in `docs/dev-tasks/epic-3-polish-tasks.csv`; start each with
-`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`, in this order:
+`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`. Done: TASK-026, 027, 028. The
+owner's guidance for what's left (2026-12-06): **TASK-030 next** (a paused Supabase is the likeliest
+thing to hit the demo), **TASK-029 if there's time** (it closes the one gap the OWASP review lists),
+and **TASK-031–033 stay a visible roadmap** — a planned, reasoned list is a presentation point.
 
-| Task     | What                                                                                                                 | Closes           | Priority |
-| -------- | -------------------------------------------------------------------------------------------------------------------- | ---------------- | -------- |
-| TASK-027 | Sign-in and API abuse limits                                                                                         | #45, #17 (rates) | High     |
-| TASK-028 | API hardening against the OWASP API Top 10 (SQL injection rule, Origin check, body caps, input limits, header tests) | #17 (body size)  | High     |
-| TASK-029 | Stricter Content-Security-Policy (per-request nonces)                                                                | #2               | Medium   |
-| TASK-030 | Graceful database outage (503s, fast error pages)                                                                    | #18, #30         | Medium   |
-| TASK-031 | Prune old sessions and sign-in attempts                                                                              | #43              | Low      |
-| TASK-032 | Track browser errors (optional)                                                                                      | #52              | Low      |
-| TASK-033 | Wider e2e coverage and a faster CI                                                                                   | #4, #36          | Low      |
+| Task     | What                                                  | Closes   | Priority |
+| -------- | ----------------------------------------------------- | -------- | -------- |
+| TASK-030 | Graceful database outage (503s, fast error pages)     | #18, #30 | Medium   |
+| TASK-029 | Stricter Content-Security-Policy (per-request nonces) | #2       | Medium   |
+| TASK-031 | Prune old sessions and sign-in attempts               | #43      | Low      |
+| TASK-032 | Track browser errors (optional)                       | #52      | Low      |
+| TASK-033 | Wider e2e coverage and a faster CI                    | #4, #36  | Low      |
+
+**Presentation prep** is best done in a fresh chat that reads this brief, `docs/traceability.md`,
+the ADRs, `docs/security/owasp-api-top10.md`, `docs/perf/TASK-024-load-test.md` and the retro —
+the documents are the source of truth for "how" and "why".
 
 Still unscheduled in `knowledge/backlog.md`: data design decisions (#41, #47, #48, #51, #34),
 small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" items (#50, #54, #55,

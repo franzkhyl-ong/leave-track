@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/api/errors';
+import { BODY_LIMITS, readJson } from '@/lib/api/body';
 import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
@@ -62,18 +63,8 @@ export const POST = withErrorHandling(async (request) => {
   // Before reading the body or doing any work: 429 over the limit (TASK-027).
   await claimApiRequest(session.user.id, 'submit');
 
-  // JSON only: a cross-site HTML form can't send application/json without a CORS preflight.
-  const contentType = request.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('application/json')) {
-    throw new AppError('VALIDATION_ERROR', 'Send the request body as JSON');
-  }
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    throw new AppError('VALIDATION_ERROR', 'Request body is not valid JSON');
-  }
+  // JSON only, at most 16 KB (TASK-028): a cross-site form can't send JSON without a preflight.
+  const body = await readJson(request, BODY_LIMITS.small);
 
   const input = leaveRequestSchema.parse(body);
   const result = await submitLeaveRequest(session.user.id, input);

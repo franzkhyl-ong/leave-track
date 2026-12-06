@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/api/errors';
+import { BODY_LIMITS, readForm } from '@/lib/api/body';
 import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
@@ -20,6 +21,7 @@ import { staffImportSchema } from '@/lib/validation/staff-import';
  * 403 not HR · 409 staff changed since the preview.
  */
 const NO_STORE = { headers: { 'Cache-Control': 'private, no-store' } };
+const FORM_FIELDS = new Set(['file', 'mode', 'fingerprint']);
 
 export const POST = withErrorHandling(async (request) => {
   const session = await requireApiSession();
@@ -27,14 +29,13 @@ export const POST = withErrorHandling(async (request) => {
     throw new AppError('FORBIDDEN', 'Only HR can import staff');
   }
 
-  // Refuse an oversized upload before reading it (Vercel's own cap is 4.5 MB, #17).
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (declared > MAX_FILE_BYTES + 64_000) {
-    throw new AppError('VALIDATION_ERROR', 'The file is over 1 MB');
+  // At most the 1 MB file plus the form's overhead, counted as it arrives (TASK-028, #17).
+  const form = await readForm(request, BODY_LIMITS.staffImport, 'Send the file as a form upload');
+  // Only the fields this form has (TASK-028, OWASP API3).
+  const unknown = [...new Set(form.keys())].filter((name) => !FORM_FIELDS.has(name));
+  if (unknown.length > 0) {
+    throw new AppError('VALIDATION_ERROR', `Unknown field: ${unknown.join(', ')}`);
   }
-  const form = await request.formData().catch(() => {
-    throw new AppError('VALIDATION_ERROR', 'Send the file as a form upload');
-  });
   const file = form.get('file');
   if (!(file instanceof File) || file.size === 0) {
     throw new AppError('VALIDATION_ERROR', 'Choose a CSV file to import');
