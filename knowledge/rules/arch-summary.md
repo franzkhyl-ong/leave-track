@@ -82,6 +82,7 @@ audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
 | POST   | /api/leave-requests/:id/decision | Manager       | US-03. 403 if requester is not a direct report (AC3).           |
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.   |
 | POST   | /api/jobs/accrual                | System (cron) | US-07. Idempotent — see ADR-LeaveTrack-E002.                    |
+| POST   | /api/client-errors               | Anyone        | TASK-032. Browser error reports, forwarded to Sentry.           |
 | POST   | /api/jobs/prune                  | System (cron) | TASK-031. Deletes old sessions and sign-in rows; never records. |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.

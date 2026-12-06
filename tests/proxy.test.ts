@@ -227,6 +227,34 @@ describe('API request checks (TASK-028)', () => {
   });
 });
 
+describe('browser error reports (TASK-032)', () => {
+  function report(headers: Record<string, string> = {}, method = 'POST') {
+    return proxy(
+      new NextRequest(new URL('/api/client-errors', 'http://localhost:3000'), {
+        method,
+        headers: { host: 'localhost:3000', ...headers },
+      }),
+    );
+  }
+
+  it('lets a same-origin report through without a session — from the sign-in page too', async () => {
+    const response = await report({
+      origin: 'http://localhost:3000',
+      'sec-fetch-site': 'same-origin',
+    });
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(findSession).not.toHaveBeenCalled();
+  });
+
+  it('refuses a report from another site (403) and any method but POST (405)', async () => {
+    expect((await report({ origin: 'https://evil.example' })).status).toBe(403);
+    expect((await report({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    const get = await report({}, 'GET');
+    expect(get.status).toBe(405);
+    expect(get.headers.get('allow')).toBe('POST');
+  });
+});
+
 describe('the proxy matcher (TASK-028 code review)', () => {
   it.each(['/api/audit/x.png', '/api/leave-requests/a.svg/decision', '/api/health', '/dashboard'])(
     'runs the proxy for %s',

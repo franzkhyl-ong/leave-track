@@ -1,11 +1,15 @@
 'use client';
 
 import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { reportBrowserError } from '@/lib/monitoring/browser';
 
 export default function ErrorBoundary({ error, retry }: { error: unknown; retry: () => void }) {
+  // A render error caught here never reaches window's 'error' event: report it (TASK-032).
+  useEffect(() => reportBrowserError(error, 'boundary'), [error]);
   const digest =
     error instanceof Error && 'digest' in error && typeof error.digest === 'string'
       ? error.digest

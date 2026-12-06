@@ -340,6 +340,197 @@ describe('limits — an outage can’t spend the quota or slow requests', () => 
   });
 });
 
+describe('captureBrowserError (TASK-032)', () => {
+  const REPORT = {
+    kind: 'uncaught',
+    type: 'TypeError',
+    message: 'Cannot read properties of undefined (reading maya.santos@example.com)',
+    path: '/requests',
+    browser: 'Chrome mobile',
+  };
+
+  it('sends a scrubbed browser event, tagged as one — only with a DSN', async () => {
+    let monitoring = await load();
+    await monitoring.captureBrowserError(REPORT);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    monitoring = await load({ SENTRY_DSN: DSN, APP_ENV: 'production' });
+    await monitoring.captureBrowserError({ ...REPORT, digest: '42', path: '/requests?x=1#y' });
+    const { payload, raw } = sent();
+    expect(payload).toMatchObject({
+      platform: 'javascript',
+      level: 'error',
+      environment: 'production',
+      transaction: '/requests',
+      tags: {
+        source: 'browser',
+        kind: 'uncaught',
+        browser: 'Chrome mobile',
+        digest: '42',
+        path: '/requests',
+      },
+      exception: {
+        values: [
+          { type: 'TypeError', value: 'Cannot read properties of undefined (reading [email])' },
+        ],
+      },
+    });
+    expect(raw).not.toMatch(/maya|x=1/);
+  });
+
+  it.each([
+    [
+      'Chrome',
+      'TypeError: boom\n    at onClick (https://leave-track.example/_next/static/chunks/app-1a2b.js:1:2345)\n    at https://leave-track.example/_next/static/chunks/framework.js:9:87',
+    ],
+    [
+      'Safari',
+      'onClick@https://leave-track.example/_next/static/chunks/app-1a2b.js:1:2345\n@https://leave-track.example/_next/static/chunks/framework.js:9:87',
+    ],
+    [
+      'Firefox',
+      'onClick@https://leave-track.example/_next/static/chunks/app-1a2b.js:1:2345\n@https://leave-track.example/_next/static/chunks/framework.js:9:87\n',
+    ],
+  ])('reads a %s stack into frames, without the origin, oldest call first', async (_, stack) => {
+    const { browserErrorEvent } = await load({ SENTRY_DSN: DSN });
+    const frames = browserErrorEvent({ ...REPORT, stack }).exception.values[0]!.stacktrace!.frames;
+    expect(frames).toEqual([
+      { filename: '/_next/static/chunks/framework.js', lineno: 9, colno: 87, in_app: true },
+      {
+        function: 'onClick',
+        filename: '/_next/static/chunks/app-1a2b.js',
+        lineno: 1,
+        colno: 2345,
+        in_app: true,
+      },
+    ]);
+  });
+
+  it('marks a frame from another script as not the app’s, and ignores lines that aren’t frames', async () => {
+    const { browserErrorEvent } = await load({ SENTRY_DSN: DSN });
+    const stack = 'Error: x\nnot a frame\nrun@https://cdn.example/lib.js:3:4\n[native code]';
+    expect(browserErrorEvent({ ...REPORT, stack }).exception.values[0]!.stacktrace!.frames).toEqual(
+      [{ function: 'run', filename: '/lib.js', lineno: 3, colno: 4, in_app: false }],
+    );
+  });
+
+  it('server stacks parse as before (the message line is skipped)', async () => {
+    const { errorEvent } = await load({ SENTRY_DSN: DSN });
+    const error = new Error('x');
+    error.stack = 'Error: x at a:1:2\n    at run (/var/task/.next/server/app.js:10:20)';
+    expect(errorEvent(error, { source: 'route' }).exception.values[0]!.stacktrace!.frames).toEqual([
+      {
+        function: 'run',
+        filename: '/var/task/.next/server/app.js',
+        lineno: 10,
+        colno: 20,
+        in_app: true,
+      },
+    ]);
+  });
+
+  it('sends the same browser error once per 30s, within the shared 30-a-minute cap', async () => {
+    const { captureBrowserError, captureError } = await load({ SENTRY_DSN: DSN });
+    for (let i = 0; i < 5; i += 1) await captureBrowserError(REPORT);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 40; i += 1)
+      await captureError(new Error(`server ${i}`), { source: 'route' });
+    await captureBrowserError({ ...REPORT, message: 'another one' });
+    expect(fetchSpy).toHaveBeenCalledTimes(30);
+  });
+
+  it('takes at most 10 a minute and 100 a day, leaving room for server errors (validate)', async () => {
+    vi.useFakeTimers();
+    try {
+      const { captureBrowserError, captureError, BROWSER_LIMITS } = await load({ SENTRY_DSN: DSN });
+      // Made-up reports, each different, as fast as a script can send them.
+      for (let i = 0; i < 50; i += 1) {
+        await captureBrowserError({ ...REPORT, message: `made up ${i}` });
+      }
+      expect(fetchSpy).toHaveBeenCalledTimes(BROWSER_LIMITS.perMinute);
+      // Server errors still get through in the same minute.
+      for (let i = 0; i < 5; i += 1)
+        await captureError(new Error(`server ${i}`), { source: 'route' });
+      expect(fetchSpy).toHaveBeenCalledTimes(BROWSER_LIMITS.perMinute + 5);
+
+      // A minute at a time, the day's 100 run out — and come back the next day.
+      for (let minute = 1; minute <= 12; minute += 1) {
+        vi.advanceTimersByTime(60_000);
+        for (let i = 0; i < 10; i += 1) {
+          await captureBrowserError({ ...REPORT, message: `minute ${minute} #${i}` });
+        }
+      }
+      const browserSends = () =>
+        fetchSpy.mock.calls.filter(([, init]) =>
+          String((init as RequestInit).body).includes('"platform":"javascript"'),
+        ).length;
+      expect(browserSends()).toBe(BROWSER_LIMITS.perDay);
+      vi.advanceTimersByTime(24 * 60 * 60_000);
+      await captureBrowserError({ ...REPORT, message: 'the next day' });
+      expect(browserSends()).toBe(BROWSER_LIMITS.perDay + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a duplicate doesn’t use up the browser allowance', async () => {
+    const { captureBrowserError, BROWSER_LIMITS } = await load({ SENTRY_DSN: DSN });
+    for (let i = 0; i < 50; i += 1) await captureBrowserError(REPORT);
+    for (let i = 1; i < BROWSER_LIMITS.perMinute; i += 1) {
+      await captureBrowserError({ ...REPORT, message: `other ${i}` });
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(BROWSER_LIMITS.perMinute);
+  });
+
+  it('strips the query string and fragment from any URL in a message or a frame (AC3)', async () => {
+    const { browserErrorEvent, scrub } = await load({ SENTRY_DSN: DSN });
+    expect(
+      scrub('Failed to fetch https://leave-track.example/api/x?name=Jane+Doe&dob=1990-01-01'),
+    ).toBe('Failed to fetch https://leave-track.example/api/x');
+    expect(scrub('see http://a.example/p#section-2 and https://b.example/?q=1')).toBe(
+      'see http://a.example/p and https://b.example/',
+    );
+    const stack = 'run@https://leave-track.example/_next/static/chunks/a.js?dpl=dpl_abc123:1:2';
+    expect(
+      browserErrorEvent({ ...REPORT, stack }).exception.values[0]!.stacktrace!.frames[0],
+    ).toMatchObject({
+      filename: '/_next/static/chunks/a.js',
+      lineno: 1,
+      colno: 2,
+    });
+  });
+
+  it('logs only a report within the limits — never the message — even without a DSN', async () => {
+    const warn = vi.fn();
+    const child = { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    vi.doMock('@/lib/logger', () => ({ logger: { child: () => child } }));
+    try {
+      const { captureBrowserError, BROWSER_LIMITS } = await load();
+      for (let i = 0; i < 50; i += 1) {
+        await captureBrowserError({ ...REPORT, message: `made up ${i}` });
+      }
+      const reported = warn.mock.calls.filter(([, msg]) => msg === 'Browser error reported');
+      expect(reported).toHaveLength(BROWSER_LIMITS.perMinute);
+      expect(reported[0]![0]).toEqual({
+        kind: 'uncaught',
+        type: 'TypeError',
+        path: '/requests',
+        browser: 'Chrome mobile',
+      });
+      expect(JSON.stringify(reported)).not.toMatch(/made up|maya/);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('@/lib/logger');
+    }
+  });
+
+  it('never throws', async () => {
+    const { captureBrowserError } = await load({ SENTRY_DSN: DSN });
+    fetchSpy.mockRejectedValueOnce(new Error('offline'));
+    await expect(captureBrowserError(REPORT)).resolves.toBeUndefined();
+  });
+});
+
 describe('captureMessage', () => {
   it('sends a scrubbed warning, only with a DSN', async () => {
     let monitoring = await load();

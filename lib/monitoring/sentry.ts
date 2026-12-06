@@ -16,6 +16,8 @@ import { logger } from '@/lib/logger';
  * outage, or someone hammering a failing endpoint, can't spend the free quota (5k a month). A
  * database outage is one error wherever it's seen (proxy, route, page, render): one report per
  * instance every 5 minutes, all grouped by Sentry into one issue (TASK-030).
+ * Browser errors arrive through `/api/client-errors` and go out the same way, with the same
+ * scrubbing and limits (`captureBrowserError`, TASK-032).
  * No SENTRY_DSN → nothing is sent (dev, CI, previews).
  */
 
@@ -31,6 +33,12 @@ const OUTAGE_WINDOW_MS = 5 * 60_000;
 const OUTAGE_KEY = 'database-unavailable';
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 30;
+/**
+ * Browser reports come from a public endpoint (TASK-032 validate): they get their own, smaller
+ * share — at most 10 of the 30 a minute, and 100 a day per instance — so made-up reports can't
+ * crowd out server errors or spend the month's quota in an afternoon.
+ */
+export const BROWSER_LIMITS = { perMinute: 10, perDay: 100 } as const;
 
 /** The accrual job's Sentry Cron monitor. Created by its first check-in. */
 export const ACCRUAL_MONITOR = 'accrual-job';
@@ -75,6 +83,9 @@ const SCRUBBERS: ReadonlyArray<[RegExp, string | ((match: string) => string)]> =
   // URLs with credentials, and any Postgres URL — before emails, since they contain an "@".
   [/\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{1,256}:[^\s/@]{1,256}@[^\s'"<>]{1,512}/gi, '[db-url]'],
   [/\bpostgres(?:ql)?:\/\/[^\s'"<>]{1,512}/gi, '[db-url]'],
+  // Any other URL keeps its address but loses its query string and fragment, which can carry
+  // anything — a name, a date of birth, a search (TASK-032 code review, AC3).
+  [/(\bhttps?:\/\/[^\s?#'"<>]{1,512})[?#][^\s'"<>]{0,2048}/gi, '$1'],
   // Supabase's pooler names the role and the project: "tenant/user leavetrack_app.<ref>".
   [/\b(tenant\/user )[^\s'"<>]{1,256}/gi, '$1[tenant]'],
   // Emails: any letters (josé@…, punycode xn--… domains), and URL-encoded ones (a%40b.com).
@@ -149,23 +160,39 @@ interface Frame {
   in_app: boolean;
 }
 
-/** Node's "at fn (file:line:col)" lines → Sentry frames, oldest call first. */
-function parseStack(stack: string | undefined): Frame[] {
+/** V8's "at fn (file:line:col)" — Node, Chrome, Edge, Samsung Internet. */
+const V8_FRAME = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/;
+/** Safari's and Firefox's "fn@url:line:col" (TASK-032). Only a URL or a path counts as the file. */
+const AT_FRAME = /^(?:(.*?)@)?((?:[a-z][a-z0-9+.-]*:\/\/|\/)[^\s]*?):(\d+):(\d+)$/i;
+
+/**
+ * Stack lines → Sentry frames, oldest call first. A server stack (Node) starts with its message
+ * line; a browser's may not (Safari, Firefox), and its files are URLs — the origin is dropped, so
+ * frames read `/_next/static/chunks/…`.
+ */
+function parseStack(stack: string | undefined, from: 'server' | 'browser' = 'server'): Frame[] {
   if (!stack) return [];
   const frames: Frame[] = [];
-  for (const line of stack
-    .slice(0, MAX_STACK)
-    .split('\n')
-    .slice(1, MAX_FRAMES + 1)) {
-    const match = /^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/.exec(line.slice(0, 1000));
+  const lines = stack.slice(0, MAX_STACK).split('\n');
+  for (const line of from === 'server' ? lines.slice(1, MAX_FRAMES + 1) : lines) {
+    if (frames.length >= MAX_FRAMES) break;
+    const text = line.slice(0, 1000);
+    const match = V8_FRAME.exec(text) ?? (from === 'browser' ? AT_FRAME.exec(text.trim()) : null);
     if (!match) continue;
-    const filename = scrub(match[2]!);
+    const file =
+      from === 'browser'
+        ? match[2]!.replace(/^https?:\/\/[^/]+/i, '').replace(/[?#].*$/, '')
+        : match[2]!;
+    const filename = scrub(file);
     frames.push({
       ...(match[1] ? { function: scrub(match[1]) } : {}),
       filename,
       lineno: Number(match[3]),
       colno: Number(match[4]),
-      in_app: !filename.includes('node_modules') && !filename.startsWith('node:'),
+      in_app:
+        from === 'browser'
+          ? filename.startsWith('/_next/')
+          : !filename.includes('node_modules') && !filename.startsWith('node:'),
     });
   }
   return frames.slice(0, MAX_FRAMES).reverse();
@@ -330,6 +357,94 @@ export async function captureError(error: unknown, context: ReportContext): Prom
     await dispatch(() => send('event', event));
   } catch {
     // Reporting must never turn one failure into another.
+  }
+}
+
+/** What `/api/client-errors` received (TASK-032), plus the coarse browser family it derived. */
+export interface BrowserErrorInput {
+  kind: string;
+  type: string;
+  message: string;
+  stack?: string;
+  path: string;
+  digest?: string;
+  /** e.g. "Safari mobile" — never the User-Agent string itself. */
+  browser: string;
+}
+
+/**
+ * The event for a browser error (exported for tests). Built only from the fields the endpoint
+ * accepted, scrubbed like a server event; the path loses any query string here too (AC3).
+ */
+export function browserErrorEvent(input: BrowserErrorInput) {
+  const frames = parseStack(input.stack, 'browser');
+  return {
+    ...baseEvent('error', {
+      source: 'browser',
+      path: input.path,
+      tags: { kind: input.kind, browser: input.browser, digest: input.digest },
+    }),
+    platform: 'javascript',
+    exception: {
+      values: [
+        {
+          type: scrub(input.type, 100),
+          value: scrub(input.message),
+          ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
+        },
+      ],
+    },
+  };
+}
+
+const browserBudget = { minuteStart: 0, minute: 0, dayStart: 0, day: 0 };
+
+/** Whether browser reports still have room this minute and this day (not counting this one). */
+function browserRoom(now: number): boolean {
+  if (now - browserBudget.minuteStart >= RATE_WINDOW_MS) {
+    browserBudget.minuteStart = now;
+    browserBudget.minute = 0;
+  }
+  if (now - browserBudget.dayStart >= 24 * 60 * 60_000) {
+    browserBudget.dayStart = now;
+    browserBudget.day = 0;
+  }
+  return (
+    browserBudget.minute < BROWSER_LIMITS.perMinute && browserBudget.day < BROWSER_LIMITS.perDay
+  );
+}
+
+/**
+ * Reports an error a browser sent us (TASK-032). The same error once per 30s, within the same 30
+ * a minute as server errors — and browser reports only ever take 10 of those, and 100 a day
+ * (BROWSER_LIMITS). Only a report within those limits is logged, so the public endpoint can't
+ * flood the logs either (code review); it is logged even without a DSN. Never throws.
+ */
+export async function captureBrowserError(input: BrowserErrorInput): Promise<void> {
+  try {
+    const now = Date.now();
+    if (!browserRoom(now)) return;
+    const event = browserErrorEvent(input);
+    const [exception] = event.exception.values;
+    if (!admit(`browser|${exception?.type}|${exception?.value.slice(0, 200)}`, undefined, now)) {
+      return;
+    }
+    browserBudget.minute += 1;
+    browserBudget.day += 1;
+    // Never the message: it may quote anything.
+    log.warn(
+      {
+        kind: event.tags.kind,
+        type: exception?.type,
+        path: event.tags.path,
+        browser: event.tags.browser,
+      },
+      'Browser error reported',
+    );
+    if (!target()) return;
+    await dispatch(() => send('event', event));
+  } catch {
+    // As above.
   }
 }
 

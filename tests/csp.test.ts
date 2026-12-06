@@ -39,7 +39,7 @@ describe('pageCsp', () => {
       'style-src': ["'self'", "'unsafe-inline'"], // backlog #58
       'img-src': ["'self'", 'data:', 'blob:'],
       'font-src': ["'self'"],
-      'connect-src': ["'self'"],
+      'connect-src': ["'self'"], // browser errors go to our own endpoint, not Sentry (TASK-032)
       'frame-ancestors': ["'none'"],
       'form-action': ["'self'"],
       'base-uri': ["'self'"],

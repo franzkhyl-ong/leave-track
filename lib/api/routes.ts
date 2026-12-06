@@ -17,6 +17,7 @@ export interface ApiRoute {
 
 export const API_ROUTES: readonly ApiRoute[] = [
   { path: '/api/health', methods: ['GET'] },
+  { path: '/api/client-errors', methods: ['POST'] },
   { path: '/api/jobs/accrual', methods: ['GET', 'POST'], originExempt: true },
   { path: '/api/jobs/prune', methods: ['GET', 'POST'], originExempt: true },
   { path: '/api/leave-requests', methods: ['GET', 'POST'] },

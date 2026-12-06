@@ -1,10 +1,13 @@
 'use client';
 
 import { GeistSans } from 'geist/font/sans';
+import { useEffect } from 'react';
+import { reportBrowserError } from '@/lib/monitoring/browser';
 import './globals.css';
 
-/** Last-resort boundary when the root layout itself fails. */
-export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+/** Last-resort boundary when the root layout itself fails. Reports the error (TASK-032). */
+export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => reportBrowserError(error, 'boundary'), [error]);
   return (
     <html lang="en" className={GeistSans.variable}>
       <body className="flex min-h-dvh items-center justify-center px-4">

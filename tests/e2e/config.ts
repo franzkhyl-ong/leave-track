@@ -16,3 +16,13 @@ export const E2E_SIGN_IN = {
  */
 export const E2E_OUTAGE_PORT = 3101;
 export const E2E_OUTAGE_URL = `http://localhost:${E2E_OUTAGE_PORT}`;
+
+/**
+ * Script bytes a page may load, gzipped as sent (TASK-032 AC2): what main loaded before browser
+ * error reporting (docs/perf/TASK-032-page-weight.md), plus 2 KB for it. Raising a budget is a
+ * decision — record why in that file.
+ */
+export const PAGE_WEIGHT_BUDGET = {
+  '/login': 152_679 + 2048,
+  '/dashboard': 157_712 + 2048,
+} as const;

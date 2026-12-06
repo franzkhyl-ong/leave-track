@@ -121,6 +121,14 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    Vercel sends it. And when a plan adds a second of anything on a free tier (a cron, a monitor, a
    project), check that service's limit before `/apply`: Vercel allowed the second cron, Sentry
    Free didn't allow the second monitor (TASK-031).
+   8p. **Measure a size budget before writing the code, in the real browser.** Record what `main`
+   loads (gzipped script bytes from `performance.getEntriesByType('resource')`, a production
+   build), set the budget as that plus the allowance, and enforce it in e2e. The documented hook
+   isn't always the cheap one: `instrumentation-client.ts` pulled 7.5 KB of framework code onto
+   every page for a 626-byte reporter; a root-layout component cost nothing extra. And a public
+   endpoint that feeds a shared quota gets its **own** share of it, or anyone can crowd out the
+   reports that matter (TASK-032). In Playwright, a `sendBeacon` body is only visible on an
+   intercepted request (`page.route`), not on the request event.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

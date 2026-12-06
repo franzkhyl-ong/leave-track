@@ -257,7 +257,13 @@ unexpected error, when a daily job (accrual or prune) fails, or when accrual doe
    the app and are re-sent on every run — don't edit them in Sentry; they'd be overwritten.
    It's the free plan's one cron monitor. The daily prune job (step 9.5) has none on purpose: a
    failed prune still reaches Sentry as an issue, and a missed one is harmless.
-7. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
+7. **Browser errors** (TASK-032) need nothing more: they come through the app, which forwards
+   them with the same DSN. ✅ To see one: open the live site, open the browser's console
+   (desktop: right-click → Inspect → Console) and run
+   `setTimeout(() => { throw new Error('browser check') })`. Within a minute Sentry → **Issues**
+   shows `Error: browser check` tagged `source: browser`, with the page's path and the browser
+   (e.g. `Chrome desktop`). Vercel → **Logs** shows "Browser error reported".
+8. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
    if you want them elsewhere.
 
 ## 11. Turn on email notifications (Gmail)

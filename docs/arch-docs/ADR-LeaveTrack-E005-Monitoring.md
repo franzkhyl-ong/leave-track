@@ -49,15 +49,35 @@ server.
 6. **A test error for HR** (`POST /api/ops/test-error`, a button on HR's dashboard) goes through the
    real error path with a made-up email and token, so the setup — and the scrubbing — can be checked
    (and demonstrated) end to end.
+7. *Amendment (TASK-032, backlog #52):* **browser errors** are reported too — still with **no SDK**.
+   The browser (`lib/monitoring/browser.ts`) sends an error's type, message, stack, the page's path
+   (never its query or fragment) and Next's digest to our own `POST /api/client-errors`; the server
+   scrubs it and forwards it to Sentry like any server error (`captureBrowserError`: platform
+   `javascript`, `source=browser`, a coarse browser family, never the User-Agent itself). Caught by
+   `app/error.tsx` and `global-error.tsx` (render errors) and by window listeners in the root layout
+   (`BrowserErrorReporting`: uncaught errors, unhandled rejections). Why not the SDK, sending
+   straight to Sentry: the DSN stays on the server (a public one lets anyone spend the quota), the
+   CSP keeps `connect-src 'self'`, one scrubber and one set of limits cover everything, and it costs
+   626 bytes instead of roughly 25 KB on every page (`docs/perf/TASK-032-page-weight.md`). The cost:
+   minified stack frames, no source maps (#61), no breadcrumbs. The endpoint is public — the sign-in
+   page's errors matter most — so it is same-origin only, JSON of at most 16 KB with strict fields,
+   and the browser sends one error once and at most 5 a page load. On the server, the same error goes
+   once per 30s, and browser reports get their own share of the 30 a minute — **at most 10 a minute
+   and 100 a day per instance** (`BROWSER_LIMITS`) — so made-up reports can't crowd out server
+   errors, and only a report within them is logged. Per instance: several Vercel instances each
+   get that share, and forged reports can use up a day's share and hide real ones until the next
+   day — a shared, per-client limit is #62. Messages and frames lose any URL's query string and
+   fragment (the scrubber, for server events too).
 
 ## Consequences
 
 - AC1 is enforced by code and tests (`tests/monitoring.test.ts`), not by a vendor setting.
 - A database outage produces errors on every request; Sentry groups them into a few issues, and
   the free quota absorbs a short one (#18 would map them to 503s).
-- **Not covered:** errors in the browser (#52); repeated test errors aren't rate-limited (#53;
+- **Not covered:** readable browser stacks (#61; browser errors themselves are reported since
+  TASK-032); repeated test errors aren't rate-limited (#53;
   HR only, and Sentry groups them into one issue — it emails on a *new* issue, so resolve the
   issue in Sentry to get the email again).
 - **A real launch would change:** a paid plan for more users and quota, alert routing to an on-call
-  rota or a shared inbox, browser error tracking with source maps (the SDK, with a CSP update), and
+  rota or a shared inbox, source maps for browser errors (#61), and
   uptime checks on `/api/health`.
