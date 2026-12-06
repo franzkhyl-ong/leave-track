@@ -99,6 +99,13 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    different clients and assert the owner still gets through; then race claims that share only the
    _client_ (different addresses), so the second lock is proven too. Live, simulate networks with
    `x-forwarded-for` per browser context and read the real code from Mailpit (TASK-027).
+   8m. **A strict CSP is proven in a browser, not in headers.** Header tests show the policy is
+   sent; only a real page shows what it blocks. Sweep every page (each role, signed out, not-found)
+   at each width and theme, fail on any `securitypolicyviolation` (recorded by an init script, which
+   runs outside the page's CSP) and check React hydrated. Prove the negative by rewriting the
+   server's real HTML with `page.route` to add a script with no nonce. Watch for pages built ahead
+   of time (they can't carry a nonce — check the build's ○ routes) and for libraries that probe
+   `eval` (zod 4: `z.config({ jitless: true })` in the browser) (TASK-029).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

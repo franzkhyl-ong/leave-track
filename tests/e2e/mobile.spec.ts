@@ -375,6 +375,10 @@ test.describe('API hardening (TASK-028)', () => {
     await signInAs(page, 'employee');
     const pageResponse = await page.goto('/dashboard');
     const apiResponse = await page.request.get('/api/leave-requests?scope=mine');
+    expect(pageResponse!.headers()['content-security-policy']).toMatch(/'nonce-/);
+    expect(apiResponse.headers()['content-security-policy']).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     for (const response of [pageResponse!, apiResponse]) {
       const headers = response.headers();
       expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
@@ -393,6 +397,106 @@ test.describe('API hardening (TASK-028)', () => {
       data: {},
     });
     expect(forged.status()).toBe(403);
+  });
+});
+
+test.describe('Content-Security-Policy (TASK-029)', () => {
+  /** Record every CSP violation on the page (an init script runs outside the page's CSP). */
+  async function watchViolations(page: Page) {
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { __csp: string[] }).__csp = seen;
+      document.addEventListener('securitypolicyviolation', (event) =>
+        seen.push(`${event.violatedDirective} ${event.blockedURI || 'inline'}`),
+      );
+    });
+    const console: string[] = [];
+    page.on('console', (message) => {
+      if (/content security policy/i.test(message.text())) console.push(message.text());
+    });
+    return async () => [
+      ...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)),
+      ...console.splice(0),
+    ];
+  }
+
+  /** React attached itself to the page: Next's scripts ran (they carry the nonce). */
+  async function expectHydrated(page: Page) {
+    await expect
+      .poll(() =>
+        page.evaluate(() => Object.keys(document.body).some((key) => key.startsWith('__react'))),
+      )
+      .toBe(true);
+  }
+
+  const PAGES: Array<[Role | null, string[]]> = [
+    [null, ['/login']],
+    [
+      'employee',
+      ['/dashboard', '/requests', '/requests/new', '/balance', '/audit', '/no-such-page'],
+    ],
+    ['manager', ['/approvals']],
+    ['hr_admin', ['/audit', '/policies', '/staff']],
+  ];
+
+  test('every page runs with no CSP violation — at this phone width and 1440, light and dark (AC2)', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const violations = await watchViolations(page);
+    const phone = page.viewportSize()!;
+    for (const [role, paths] of PAGES) {
+      await page.context().clearCookies();
+      if (role) await signInAs(page, role);
+      for (const viewport of [phone, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await page.emulateMedia({ colorScheme });
+          for (const path of paths) {
+            await page.goto(path);
+            await expect(page.locator('main h1')).toBeVisible();
+            await expectHydrated(page);
+            expect(await violations(), `${path} at ${viewport.width}px, ${colorScheme}`).toEqual(
+              [],
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('a script injected into the page doesn’t run — Next’s own still do (AC3)', async ({
+    page,
+  }) => {
+    const violations = await watchViolations(page);
+    await signInAs(page, 'employee');
+    // A stored-XSS stand-in: the server's real HTML and headers, with a script added that has no
+    // nonce — exactly what an injection would produce.
+    await page.route('**/dashboard', async (route) => {
+      const response = await route.fetch();
+      const html = (await response.text()).replace(
+        '</body>',
+        '<script>window.__pwned = "inline"</script></body>',
+      );
+      await route.fulfill({ response, body: html });
+    });
+    const response = await page.goto('/dashboard');
+    expect(response!.headers()['content-security-policy']).toMatch(
+      /script-src 'self' 'nonce-[^']+' 'strict-dynamic'(;|$)/,
+    );
+    await expect(page.locator('main h1')).toBeVisible();
+    await expectHydrated(page);
+    // An inline event handler slipped into the DOM is blocked too.
+    await page.evaluate(() =>
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<img alt="" src="/no-such-image.png" onerror="window.__pwned = \'handler\'">',
+      ),
+    );
+    await expect.poll(async () => (await violations()).join('\n')).toMatch(/script-src/);
+    expect(
+      await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned),
+    ).toBeUndefined();
   });
 });
 

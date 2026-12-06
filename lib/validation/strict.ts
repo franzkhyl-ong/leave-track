@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+// In the browser, zod 4 probes once for `new Function` to compile faster validators. Our CSP
+// allows no eval (TASK-029), so the probe fails — harmlessly, but every page with a form would log
+// a CSP violation. `jitless` skips the probe. Every schema a client component uses imports this
+// module, so it runs before the first parse. The server keeps the compiled validators.
+if (typeof window !== 'undefined') z.config({ jitless: true });
+
 /**
  * Request bodies accept only the fields they define (TASK-028, OWASP API3 — no "mass
  * assignment"): anything else is a 400 naming the field, not silently dropped. Query strings

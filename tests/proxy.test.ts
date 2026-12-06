@@ -236,3 +236,60 @@ describe('the proxy matcher (TASK-028 code review)', () => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });
 });
+
+describe('Content-Security-Policy (TASK-029)', () => {
+  const nonceOf = (csp: string | null) => /'nonce-([^']+)'/.exec(csp ?? '')?.[1];
+
+  it('gives a page a fresh nonce, and hands the same policy to Next’s renderer', async () => {
+    const response = await proxy(request('/dashboard', 'employee'));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    const csp = response.headers.get('content-security-policy');
+    expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    // NextResponse.next({ request: { headers } }) passes these on to the render.
+    expect(response.headers.get('x-middleware-request-content-security-policy')).toBe(csp);
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBe(nonceOf(csp));
+  });
+
+  it('never reuses a nonce', async () => {
+    const first = await proxy(request('/login'));
+    const second = await proxy(request('/login'));
+    expect(nonceOf(first.headers.get('content-security-policy'))).toBeDefined();
+    expect(nonceOf(first.headers.get('content-security-policy'))).not.toBe(
+      nonceOf(second.headers.get('content-security-policy')),
+    );
+  });
+
+  it.each([
+    ['a redirect to sign in', '/balance', undefined],
+    ['a redirect to /forbidden', '/audit', 'employee'],
+    ['a public page', '/forbidden', undefined],
+  ])('sends a page policy on %s', async (_, path, token) => {
+    const response = await proxy(request(path, token));
+    expect(response.headers.get('content-security-policy')).toMatch(/'nonce-/);
+  });
+
+  it.each([
+    ['a 200', '/api/leave-requests', 'employee', 'GET'],
+    ['a 401', '/api/leave-requests', undefined, 'GET'],
+    ['a 403', '/api/audit/x', 'employee', 'GET'],
+    ['a 405', '/api/leave-requests', 'employee', 'DELETE'],
+  ])('sends the strict JSON policy on an API %s, with no nonce', async (_, path, token, method) => {
+    const req = new NextRequest(new URL(path, 'http://localhost:3000'), { method });
+    if (token) req.cookies.set(SESSION_COOKIE, token);
+    const response = await proxy(req);
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBeNull();
+  });
+
+  it('still checks the session on a prefetch', async () => {
+    const req = new NextRequest(new URL('/balance', 'http://localhost:3000'), {
+      headers: { 'next-router-prefetch': '1' },
+    });
+    const response = await proxy(req);
+    expect(response.status).toBe(307);
+    expect(response.headers.get('content-security-policy')).toMatch(/'nonce-/);
+  });
+});

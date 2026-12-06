@@ -151,7 +151,13 @@ auditable, 3-year-retained decision record.
   The app connects server-side only. Do not add permissive policies without an ADR.
 - Never put secrets in `NEXT_PUBLIC_*`. `SUPABASE_ANON_KEY`, `CRON_SECRET` and `DIRECT_URL` are server/CI only.
 - API is **same-origin only** — no CORS headers are emitted. Don't add `Access-Control-Allow-Origin: *`.
-- Security headers (CSP, HSTS, frame-ancestors, nosniff, referrer, permissions) live in `next.config.ts`.
+- Security headers (HSTS, nosniff, X-Frame-Options, referrer, permissions, COOP) live in
+  `next.config.ts`. The **Content-Security-Policy is per request** (TASK-029): `proxy.ts` builds it
+  with a fresh nonce (`lib/security/csp.ts`) and Next stamps the nonce on its scripts, so
+  `script-src` has no `'unsafe-inline'`. Never add a CSP to `next.config.ts` (both would be
+  enforced), an inline `<script>` or `on*=` attribute, or a page built ahead of time (the root
+  layout calls `connection()`). A `<Script>` takes its nonce from `(await headers()).get('x-nonce')`.
+  Client code must not need `eval` (zod runs `jitless` in the browser — `lib/validation/strict.ts`).
 - Post-login redirects go through `safeRedirectPath()` (no open redirects).
 - Route access rules live in one place: `ROUTE_ROLES` in `lib/auth/access.ts`. Pages re-check with
   `requireRole()`; API handlers re-check the session and scope in the query.
