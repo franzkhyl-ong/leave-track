@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-02 (TASK-025). Next: #57.
+Last updated: 2026-12-06 (TASK-026). Next: #57.
 
 ## Scheduled with a task
 
@@ -64,13 +64,9 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                       | From          |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| #24 | **Tab counts show 0 when a list fails to load** — My requests (#24) and Approvals (#28). Next to the error alert it reads like an empty list. Hide counts (or tabs) in the error state; fix both together.                                                                                                                 | TASK-012, 013 |
-| #28 | See #24 (Approvals tabs).                                                                                                                                                                                                                                                                                                  | TASK-013      |
-| #32 | **Reject dialog opens with focus on its first button**, not the required reason field, so keyboard users Tab once more before typing. Focus the textarea when the dialog opens.                                                                                                                                            | TASK-014      |
-| #35 | **"Your" in org-wide error messages.** `loadOrError` says "…so your audit report / leave policies / organisation summary can't be shown". Fine for personal data, odd for HR's org-wide pages. Let callers pass the full phrase (or an owner word).                                                                        | TASK-015      |
-| #37 | **Real-phone check of the TASK-016 mobile pass.** The e2e and /validate audit emulate iPhone-sized Chromium only. On a real iPhone (Safari) and an Android phone, with `npm run dev`: the native date picker on Request leave, the bottom nav clearing the home indicator (safe-area inset), and Menu → drawer → Sign out. | TASK-016      |
+| ID  | Item                                                                                                                                                                                                                                                                                                                       | From     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #37 | **Real-phone check of the TASK-016 mobile pass.** The e2e and /validate audit emulate iPhone-sized Chromium only. On a real iPhone (Safari) and an Android phone, with `npm run dev`: the native date picker on Request leave, the bottom nav clearing the home indicator (safe-area inset), and Menu → drawer → Sign out. | TASK-016 |
 
 ## Decisions pending
 
@@ -85,6 +81,10 @@ EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) picks these up.
 
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| #24   | My requests: tab counts come from SQL and a failed load shows no count (TASK-024); a test proves it                                                                | TASK-026              |
+| #28   | Approvals: a queue that fails to load shows its tab with no count, never a false 0                                                                                 | TASK-026              |
+| #32   | The reject dialog opens with focus in the reason field and returns focus to Reject                                                                                 | TASK-026              |
+| #35   | Error messages read right: "your balance", "the audit report" (callers pass the phrase)                                                                            | TASK-026              |
 | #31   | Email notifications: the approver on submit, the employee on a decision, over SMTP after the commit (ADR-LeaveTrack-E006)                                          | TASK-025              |
 | #22   | My requests and the audit report are paged with a keyset cursor (20 / 100 a page), counts from SQL, with a matching index; the 500 cap is gone                     | TASK-024              |
 | #38   | Missed accrual months are caught up by the next successful run, each with its own ledger row, in one transaction (ADR-E002 amendment 6), and reported to Sentry    | TASK-023              |

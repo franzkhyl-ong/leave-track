@@ -108,21 +108,23 @@ export function PolicyTable({
       header: 'Manager',
       cell: (row) => row.managerName ?? <span className="text-fg-muted">—</span>,
     },
-    ...leaveTypes.map((type): Column<PolicyRow> => ({
-      key: type.id,
-      header: `${type.name} / month`,
-      align: 'right',
-      cell: (row) => {
-        const accrual = row.accruals[type.id];
-        return accrual === null || accrual === undefined ? (
-          <span className="text-fg-muted">
-            {type.tracksBalance ? 'No policy assigned' : 'Not tracked'}
-          </span>
-        ) : (
-          <span className="tabular-nums">{formatNumber(accrual)} d</span>
-        );
-      },
-    })),
+    // Only types with a monthly rate: Unpaid never has one, so a column of "Not tracked" (one per
+    // person, 800 in a real org) says nothing (TASK-026). The page says it once instead.
+    ...leaveTypes
+      .filter((type) => type.tracksBalance)
+      .map((type): Column<PolicyRow> => ({
+        key: type.id,
+        header: `${type.name} / month`,
+        align: 'right',
+        cell: (row) => {
+          const accrual = row.accruals[type.id];
+          return accrual === null || accrual === undefined ? (
+            <span className="text-fg-muted">No policy assigned</span>
+          ) : (
+            <span className="tabular-nums">{formatNumber(accrual)} d</span>
+          );
+        },
+      })),
   ];
 
   return (

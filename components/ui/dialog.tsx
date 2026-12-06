@@ -1,7 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/utils/cn';
 
@@ -13,6 +13,11 @@ interface DialogProps {
   children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /**
+   * What takes focus when the dialog opens — e.g. a required field the user must fill. Without
+   * it, the browser focuses the first focusable element (the Close button).
+   */
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -27,6 +32,7 @@ export function Dialog({
   children,
   footer,
   className,
+  initialFocusRef,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -37,12 +43,13 @@ export function Dialog({
     if (!dialog || !open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     if (!dialog.open) dialog.showModal();
+    initialFocusRef?.current?.focus();
     return () => {
       // Close first: the page behind a modal dialog is inert and can't take focus.
       if (dialog.open) dialog.close();
       previouslyFocused?.focus();
     };
-  }, [open]);
+  }, [open, initialFocusRef]);
 
   return (
     <dialog

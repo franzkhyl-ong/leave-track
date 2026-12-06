@@ -12,15 +12,15 @@ export const metadata: Metadata = { title: 'Leave policies' };
 export default async function PoliciesPage() {
   await requireRole('hr_admin');
   const [policies, changes] = await Promise.all([
-    loadOrError(() => getPolicyTable(), 'leave policies'),
-    loadOrError(() => getPolicyChanges(), 'policy changes'),
+    loadOrError(() => getPolicyTable(), 'the leave policies'),
+    loadOrError(() => getPolicyChanges(), 'the recent policy changes'),
   ]);
 
   return (
     <>
       <PageHeader
         title="Leave policies"
-        description="Monthly accrual per employee and leave type. A change applies from the next accrual on the 1st; balances already accrued don’t change."
+        description="Monthly accrual per employee and leave type. A change applies from the next accrual on the 1st; balances already accrued don’t change. Unpaid leave has no monthly rate — it never uses a balance."
       />
       <Card>
         <PolicyEditor

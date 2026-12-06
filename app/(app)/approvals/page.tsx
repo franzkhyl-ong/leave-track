@@ -22,10 +22,11 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
   const { user, role } = await requireRole('manager', 'hr_admin');
   const view = (await searchParams).view === 'decided' ? 'decided' : 'pending';
   const approver = { id: user.id, role };
-  // Both tabs show counts, so load both. The scope is in the SQL (lib/data/team.ts).
+  // Both tabs show counts, so load both. The scope is in the SQL (lib/data/team.ts). A queue
+  // that fails shows no count, never a false 0 (#28).
   const [pending, decided] = await Promise.all([
-    loadOrError(() => getTeamRequests(approver, 'pending'), 'approval queue'),
-    loadOrError(() => getTeamRequests(approver, 'decided'), 'decisions'),
+    loadOrError(() => getTeamRequests(approver, 'pending'), 'your approval queue'),
+    loadOrError(() => getTeamRequests(approver, 'decided'), 'your decisions'),
   ]);
   const current = view === 'pending' ? pending : decided;
 
@@ -40,11 +41,11 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
         className="mb-4"
         activeHref={view === 'decided' ? '/approvals?view=decided' : '/approvals'}
         items={[
-          { href: '/approvals', label: 'Pending', count: pending.data?.length ?? 0 },
+          { href: '/approvals', label: 'Pending', count: pending.data?.length },
           {
             href: '/approvals?view=decided',
             label: 'Decided',
-            count: decided.data?.length ?? 0,
+            count: decided.data?.length,
           },
         ]}
       />

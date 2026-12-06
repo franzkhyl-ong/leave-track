@@ -183,6 +183,17 @@ describe('ApprovalDecisions', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('puts keyboard focus in the reason when Reject opens, and back on Reject when closed (#32)', async () => {
+    const user = userEvent.setup();
+    render(<ApprovalDecisions requests={[request()]} variant="pending" />);
+    const rejectButton = screen.getByRole('button', { name: 'Reject' });
+    await user.click(rejectButton);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/Reason for rejection/)).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(rejectButton).toHaveFocus();
+  });
+
   it('still requires a reason before rejecting', async () => {
     respondWith(200, success('rejected', 6));
     const user = userEvent.setup();

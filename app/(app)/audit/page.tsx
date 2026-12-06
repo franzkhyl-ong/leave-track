@@ -57,8 +57,8 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
         })
       : cursor === null
         ? Promise.resolve({ data: null, error: CURSOR_ERROR })
-        : loadOrError(() => getAuditReport(query.data, { cursor }), 'audit report'),
-    loadOrError(() => listEmployees(), 'employee list'),
+        : loadOrError(() => getAuditReport(query.data, { cursor }), 'the audit report'),
+    loadOrError(() => listEmployees(), 'the employee list'),
   ]);
 
   return (

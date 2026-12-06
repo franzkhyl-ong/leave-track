@@ -317,7 +317,7 @@ test.describe('monitoring (TASK-023)', () => {
     await open(page, '/dashboard');
     const card = page.getByRole('region', { name: 'Monitoring' });
     await expect(card).toContainText('Off');
-    await expect(card).toContainText('SENTRY_DSN isn’t set');
+    await expect(card).toContainText('Error reporting isn’t set up yet');
     await expect(card).toContainText('November 2026'); // the seeded last accrual
     await expect(page.getByRole('button', { name: 'Send a test error' })).toBeDisabled();
     await expectNoHorizontalScroll(page);
@@ -331,6 +331,46 @@ test.describe('monitoring (TASK-023)', () => {
     await expect(page.getByRole('heading', { name: 'Monitoring' })).toHaveCount(0);
     const response = await page.request.post('/api/ops/test-error', { data: {} });
     expect(response.status()).toBe(403);
+  });
+});
+
+test.describe('UI polish (TASK-026)', () => {
+  test('My requests: every status tab visible on the phone, none cut off, all 40px', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    const width = page.viewportSize()!.width;
+    const tabs = page.getByRole('navigation', { name: 'Filter by status' }).getByRole('link');
+    await expect(tabs).toHaveCount(4);
+    for (const tab of await tabs.all()) {
+      const box = (await tab.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(40);
+    }
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+  });
+
+  test('a manager rejecting starts typing the reason straight away (#32)', async ({ page }) => {
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+
+  test('HR: “Decided this month” opens this month’s audit report', async ({ page }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/dashboard');
+    const tile = page.getByRole('link', { name: /Decided this month/ });
+    await expect(tile).toHaveAttribute(
+      'href',
+      /^\/audit\?from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-\d{2}$/,
+    );
   });
 });
 

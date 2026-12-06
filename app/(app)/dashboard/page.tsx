@@ -1,11 +1,4 @@
-import {
-  CalendarPlus,
-  ClipboardCheck,
-  FileClock,
-  Hourglass,
-  SlidersHorizontal,
-  Users,
-} from 'lucide-react';
+import { CalendarPlus, ClipboardCheck, FileClock, Hourglass, Users } from 'lucide-react';
 import { type Metadata } from 'next';
 import Link from 'next/link';
 import { BalanceGrid } from '@/components/leave/balance-grid';
@@ -43,8 +36,8 @@ export default async function DashboardPage() {
   const { user, role } = await requireSession();
   const firstName = user.name.split(' ')[0];
   const [balances, recent] = await Promise.all([
-    loadOrError(() => getBalanceSummaries(user.id), 'balance'),
-    loadOrError(() => getMyRequests(user.id, { limit: 4 }), 'requests'),
+    loadOrError(() => getBalanceSummaries(user.id), 'your balance'),
+    loadOrError(() => getMyRequests(user.id, { limit: 4 }), 'your requests'),
   ]);
 
   return (
@@ -102,7 +95,10 @@ export default async function DashboardPage() {
 }
 
 async function ManagerSummary({ managerId }: { managerId: string }) {
-  const summary = await loadOrError(() => getTeamSummary(managerId, currentWeek()), 'team summary');
+  const summary = await loadOrError(
+    () => getTeamSummary(managerId, currentWeek()),
+    'your team summary',
+  );
 
   return (
     <section aria-labelledby="team-heading" className="mb-8">
@@ -147,8 +143,8 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
 
 async function HrSummary() {
   const [stats, lastRun] = await Promise.all([
-    loadOrError(() => getOrgStats(), 'organisation summary'),
-    loadOrError(() => getLastAccrualRun(), 'accrual status'),
+    loadOrError(() => getOrgStats(), 'the organisation summary'),
+    loadOrError(() => getLastAccrualRun(), 'the accrual status'),
   ]);
   return (
     <section aria-labelledby="org-heading" className="mb-8">
@@ -173,6 +169,12 @@ async function HrSummary() {
   );
 }
 
+/** The audit report for this calendar month so far (UTC) — what "Decided this month" counts. */
+function thisMonthAuditHref(now = new Date()): string {
+  const today = now.toISOString().slice(0, 10);
+  return `/audit?from=${today.slice(0, 8)}01&to=${today}`;
+}
+
 function OrgTiles({ stats }: { stats: OrgStats }) {
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -189,9 +191,9 @@ function OrgTiles({ stats }: { stats: OrgStats }) {
       <StatTile
         label="Decided this month"
         value={stats.decidedThisMonth}
-        hint="Manage policies"
-        href="/policies"
-        icon={SlidersHorizontal}
+        hint="See them in the audit report"
+        href={thisMonthAuditHref()}
+        icon={ClipboardCheck}
       />
     </div>
   );

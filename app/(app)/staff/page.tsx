@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Staff' };
 
 export default async function StaffPage() {
   await requireRole('hr_admin');
-  const headcount = await loadOrError(() => countActiveStaff(), 'staff count');
+  const headcount = await loadOrError(() => countActiveStaff(), 'the staff count');
 
   return (
     <>

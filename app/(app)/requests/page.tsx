@@ -36,8 +36,8 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
   const [page, counts] = await Promise.all([
     cursor === null
       ? Promise.resolve({ data: null, error: CURSOR_ERROR })
-      : loadOrError(() => getMyRequests(user.id, { status, cursor }), 'requests'),
-    loadOrError(() => getMyRequestCounts(user.id), 'request counts'),
+      : loadOrError(() => getMyRequests(user.id, { status, cursor }), 'your requests'),
+    loadOrError(() => getMyRequestCounts(user.id), 'your request counts'),
   ]);
 
   const tabs = [

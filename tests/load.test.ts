@@ -15,14 +15,17 @@ beforeEach(() => {
 
 describe('loadOrError (page reads → component error prop)', () => {
   it('passes data through', async () => {
-    expect(await loadOrError(async () => [1, 2], 'balance')).toEqual({ data: [1, 2], error: null });
+    expect(await loadOrError(async () => [1, 2], 'your balance')).toEqual({
+      data: [1, 2],
+      error: null,
+    });
   });
 
   it('explains a missing database without logging it as a failure', async () => {
     const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const result = await loadOrError(async () => {
       throw new AppError('SERVICE_UNAVAILABLE', 'Database is not configured');
-    }, 'balance');
+    }, 'your balance');
     expect(result).toEqual({
       data: null,
       error: 'The database isn’t configured, so your balance can’t be shown.',
@@ -37,7 +40,7 @@ describe('loadOrError (page reads → component error prop)', () => {
     const failure = new Error('relation "leave_balances" does not exist');
     const result = await loadOrError(async () => {
       throw failure;
-    }, 'requests');
+    }, 'your requests');
     expect(captureError).toHaveBeenCalledWith(failure, {
       source: 'page-load',
       tags: { what: 'requests' },
@@ -47,6 +50,26 @@ describe('loadOrError (page reads → component error prop)', () => {
       error: 'Couldn’t load your requests. Try again in a moment.',
     });
     expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it('reads right for organisation-wide data — no "your" (#35)', async () => {
+    const log = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const failed = await loadOrError(async () => {
+      throw new Error('boom');
+    }, 'the audit report');
+    expect(failed.error).toBe('Couldn’t load the audit report. Try again in a moment.');
+    const unconfigured = await loadOrError(async () => {
+      throw new AppError('SERVICE_UNAVAILABLE', 'Database is not configured');
+    }, 'the leave policies');
+    expect(unconfigured.error).toBe(
+      'The database isn’t configured, so the leave policies can’t be shown.',
+    );
+    // Logs and Sentry keep the short label.
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
+      source: 'page-load',
+      tags: { what: 'audit report' },
+    });
     log.mockRestore();
   });
 });
