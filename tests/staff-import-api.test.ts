@@ -118,12 +118,24 @@ describe('POST /api/staff/import', () => {
     ['a file over 1 MB', { file: csvFile('x'.repeat(1_000_001)), mode: 'preview' }, /over 1 MB/],
     ['an unknown mode', { file: csvFile(), mode: 'delete-everyone' }, /preview or apply/],
     ['apply without a preview', { file: csvFile(), mode: 'apply' }, /Preview the file before/],
+    [
+      'an unknown field (TASK-028)',
+      { file: csvFile(), mode: 'preview', importedBy: 'someone-else' },
+      /^Unknown field: importedBy$/,
+    ],
   ])('returns 400 for %s and imports nothing', async (_, fields, message) => {
     const response = await post(fields as Record<string, string | Blob>);
     expect(response.status).toBe(400);
     expect((await response.json()).error.message).toMatch(message);
     expect(previewStaffImport).not.toHaveBeenCalled();
     expect(applyStaffImport).not.toHaveBeenCalled();
+  });
+
+  it('refuses an upload far over the cap with 413, before reading the form (TASK-028)', async () => {
+    const response = await post({ file: csvFile('x'.repeat(2_000_000)), mode: 'preview' });
+    expect(response.status).toBe(413);
+    expect((await response.json()).error.code).toBe('PAYLOAD_TOO_LARGE');
+    expect(previewStaffImport).not.toHaveBeenCalled();
   });
 
   it('passes on a stale preview as 409', async () => {

@@ -368,6 +368,34 @@ test.describe('abuse limits (TASK-027)', () => {
   });
 });
 
+test.describe('API hardening (TASK-028)', () => {
+  test('real pages and API responses carry the security headers; a wrong method is a 405 envelope', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    const pageResponse = await page.goto('/dashboard');
+    const apiResponse = await page.request.get('/api/leave-requests?scope=mine');
+    for (const response of [pageResponse!, apiResponse]) {
+      const headers = response.headers();
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(headers['x-content-type-options']).toBe('nosniff');
+      expect(headers['x-frame-options']).toBe('DENY');
+      expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+    }
+    const wrong = await page.request.delete('/api/leave-requests');
+    expect(wrong.status()).toBe(405);
+    expect(wrong.headers()['allow']).toBe('GET, POST');
+    expect((await wrong.json()).error.code).toBe('METHOD_NOT_ALLOWED');
+    // A write from another site is refused, even with a valid session cookie.
+    const forged = await page.request.post('/api/leave-requests', {
+      headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
+      data: {},
+    });
+    expect(forged.status()).toBe(403);
+  });
+});
+
 test.describe('UI polish (TASK-026)', () => {
   test('My requests: every status tab visible on the phone, none cut off, all 40px', async ({
     page,

@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/api/errors';
+import { BODY_LIMITS, readJson } from '@/lib/api/body';
 import { withErrorHandling } from '@/lib/api/handler';
 import { ok } from '@/lib/api/response';
 import { requireApiSession } from '@/lib/auth/session';
@@ -18,14 +19,8 @@ export const PUT = withErrorHandling(async (request) => {
   if (session.role !== 'hr_admin') {
     throw new AppError('FORBIDDEN', 'Only HR can change leave policies');
   }
-  // JSON only: a cross-site HTML form can't send application/json without a CORS preflight.
-  const contentType = request.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('application/json')) {
-    throw new AppError('VALIDATION_ERROR', 'Send the changes as JSON');
-  }
-  const body: unknown = await request.json().catch(() => {
-    throw new AppError('VALIDATION_ERROR', 'Send the changes as JSON');
-  });
+  // JSON only, at most 512 KB (TASK-028): a cross-site form can't send JSON without a preflight.
+  const body = await readJson(request, BODY_LIMITS.policies, 'Send the changes as JSON');
   const { changes } = policyUpdateSchema.parse(body);
   const result = await setPolicies(changes, session.user.id);
   return ok(result, { headers: { 'Cache-Control': 'private, no-store' } });

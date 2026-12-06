@@ -38,7 +38,7 @@ export const MIN_HR_ADMINS = 2;
 export const DEFAULT_POLICIES: Readonly<Record<string, number>> = { Vacation: 1.25, Sick: 0.83 };
 
 const MANAGER_ROLES: readonly Role[] = ['manager', 'hr_admin'];
-const emailCheck = z.email();
+const emailCheck = z.email().max(254);
 
 export interface RosterRow {
   /** The spreadsheet row: the header is row 1, so the first person is row 2. */

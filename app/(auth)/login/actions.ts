@@ -64,12 +64,14 @@ const log = logger.child({ module: 'sign-in' });
 
 const emailSchema = z
   .string({ error: 'Enter your work email' })
+  .max(320, { error: 'Enter a valid email address, like name@company.com' })
   .trim()
   .toLowerCase()
   .pipe(z.email({ error: 'Enter a valid email address, like name@company.com' }).max(254));
 
 const codeSchema = z
   .string({ error: 'Enter the 6-digit code from the email' })
+  .max(32, { error: 'Enter the 6-digit code from the email' })
   .transform((value) => value.replace(/\s/g, ''))
   .pipe(z.string().regex(/^\d{6}$/, { error: 'Enter the 6-digit code from the email' }));
 

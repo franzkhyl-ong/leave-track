@@ -1,0 +1,61 @@
+// @vitest-environment node
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { API_ROUTES, findApiRoute } from '@/lib/api/routes';
+
+/**
+ * TASK-028 — the route inventory (OWASP API9) matches the route files exactly: every
+ * app/api/**\/route.ts is listed, with exactly the methods it exports, and nothing else is.
+ */
+
+const API_DIR = join(process.cwd(), 'app/api');
+
+function routeFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) return routeFiles(full);
+    return name === 'route.ts' ? [full] : [];
+  });
+}
+
+const onDisk = Object.fromEntries(
+  routeFiles(API_DIR).map((file) => {
+    const path =
+      '/api/' +
+      relative(API_DIR, file)
+        .split(sep)
+        .slice(0, -1)
+        .map((segment) => segment.replace(/^\[(.+)\]$/, ':$1'))
+        .join('/');
+    const methods = [
+      ...readFileSync(file, 'utf8').matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/g),
+    ]
+      .map((match) => match[1])
+      .sort();
+    return [path, methods];
+  }),
+);
+
+describe('the API route inventory', () => {
+  it('lists every route file with exactly the methods it exports', () => {
+    const listed = Object.fromEntries(
+      API_ROUTES.map((route) => [route.path, [...route.methods].sort()]),
+    );
+    expect(listed).toEqual(onDisk);
+  });
+
+  it('only the cron route skips the origin check', () => {
+    expect(API_ROUTES.filter((route) => route.originExempt).map((route) => route.path)).toEqual([
+      '/api/jobs/accrual',
+    ]);
+  });
+
+  it('matches dynamic segments, and nothing else', () => {
+    expect(findApiRoute('/api/leave-requests/abc/decision')?.path).toBe(
+      '/api/leave-requests/:id/decision',
+    );
+    expect(findApiRoute('/api/leave-requests/abc/decision/extra')).toBeNull();
+    expect(findApiRoute('/api/nope')).toBeNull();
+  });
+});

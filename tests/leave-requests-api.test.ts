@@ -103,13 +103,29 @@ describe('POST /api/leave-requests', () => {
     expect(submitLeaveRequest).not.toHaveBeenCalled();
   });
 
-  it('submits as the session user, ignoring any userId in the body', async () => {
+  it('refuses a userId in the body — the requester is always the session user (TASK-028)', async () => {
     const response = await post({ ...valid, userId: USER_IDS.grace });
-    expect(response.status).toBe(201);
-    expect(submitLeaveRequest).toHaveBeenCalledWith(
-      USER_IDS.maya,
-      expect.not.objectContaining({ userId: expect.anything() }),
-    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Unknown field: userId');
+    expect(submitLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('refuses a body over 16 KB with 413, before parsing it (TASK-028)', async () => {
+    const response = await post({ ...valid, reason: 'x'.repeat(20_000) });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      success: false,
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'The request is too large (the limit is 16 KB)',
+      },
+    });
+    expect(submitLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('submits as the session user', async () => {
+    expect((await post(valid)).status).toBe(201);
+    expect(submitLeaveRequest).toHaveBeenCalledWith(USER_IDS.maya, expect.any(Object));
   });
 
   it('returns 201 with the standard success envelope', async () => {

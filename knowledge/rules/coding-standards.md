@@ -16,8 +16,10 @@ Expands on `AGENTS.md`. When in doubt, follow the existing code in the same fold
 // app/api/leave-requests/route.ts — the HTTP boundary stays thin
 export const POST = withErrorHandling(async (request) => {
   const session = await requireApiSession(); // 401 envelope — never redirect() in an API route
-  // (the real route also rejects non-JSON content types and malformed JSON with a 400)
-  const input = leaveRequestSchema.parse(await request.json()); // ZodError → 400
+  await claimApiRequest(session.user.id, 'submit'); // 429 over the per-user limit (TASK-027)
+  // Capped at 16 KB (413), JSON only (400) — never request.json() directly (TASK-028)
+  const body = await readJson(request, BODY_LIMITS.small);
+  const input = leaveRequestSchema.parse(body); // a bodyObject: unknown fields → 400
   const result = await submitLeaveRequest(session.user.id, input); // lib/data/*
   return ok(result, { status: 201 });
 });
@@ -52,6 +54,11 @@ Rules:
 - Error codes: `VALIDATION_ERROR` 400 · `UNAUTHORIZED` 401 · `FORBIDDEN` 403 · `NOT_FOUND` 404 ·
   `CONFLICT` 409 · `INTERNAL` 500 · `SERVICE_UNAVAILABLE` 503. Add new codes in `lib/api/errors.ts` only.
 - `AppError` messages are client-visible — never include SQL, stack traces, IDs of other users, or secrets.
+
+- Every new route: add it to `API_ROUTES` (`lib/api/routes.ts`) with its methods, read the body
+  through `readJson`/`readForm` with a `BODY_LIMITS` cap, and build its body schema with
+  `bodyObject` so unknown fields are refused. `tests/api-routes.test.ts` fails until the inventory
+  matches the route files. See `docs/security/owasp-api-top10.md`.
 
 ## Scoped queries (security-critical)
 

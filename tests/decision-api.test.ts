@@ -97,8 +97,19 @@ describe('POST /api/leave-requests/:id/decision', () => {
     expect(decideLeaveRequest).not.toHaveBeenCalled();
   });
 
-  it('decides as the session user, ignoring approver fields in the body', async () => {
-    await post({ decision: 'approve', approverId: USER_IDS.sofia, role: 'hr_admin' });
+  it('refuses approver fields in the body — the approver is always the session (TASK-028)', async () => {
+    const response = await post({
+      decision: 'approve',
+      approverId: USER_IDS.sofia,
+      role: 'hr_admin',
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('Unknown fields: approverId, role');
+    expect(decideLeaveRequest).not.toHaveBeenCalled();
+  });
+
+  it('decides as the session user', async () => {
+    await post({ decision: 'approve' });
     expect(decideLeaveRequest).toHaveBeenCalledWith(
       { id: USER_IDS.daniel, role: 'manager' },
       REQUEST_ID,

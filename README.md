@@ -272,6 +272,15 @@ insert into accrual_runs (period, balances_updated) values ('2027-11-01', 0), ('
 A row with `balances_updated = 0` and a `ran_at` long after its month is how such a decision shows
 in the ledger.
 
+## Security
+
+Reviewed against the OWASP API Security Top 10 (2023) in
+[`docs/security/owasp-api-top10.md`](docs/security/owasp-api-top10.md) — each risk, how it's
+handled, and the tests that prove it. In short: access is scoped in SQL; request bodies accept only
+their own fields, are size-capped (413) and every input has a length limit; writes must come from
+the app's own pages (403 otherwise); unsupported methods get 405; security headers on every
+response; no `.unsafe()` SQL (a lint rule), and an injection test suite runs against real Postgres.
+
 ## Sign-in and API limits
 
 To stop anyone using up a colleague's sign-in attempts or flooding the API (TASK-027,

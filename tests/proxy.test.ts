@@ -142,3 +142,83 @@ describe('proxy route guard', () => {
     });
   });
 });
+
+describe('API request checks (TASK-028)', () => {
+  function api(
+    path: string,
+    {
+      method = 'POST',
+      headers = {} as Record<string, string>,
+      role = 'employee' as string | null,
+    } = {},
+  ) {
+    const req = new NextRequest(new URL(path, 'http://localhost:3000'), {
+      method,
+      headers: { host: 'localhost:3000', ...headers },
+    });
+    if (role) req.cookies.set(SESSION_COOKIE, role);
+    return proxy(req);
+  }
+
+  it('answers a method a route doesn’t accept with 405, the envelope and Allow', async () => {
+    const response = await api('/api/leave-requests', { method: 'DELETE' });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, POST');
+    expect(await response.json()).toEqual({
+      success: false,
+      error: { code: 'METHOD_NOT_ALLOWED', message: 'This address doesn’t accept DELETE requests' },
+    });
+    expect(findSession).not.toHaveBeenCalled(); // refused before anything else
+  });
+
+  it('allows HEAD where GET is allowed, and refuses OPTIONS (no CORS)', async () => {
+    expect((await api('/api/health', { method: 'HEAD', role: null })).status).not.toBe(405);
+    expect((await api('/api/leave-requests', { method: 'OPTIONS' })).status).toBe(405);
+  });
+
+  it('refuses a query string over 2 KB', async () => {
+    const response = await api(`/api/leave-requests?scope=mine&x=${'a'.repeat(2100)}`, {
+      method: 'GET',
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toBe('That address is too long');
+  });
+
+  it.each([
+    ['an Origin from another site', { origin: 'https://evil.example' }],
+    ['a sandboxed frame’s "null" origin', { origin: 'null' }],
+    ['Sec-Fetch-Site: cross-site', { 'sec-fetch-site': 'cross-site' }],
+  ])('refuses a write with %s — 403, before the session is even looked up', async (_, headers) => {
+    const response = await api('/api/leave-requests', { headers });
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toEqual({
+      code: 'FORBIDDEN',
+      message: 'Cross-site requests aren’t allowed',
+    });
+    expect(findSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['its own origin', { origin: 'http://localhost:3000' }],
+    [
+      'the host Vercel forwarded',
+      { origin: 'https://leave-track.vercel.app', 'x-forwarded-host': 'leave-track.vercel.app' },
+    ],
+    [
+      'same-origin fetch metadata',
+      { origin: 'http://localhost:3000', 'sec-fetch-site': 'same-origin' },
+    ],
+    ['no Origin at all (a script, not a browser)', {}],
+  ])('lets a write through with %s', async (_, headers) => {
+    const response = await api('/api/leave-requests', { headers });
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('never applies the origin check to reads, or to the cron route (Bearer secret)', async () => {
+    const foreign = { origin: 'https://evil.example' };
+    expect((await api('/api/leave-requests', { method: 'GET', headers: foreign })).status).not.toBe(
+      403,
+    );
+    expect((await api('/api/jobs/accrual', { headers: foreign, role: null })).status).not.toBe(403);
+  });
+});

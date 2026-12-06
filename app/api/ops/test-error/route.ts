@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/api/errors';
+import { BODY_LIMITS, readJson } from '@/lib/api/body';
 import { withErrorHandling } from '@/lib/api/handler';
 import { requireApiSession } from '@/lib/auth/session';
 
@@ -25,10 +26,7 @@ export const POST = withErrorHandling(async (request) => {
   if (session.role !== 'hr_admin') {
     throw new AppError('FORBIDDEN', 'Only HR can send a test error');
   }
-  // JSON only: a cross-site HTML form can't send application/json without a CORS preflight.
-  const contentType = request.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('application/json')) {
-    throw new AppError('VALIDATION_ERROR', 'Send the request as JSON');
-  }
+  // JSON only, at most 16 KB (TASK-028); the body itself is ignored.
+  await readJson(request, BODY_LIMITS.small, 'Send the request as JSON');
   throw new MonitoringTestError();
 });

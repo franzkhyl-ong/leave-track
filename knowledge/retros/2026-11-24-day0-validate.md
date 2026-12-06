@@ -931,3 +931,44 @@ Retry-After maths, enumeration, spoofing on Vercel, the migration and the grants
 - **Low:** no usable address in production → a key of its own (no shared bucket); `::ffff:` IPv4 →
   keyed as IPv4; the README says refused requests count. Already fine: limit reports are sent after
   the response (TASK-023's reporter).
+
+## TASK-028 decisions (product owner, 2026-12-06)
+
+All recommended: Origin / Sec-Fetch-Site check for writes in the proxy (requests with neither
+header pass; the cron exempt); a body reader with a byte cap → 413; strict request bodies
+(unknown fields → 400) while query strings ignore unknown parameters; every input audited for a
+length limit; an ESLint rule against `.unsafe()` and string-built SQL plus an injection suite on
+real Postgres; a route inventory with 405 + Allow, checked against the files; the OWASP review in
+`docs/security/owasp-api-top10.md`.
+
+## TASK-028 apply notes
+
+- **The injection suite found a real gap:** a NUL byte in a leave or rejection reason passed
+  validation and would have reached Postgres (which can't store it) as a 500. Reasons now refuse
+  control characters with a 400.
+- **The staff upload is the one write a cross-site form could send** (multipart, no preflight) —
+  before this task only SameSite cookies stood in the way; now the Origin check does too.
+- **Cancelling an over-cap body raised an uncaught error** in Node's own form encoder; the reader
+  now stops and releases the stream instead of cancelling it.
+- Three tests that sent `userId` / `changedBy` / `approverId` to prove they were _ignored_ now prove
+  they are _refused_.
+- The staff CSV's email column had no length limit; it's now ≤ 254.
+
+## TASK-028 VALIDATE (2026-12-06)
+
+- AC1–AC6 pass. Live, on the production build as `leavetrack_app`, with real HTTP requests:
+  - a cross-site JSON write with a valid session → **403**; a cross-site multipart staff upload
+    (HR) → **403**; a same-origin write → 201; no Origin (a script) → carries on to validation;
+  - DELETE → **405** with `Allow: GET, POST`; an unknown `userId` in a body → **400 Unknown field**;
+    a NUL in a reason → **400** (it used to reach Postgres as a 500);
+  - a 40 KB chunked body (no length) → **413**; a real 5 MB body → **413 in 0.09 s**, before it was
+    read; a 3 KB query string → **400**;
+  - the cron with a foreign Origin still runs (exempt); every page has all 7 security headers and
+    no CORS header; no server errors in the log.
+- Mutation check: 17 breakages (origin check off, Sec-Fetch-Site ignored, "null" origin accepted,
+  the forwarded host ignored, the cron not exempt, any method allowed, no Allow header, no query
+  cap, an uncapped stream, the declared length ignored, the JSON-only check off, loose bodies, NUL
+  allowed, the staff form's unknown fields, the lint rule removed, a route missing from the
+  inventory, the policies cap lifted). 16 caught at once; the policies cap had no test — added, now
+  caught.
+- Backlog: #17 closed. The handoff brief is up to date for TASK-027/028.
