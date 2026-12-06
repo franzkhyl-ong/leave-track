@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-033). Next: #63.
+Last updated: 2026-12-06 (TASK-033). Next: #64.
 
 ## Security & hardening
 
@@ -26,6 +26,7 @@ Last updated: 2026-12-06 (TASK-033). Next: #63.
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
 | #61 | **Browser stack traces are minified.** Browser errors reach Sentry (TASK-032) with their type, message, page and browser, but the frames point into minified chunks. Readable stacks need source maps uploaded to Sentry at build time — an auth token in CI and Sentry's CLI or bundler plugin — and the maps kept off the public site. Real launch only.                                             | TASK-032       |
 | #62 | **Browser-report limits are per instance.** `/api/client-errors` is public; each server instance sends at most 10 browser reports a minute and 100 a day to Sentry (TASK-032 validate), but Vercel may run several instances, and every report is still logged. If it is ever abused: a shared limit in the database per client (`client_key`, like sign-in's) and log only what is sent.              | TASK-032       |
+| #63 | **CI is ~20 s slower since TASK-033** (146 s a run): the e2e job now checks every page at tablet and desktop widths, light and dark (AC3 "no slower" not met — the owner chose the coverage). If CI time ever matters more: run the page sweep as its own job beside the phone tests — likely under 2 minutes, but a second build (#36). `docs/perf/TASK-033-ci-timing.md`.                            | TASK-033       |
 | #53 | **The test-error button has no per-user limit.** HR only, and reporting is capped app-wide (the same error once per 30s, 30 reports a minute), so it can't spend the quota quickly. Add a per-user limit (like sign-in's) only if it's ever misused.                                                                                                                                                   | TASK-023       |
 | #54 | **Load-test a real staging project before a real launch.** TASK-024 measured a local production build (p95 13 ms at 800 staff); Vercel cold starts and Supabase Free's pooler client limit (5 connections per instance × instances) weren't measured. With a staging Supabase + Vercel project, run `tests/load/scenario.js` against it and size the pool to the plan.                                 | TASK-024       |
 | #55 | **A failed notification email is lost.** Emails are sent once, after the response (ADR-E006); Gmail being down means no email (the action itself is safe, and the in-app queue shows it). A real launch: a `notifications` outbox row written in the action's transaction, sent and retried by a job.                                                                                                  | TASK-025       |

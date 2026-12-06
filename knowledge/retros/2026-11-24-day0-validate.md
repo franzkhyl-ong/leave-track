@@ -1278,3 +1278,13 @@ still gates merges and db-push, `--only-shell` suits every project, and the docs
   so.
 - AC3 needed real CI numbers before merging, so they went in from the PR's run
   (`docs/perf/TASK-033-ci-timing.md`). The renamed required checks are in HANDOFF and the PR.
+
+## TASK-033 AC3 — measured on CI (2026-12-06)
+
+**Not met, accepted.** The PR's CI run took 146 s against 101–129 s for the two PR runs before it:
+the 64 page views cost about 20–45 s on GitHub's 4-CPU runner, and the savings (headless shell
+3–12 s; the dropped build, which was never on the critical path) don't cover it. The plan should
+have said so: the evaluate step had already measured that the duplicate build ran beside the e2e
+job. The owner kept AC3's wording and marked it not met rather than amend it — the miss and the
+trade-off are on record (CSV, `docs/perf/TASK-033-ci-timing.md`, HANDOFF); the way back is #63.
+AC1 and AC2 pass.
