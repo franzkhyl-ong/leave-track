@@ -1,5 +1,6 @@
 import { GeistSans } from 'geist/font/sans';
 import { type Metadata, type Viewport } from 'next';
+import { connection } from 'next/server';
 import { type ReactNode } from 'react';
 import './globals.css';
 
@@ -19,7 +20,10 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Render every page per request: a page built ahead of time can't carry the request's CSP
+  // nonce, so the browser would block its scripts (TASK-029).
+  await connection();
   return (
     <html lang="en" className={GeistSans.variable}>
       <body className="min-h-dvh">{children}</body>

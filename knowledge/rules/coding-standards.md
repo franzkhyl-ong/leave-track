@@ -60,6 +60,11 @@ Rules:
   `bodyObject` so unknown fields are refused. `tests/api-routes.test.ts` fails until the inventory
   matches the route files. See `docs/security/owasp-api-top10.md`.
 
+- **Content-Security-Policy (TASK-029):** built per request in `proxy.ts` (`lib/security/csp.ts`),
+  never in `next.config.ts`. No inline scripts or `on*=` handlers; no `eval` in client code; every
+  page renders per request (the root layout's `connection()`). The e2e suite fails on any CSP
+  violation on any page.
+
 ## Scoped queries (security-critical)
 
 ```ts

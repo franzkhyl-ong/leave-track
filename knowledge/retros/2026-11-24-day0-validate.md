@@ -989,3 +989,54 @@ No high or critical findings. Fixed:
   a policy change's `userId` is the employee being changed, legitimately in the body. Reworded;
   `Allow` before sign-in noted as accepted.
 - Mutation-checked: removing the matcher entry, and adding a function-style `DELETE`, each fail a test.
+
+## TASK-029 decisions (product owner, 2026-12-06)
+
+All recommended: `style-src` keeps `'unsafe-inline'` (nonce-only styles → #58); the CSP is enforced
+at once, not report-only (there is no report endpoint, and the e2e sweep checks every page); API
+responses get their own `default-src 'none'`; the proxy keeps running on prefetches (they need the
+session check).
+
+## TASK-029 apply notes
+
+- The CSP moved from `next.config.ts` to `proxy.ts`: a fresh 128-bit nonce per page request,
+  handed to Next on the request so it stamps it on its scripts (13 of 13 on /login).
+- **Two pages were built ahead of time** (`/` and the not-found page), so they could never carry a
+  nonce — the backlog's "all pages are dynamic" was out of date. The root layout now calls
+  `connection()`; every route is ƒ.
+- **The e2e sweep found a real violation:** `/requests/new` tried `eval`. It was zod 4 probing once
+  for `new Function` to compile faster validators — caught and harmless, but logged as a CSP
+  violation on every page with a form. zod runs `jitless` in the browser now (its own documented
+  fix); the server keeps the compiled validators.
+
+## TASK-029 VALIDATE (2026-12-06)
+
+- AC1–AC3 pass. Production build: `script-src 'self' 'nonce-…' 'strict-dynamic'`, no
+  `'unsafe-inline'`; all 13 of Next's scripts on /login carry the request's nonce, a new one each
+  request; the API sends `default-src 'none'`; every route is ƒ except icon.svg. The e2e sweep (every
+  page for every role, signed out, forbidden and not-found, at 320/375/1440 in light and dark) logs
+  no CSP violation and every page hydrates; a script injected into the server's real HTML, and an
+  `onerror` handler added to the DOM, never run. The dev server works too (pages hydrate, no
+  violations).
+- Mutation check: 10 breakages. 9 caught (`'unsafe-inline'` back, the nonce dropped, a reused
+  nonce, the API given the page policy, no CSP on redirects, a CSP back in next.config, and in the
+  browser: inline allowed, pages built ahead of time, zod's eval probe back). **Not caught: dropping
+  the CSP request header** — because it changes nothing: Next 16 also reads the nonce from the
+  proxy's response header (verified: all scripts still carry it). The request header stays, as
+  Next's guide documents it, so we don't depend on the undocumented path.
+- Backlog: #2 closed; #58 added (nonce-only styles). Pattern 8m added.
+- Flaky e2e during validation was the machine, not the code: a repeat run's one failure lined up
+  with macOS "Thermal Emergency Sleep" (`pmset -g log`); a clean full run (50/50) preceded the commit.
+
+## TASK-029 code review (2026-12-06)
+
+No defects found; three low findings, all fixed:
+
+- **The sweep only loaded pages.** A new e2e test submits an invalid form (zod in the browser),
+  makes a client-side navigation (checked to stay in the same document) and opens the reject
+  dialog — no CSP violation in any.
+- **Untested response paths:** the sign-in page dropping an ended session and the database-down
+  page now assert their policy; an API 503 gets the JSON one. A client-sent `x-nonce` or CSP
+  request header is overwritten (tested).
+- `lib/security/csp.ts` notes that files outside the matcher get no CSP, so a user-supplied file
+  (SVG) must never be served from there.

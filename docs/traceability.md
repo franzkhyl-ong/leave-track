@@ -42,7 +42,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | Standard | Where | What it decides |
 | --- | --- | --- |
 | **OWASP API Security Top 10 (2023)** | TASK-027 (API4: unrestricted resource consumption), TASK-028 (a route-by-route review: `docs/security/owasp-api-top10.md`) | Rate limits, injection, cross-site requests, body and input limits, headers |
-| **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned |
+| **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP: `csp`, `proxy`, e2e sweep and injected-script tests), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned |
 | **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 | Contrast, focus, 40 px targets, labels; checked with axe |
 | **Conventional Commits, protected `main`, CI gates** | Every task | A reviewable history: one task per PR, tests before merge |
 

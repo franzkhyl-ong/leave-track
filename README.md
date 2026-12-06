@@ -279,7 +279,8 @@ Reviewed against the OWASP API Security Top 10 (2023) in
 handled, and the tests that prove it. In short: access is scoped in SQL; request bodies accept only
 their own fields, are size-capped (413) and every input has a length limit; writes must come from
 the app's own pages (403 otherwise); unsupported methods get 405; security headers on every
-response; no `.unsafe()` or string-built SQL (a lint rule catches the direct forms), and an injection
+response, with a Content-Security-Policy that carries a fresh nonce per request, so only the app's
+own scripts run (TASK-029); no `.unsafe()` or string-built SQL (a lint rule catches the direct forms), and an injection
 test suite runs against real Postgres.
 
 ## Sign-in and API limits

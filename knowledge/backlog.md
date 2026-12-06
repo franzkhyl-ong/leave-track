@@ -11,28 +11,26 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-06 (TASK-028). Next: #58.
+Last updated: 2026-12-06 (TASK-029). Next: #59.
 
 ## Scheduled with a task
 
 EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) schedules these; each stays in its section below
 until its task closes it:
 
-| Task     | Items                  | What                                      |
-| -------- | ---------------------- | ----------------------------------------- |
-| TASK-027 | #45, #17 (rate limits) | Sign-in and API abuse limits              |
-| TASK-029 | #2                     | Stricter Content-Security-Policy (nonces) |
-| TASK-030 | #18, #30               | Graceful database outage                  |
-| TASK-031 | #43                    | Prune old sessions and sign-in attempts   |
-| TASK-032 | #52                    | Track browser errors (optional)           |
-| TASK-033 | #4, #36                | Wider e2e coverage and a faster CI        |
+| Task     | Items    | What                                    |
+| -------- | -------- | --------------------------------------- |
+| TASK-030 | #18, #30 | Graceful database outage                |
+| TASK-031 | #43      | Prune old sessions and sign-in attempts |
+| TASK-032 | #52      | Track browser errors (optional)         |
+| TASK-033 | #4, #36  | Wider e2e coverage and a faster CI      |
 
 ## Security & hardening
 
-| ID  | Item                                                                                                                                                                                                                                                                              | From            |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| #49 | **Escape formula-like cells in any future export.** Staff names come from HR's CSV and may start with `=`, `+`, `-` or `@`. Nothing exports data today; if a staff or audit export (CSV/XLSX) is added, prefix such cells with `'` so a spreadsheet doesn't run them as formulas. | TASK-020 review |
-| #2  | **Nonce-based CSP.** `script-src` still allows `'unsafe-inline'` for Next's bootstrap scripts. Move to per-request nonces in `proxy.ts` (all pages are dynamic).                                                                                                                  | Day 0           |
+| ID  | Item                                                                                                                                                                                                                                                                                                                 | From            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| #49 | **Escape formula-like cells in any future export.** Staff names come from HR's CSV and may start with `=`, `+`, `-` or `@`. Nothing exports data today; if a staff or audit export (CSV/XLSX) is added, prefix such cells with `'` so a spreadsheet doesn't run them as formulas.                                    | TASK-020 review |
+| #58 | **Nonce-only styles.** `style-src` still allows `'unsafe-inline'`: a nonce can't cover `style=""` attributes, which React and Next may set. An injected style can't run code, so the risk is low (defacement, not script). Move to nonces plus `'unsafe-hashes'` only if every page is checked clean. From TASK-029. | TASK-029        |
 
 ## Reliability & operations
 
@@ -90,6 +88,7 @@ until its task closes it:
 | ID    | Item                                                                                                                                                               | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
 | #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog    | TASK-026              |
+| #2    | Nonce-based CSP: a fresh nonce per request from `proxy.ts`, no `'unsafe-inline'` in `script-src`, every page rendered per request (TASK-029)                       | TASK-029              |
 | #17   | Request limits: per-user rate limits (TASK-027) and body-size caps on every route, counted as the body arrives → 413 (TASK-028)                                    | TASK-027, TASK-028    |
 | #45   | Sign-in limits per address and client, per client and per address ceiling; clients are keyed hashes; a stranger can't lock a colleague out (ADR-E003 amendment)    | TASK-027              |
 | #24   | My requests: tab counts come from SQL and a failed load shows no count (TASK-024); a test proves it                                                                | TASK-026              |
