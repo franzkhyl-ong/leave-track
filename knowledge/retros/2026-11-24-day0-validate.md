@@ -868,3 +868,11 @@ desktop layouts.
 - Mutation check: 10 breakages (dialog focus ×3, the false 0, "your" everywhere, the Sentry tag,
   scrolling tabs, the tile link, the jargon, the Unpaid column) — each fails a test.
 - Backlog: #24, #28, #32, #35 closed; #37 stays open until the phone check.
+
+## Code review — TASK-026 (2026-12-06, before the PR, after commit dae83bd)
+
+No high/correctness findings: dialog focus order and ref stability, the tab grid's Tailwind v4
+overrides and cell widths at 320px, the global focus-visible style, every loadOrError caller, the
+UTC month (matches getOrgStats), the false-0 fix and the policy table were confirmed. Fixed (both
+low): the policies page's phrase kept its old Sentry tag (`policy changes`); the handoff brief no
+longer names the Supabase project ref.

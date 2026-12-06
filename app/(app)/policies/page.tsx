@@ -13,7 +13,7 @@ export default async function PoliciesPage() {
   await requireRole('hr_admin');
   const [policies, changes] = await Promise.all([
     loadOrError(() => getPolicyTable(), 'the leave policies'),
-    loadOrError(() => getPolicyChanges(), 'the recent policy changes'),
+    loadOrError(() => getPolicyChanges(), 'the policy changes'),
   ]);
 
   return (
