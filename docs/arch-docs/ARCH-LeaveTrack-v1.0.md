@@ -42,6 +42,7 @@ staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
 | POST   | /api/leave-requests/:id/decision | Manager, HR   | US-03. 403 if requester is not a direct report (AC3).          |
 | GET    | /api/audit/:userId               | HR Admin      | US-05. Reads soft-deleted-excluded, never hard-deleted, rows.  |
 | GET/POST | /api/jobs/accrual              | System (cron) | US-07. Vercel Cron sends GET; POST re-runs it by hand. Bearer `CRON_SECRET`. Idempotent — see ADR-LeaveTrack-E002. |
+| GET/POST | /api/jobs/prune                | System (cron) | TASK-031. Deletes old sessions, sign-in attempts and rate-limit windows — never a record. Bearer `CRON_SECRET`; safe to re-run. |
 | POST   | /api/ops/test-error              | HR Admin      | TASK-023. Fails on purpose so HR can check error tracking end to end (ADR-LeaveTrack-E005). |
 
 Error format: `{ success: false, error: { code, message } }` on every non-2xx response, per AGENTS.md convention.
@@ -57,6 +58,7 @@ A database that can't be reached (e.g. a paused Supabase project) is a `503 SERV
 - Single Next.js app on Vercel, single Supabase Postgres instance (pooled connection, not direct), both in Singapore (`sin1`) for staff in the Philippines; the app connects as `leavetrack_app`, a role that owns nothing (ADR-LeaveTrack-E004).
 - The showcase deployment runs on free tiers (Supabase Free, Vercel Hobby) with sign-in codes sent through Gmail SMTP; a real launch would add a domain, an email provider and paid tiers (ADR-LeaveTrack-E004). Step by step: `docs/runbook-production.md`.
 - Monthly accrual job (US-07) runs as a scheduled Vercel Cron hitting `/api/jobs/accrual` daily at 00:05 UTC (`vercel.json`); only the first successful run of each month accrues, catching up any month it missed (ADR-LeaveTrack-E002).
+- Daily prune job (TASK-031, backlog #43) at 18:00 UTC hits `/api/jobs/prune`: sessions expired or revoked more than 30 days ago, and sign-in attempts and API rate-limit windows older than a day, are deleted in one transaction. Those three tables aren't decision records (BR-04 doesn't apply); they are the only tables the app role may delete from. A failed run is reported to Sentry; only accrual has a Sentry Cron monitor, the free plan's one (ADR-LeaveTrack-E005 amendment).
 - Content-Security-Policy (TASK-029): built per request in `proxy.ts` with a fresh nonce, which Next.js stamps on its own scripts; `script-src` has no `'unsafe-inline'`, and every page renders per request so it can carry the nonce. API responses get `default-src 'none'`.
 - API hardening (TASK-028): reviewed against the OWASP API Security Top 10 (2023) — `docs/security/owasp-api-top10.md`; the route inventory is `lib/api/routes.ts`.
 - Notifications (PRD US-01 AC1, US-03): the approver is emailed on submit and the employee on a decision, over SMTP (Gmail in the showcase), after the commit and the response; a failure never affects the action (ADR-LeaveTrack-E006).

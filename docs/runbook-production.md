@@ -227,13 +227,16 @@ Supabase → **Authentication**:
    ✅ "Accrual completed" (or, if it already ran this month, "Accrual skipped: month already
    accrued"). It runs on its own every day at about 08:05 Philippine time (00:05 UTC, give or take
    an hour on the free plan).
+5. The same page lists `/api/jobs/prune` (TASK-031) → **Run**. ✅ Logs: "Prune job: old rows
+   deleted" with the counts (zeros on a new project). It runs on its own every day at about 02:00
+   Philippine time (18:00 UTC) and deletes old sessions and sign-in attempts — never a record.
 
-That's TASK-021's checklist: migrations through CI, the health check, two HR admins, the cron.
+That's TASK-021's checklist: migrations through CI, the health check, two HR admins, the crons.
 
 ## 10. Turn on monitoring (Sentry, free)
 
 TASK-023, ADR-LeaveTrack-E005. About 10 minutes. You get an email when the server hits an
-unexpected error, when the daily accrual fails, or when it doesn't run at all.
+unexpected error, when a daily job (accrual or prune) fails, or when accrual doesn't run at all.
 
 1. Go to <https://sentry.io/signup/> → sign up (GitHub or Google is fine). Plan: the free
    **Developer** plan (if a trial of a paid plan starts, it falls back to Developer on its own).
@@ -252,6 +255,8 @@ unexpected error, when the daily accrual fails, or when it doesn't run at all.
    ✅ Sentry → **Crons** shows `accrual-job` with a green check-in. Sentry created it on its own.
    Its settings (daily at 00:05 UTC, a 60-minute margin, alert on the first failure) come from
    the app and are re-sent on every run — don't edit them in Sentry; they'd be overwritten.
+   It's the free plan's one cron monitor. The daily prune job (step 9.5) has none on purpose: a
+   failed prune still reaches Sentry as an issue, and a missed one is harmless.
 7. Sentry → **Settings → Account → Notifications**: alerts go to your sign-up email; change it there
    if you want them elsewhere.
 
@@ -324,6 +329,7 @@ address; this is the key.
 | No code email                                       | SMTP settings, Gmail app password, or rate limit     | Step 7.2; Supabase → **Logs → Auth** shows the error                               |
 | Email arrives with a link, not a code               | Template not replaced                                | Step 7.3, in **both** templates                                                    |
 | Cron log: 503 "Accrual job is not configured"       | `CRON_SECRET` missing in Production                  | Step 8.5, then redeploy                                                            |
+| Cron log: 503 "Prune job is not configured"         | `CRON_SECRET` missing in Production                  | Step 8.5, then redeploy (both jobs use the same secret)                            |
 | Monitoring card says "Off"                          | `SENTRY_DSN` missing, mistyped, or not redeployed    | Step 10.3–10.4; Logs show "SENTRY_DSN is not a valid DSN" for a typo               |
 | Test error sent, nothing in Sentry                  | Wrong project's DSN, or the issue already exists     | Check the DSN; an existing issue only gets a new event — open it, or resolve it first |
 | CI: `Apply migrations` says "skipping"              | The `SUPABASE_DB_URL` secret is missing or misnamed  | Step 2.3 — the name is exact                                                       |

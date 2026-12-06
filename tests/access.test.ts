@@ -19,6 +19,8 @@ describe('route access rules', () => {
     // under /api/jobs is opened by it.
     expect(isPublicPath('/api/jobs/accrual')).toBe(true);
     expect(isPublicPath('/api/jobs/accrual-x')).toBe(false);
+    expect(isPublicPath('/api/jobs/prune')).toBe(true);
+    expect(isPublicPath('/api/jobs/prune-x')).toBe(false);
     expect(isPublicPath('/api/jobs')).toBe(false);
     expect(isPublicPath('/api/jobs/other')).toBe(false);
   });

@@ -4,6 +4,7 @@ import { runMonthlyAccrual } from '@/lib/data/accrual';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { submitLeaveRequest } from '@/lib/data/leave-requests';
 import { getPolicyTable } from '@/lib/data/policies';
+import { pruneStaleRows } from '@/lib/data/prune';
 import { claimAttempt, createSession, findSession, revokeSession } from '@/lib/data/sessions';
 import { applyStaffImport, previewStaffImport } from '@/lib/data/staff-import';
 import { decideLeaveRequest } from '@/lib/data/team';
@@ -143,6 +144,10 @@ describe('TASK-021 AC3 — it can’t switch off a guard', () => {
     ['change an import record', 'update staff_imports set added = added'],
     ['change a policy-change record', 'update policy_changes set new_rate = new_rate'],
     ['delete a policy-change record', 'delete from policy_changes'],
+    ['delete a balance', 'delete from leave_balances'],
+    ['delete a policy', 'delete from leave_policies'],
+    ['delete a leave type', 'delete from leave_types'],
+    ['delete an accrual ledger row', 'delete from accrual_runs'],
     ['change a leave type', 'update leave_types set name = name'],
   ])('can’t %s (no privilege)', async (_, statement) => {
     await expect(app.unsafe(statement)).rejects.toThrow(/permission denied/);
@@ -170,8 +175,22 @@ describe('TASK-021 AC3 — it can’t switch off a guard', () => {
     await expect(app.unsafe('create role side_door')).rejects.toThrow(/permission denied/);
   });
 
-  it('can prune sessions — they aren’t decision records (#43)', async () => {
-    await app`delete from sessions where expires_at < now() - interval '30 days'`;
+  it('TASK-031 AC2: runs the daily prune — the only tables it may delete from aren’t records (#43)', async () => {
+    await db.sql`
+      insert into sign_in_attempts (email, kind, succeeded, client_key, attempted_at)
+      values ('maya.santos@example.com', 'send', true, 'app-role-prune', now() - interval '2 days')`;
+    const result = await pruneStaleRows(app);
+    expect(result.signInAttempts).toBeGreaterThanOrEqual(1);
+    // DELETE is granted on exactly these three (the matrix above pins it), and nowhere else.
+    const deletable = await db.sql<{ table: string }[]>`
+      select table_name as table from information_schema.role_table_grants
+      where grantee = ${APP_ROLE} and table_schema = 'public' and privilege_type = 'DELETE'
+      order by table_name`;
+    expect(deletable.map((row) => row.table)).toEqual([
+      'api_rate_limits',
+      'sessions',
+      'sign_in_attempts',
+    ]);
   });
 });
 

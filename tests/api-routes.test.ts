@@ -3,6 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API_ROUTES, findApiRoute } from '@/lib/api/routes';
+import { isPublicPath } from '@/lib/auth/access';
+import { checkInPayload } from '@/lib/monitoring/sentry';
 
 /**
  * TASK-028 — the route inventory (OWASP API9) matches the route files exactly: every
@@ -60,9 +62,10 @@ describe('the API route inventory', () => {
     expect(listed).toEqual(onDisk);
   });
 
-  it('only the cron route skips the origin check', () => {
+  it('only the cron routes skip the origin check', () => {
     expect(API_ROUTES.filter((route) => route.originExempt).map((route) => route.path)).toEqual([
       '/api/jobs/accrual',
+      '/api/jobs/prune',
     ]);
   });
 
@@ -72,5 +75,33 @@ describe('the API route inventory', () => {
     );
     expect(findApiRoute('/api/leave-requests/abc/decision/extra')).toBeNull();
     expect(findApiRoute('/api/nope')).toBeNull();
+  });
+});
+
+describe('the scheduled jobs (TASK-017, TASK-031)', () => {
+  const { crons } = JSON.parse(readFileSync(join(process.cwd(), 'vercel.json'), 'utf8')) as {
+    crons: { path: string; schedule: string }[];
+  };
+
+  it('vercel.json runs both jobs once a day', () => {
+    expect(Object.fromEntries(crons.map((cron) => [cron.path, cron.schedule]))).toEqual({
+      '/api/jobs/accrual': '5 0 * * *',
+      '/api/jobs/prune': '0 18 * * *',
+    });
+  });
+
+  it('every cron path is a listed GET route, public to the proxy and exempt from the origin check', () => {
+    for (const { path } of crons) {
+      const route = findApiRoute(path);
+      expect(route?.path).toBe(path);
+      expect(route?.methods).toContain('GET'); // what Vercel Cron sends
+      expect(route?.originExempt).toBe(true);
+      expect(isPublicPath(path)).toBe(true); // no cookie; the handler checks CRON_SECRET
+    }
+  });
+
+  it('the accrual monitor expects the run when vercel.json schedules it', () => {
+    const accrual = crons.find((cron) => cron.path === '/api/jobs/accrual');
+    expect(checkInPayload('ok', 0).monitor_config.schedule.value).toBe(accrual?.schedule);
   });
 });
