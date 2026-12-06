@@ -28,6 +28,9 @@ export default defineConfig({
   fullyParallel: false,
   // The read-only page sweep runs 4 at a time; the phone projects, which change data, one at a time
   // and one after the other (each project's own `workers`, and `dependencies`) — TASK-033.
+  // The cost of `dependencies`: a project that fails skips the ones after it (shown as "did not
+  // run"), and `--project=mobile-320` runs the others first unless you add `--no-deps`. Running
+  // the phone projects side by side would collide on data; two runs would mean two builds (#36).
   workers: 4,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

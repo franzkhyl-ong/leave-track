@@ -1265,3 +1265,16 @@ the critical path; the duplicate build was only ~13 s, off it.
   main run applied migrations fine. No migration was pending (TASK-030 had none). No action.
 - Graph: the sweep's only reach outside the e2e folder is `USER_IDS` from the test fixtures, which
   the test helpers already use. Backlog: #4 and #36 closed; nothing added.
+
+## TASK-033 code review (2026-12-06)
+
+Nothing critical or high. Confirmed: the helper move is line for line (no test lost), the sweep is
+safe in parallel (GETs only; the dialog is never submitted; sessions are only read), the build
+still gates merges and db-push, `--only-shell` suits every project, and the docs match the code.
+
+- **Accepted, documented:** with `dependencies`, a failing project skips the ones after it, and a
+  single project run pulls in the others unless `--no-deps`. The alternatives are worse — phone
+  projects side by side collide on data, two runs mean two builds (#36). README and the config say
+  so.
+- AC3 needed real CI numbers before merging, so they went in from the PR's run
+  (`docs/perf/TASK-033-ci-timing.md`). The renamed required checks are in HANDOFF and the PR.

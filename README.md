@@ -117,6 +117,10 @@ rebuilds a `leavetrack_e2e` database from the seed on the same server as the dat
 signs in by creating real sessions for the seeded employee, manager and HR admin. A new page goes
 in `VIEWS` in `pages.spec.ts`.
 
+The projects run in a chain — `pages`, then `mobile-375`, then `mobile-320` — so a failure in one
+skips the rest (they show as "did not run"): fix the first failure, then run again. To run one
+project on its own, add `--no-deps`, e.g. `npm run test:e2e -- --project=mobile-320 --no-deps`.
+
 ```bash
 npx playwright install chromium   # once
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run test:e2e
