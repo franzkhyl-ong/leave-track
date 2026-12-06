@@ -101,13 +101,21 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run 
 npm run db:test:down
 ```
 
-## Mobile end-to-end tests
+## End-to-end tests
 
-`npm run test:e2e` (Playwright, Chromium) checks the submit form and the balance page on a 375px
-iPhone profile and a 320px phone: no horizontal scroll, touch targets of at least 40px, the bottom
-nav, the sign-in page, and an axe accessibility scan (US-06). It builds the app, starts it on port
-3100, rebuilds a `leavetrack_e2e` database from the seed on the same server as the database tests,
-and signs in by creating real sessions for the seeded employee, manager and HR admin:
+`npm run test:e2e` (Playwright, Chromium) runs, in order:
+
+1. **Every page** (`tests/e2e/pages.spec.ts`, TASK-033) as each role sees it, at a tablet (768px)
+   and a desktop (1280px) width, in light and dark: an axe accessibility scan, no horizontal
+   scroll, no CSP violation, and 40px touch targets at tablet width. Read-only, so 4 at a time.
+2. **Phones** (`mobile.spec.ts` and the rest, TASK-016 onwards) on a 375px iPhone profile, then a
+   320px phone: the submit form, balance, bottom nav, sign-in, decisions, imports, CSP, outages,
+   browser errors (US-06). These change data, so one at a time.
+
+It builds the app, starts it on port 3100 (and a second server whose database is down on 3101),
+rebuilds a `leavetrack_e2e` database from the seed on the same server as the database tests, and
+signs in by creating real sessions for the seeded employee, manager and HR admin. A new page goes
+in `VIEWS` in `pages.spec.ts`.
 
 ```bash
 npx playwright install chromium   # once
@@ -116,7 +124,8 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres npm run 
 
 Locally it reuses a server already running on port 3100 — stop it first if you changed code.
 
-CI runs the same suite against a Postgres service container before migrations can be pushed.
+CI runs the same suite against a Postgres service container before migrations can be pushed. Its
+`next build` is the only build in CI (TASK-033): a build error fails the e2e job.
 
 `supabase/seed.sql` is generated from `lib/mock/fixtures.ts`. After changing fixtures, run
 `npm run db:seed:generate`; `npm test` fails if the two drift apart.

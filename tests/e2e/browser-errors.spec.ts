@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { PAGE_WEIGHT_BUDGET } from './config';
+import { signInAs } from './support';
 
 /**
  * TASK-032 — browser errors (backlog #52). An error nothing caught, or a promise nobody awaited,
@@ -44,16 +45,6 @@ async function scriptBytes(page: Page): Promise<number> {
       .filter((entry) => (entry as PerformanceResourceTiming).initiatorType === 'script')
       .reduce((sum, entry) => sum + (entry as PerformanceResourceTiming).encodedBodySize, 0),
   );
-}
-
-async function signInAs(page: Page, role: 'employee') {
-  const token = process.env[`E2E_SESSION_${role.toUpperCase()}`];
-  if (!token) throw new Error(`No e2e session for ${role} — did the global setup run?`);
-  await page
-    .context()
-    .addCookies([
-      { name: 'lt_session', value: token, url: test.info().project.use.baseURL!, httpOnly: true },
-    ]);
 }
 
 test.describe('browser errors reach our endpoint (TASK-032)', () => {

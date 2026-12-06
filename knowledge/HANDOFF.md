@@ -1,4 +1,4 @@
-# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-032)
+# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-033)
 
 A starting point for a new session (human or AI) picking this project up. Read this, then
 `AGENTS.md`. History lives in `knowledge/retros/2026-11-24-day0-validate.md`; open work in
@@ -20,7 +20,7 @@ The hypothetical staff are in the Philippines.
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Live site  | <https://leave-track-plum.vercel.app> (use this main domain; deployment-specific `leave-track-<hash>-leavetrack-demo.vercel.app` URLs are frozen snapshots, and Vercel requires a login to view them)                                        |
 | Health     | `/api/health` → `version` = the deployed commit                                                                                                                                                                                              |
-| Repo       | <https://github.com/franzkhyl-ong/leave-track>; `main` is protected: PRs plus 3 required CI checks                                                                                                                                           |
+| Repo       | <https://github.com/franzkhyl-ong/leave-track>; `main` is protected: PRs plus 3 required CI checks (since TASK-033: "Lint · Typecheck · Unit tests", "Database migrations & schema", "Build · End-to-end (Playwright)")                      |
 | Hosting    | Vercel Hobby (`sin1`) + Supabase Free (Singapore)                                                                                                                                                                                            |
 | Email      | Supabase Auth sends sign-in codes through Gmail SMTP; the app sends notifications through Gmail SMTP (nodemailer)                                                                                                                            |
 | Monitoring | Sentry Developer (free): error tracking plus the `accrual-job` cron monitor                                                                                                                                                                  |
@@ -36,8 +36,8 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
-(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is under way: TASK-026 to TASK-032
-are done (TASK-032 is on its branch until merged). See the table below.
+(`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete: TASK-026 to TASK-033
+(TASK-033 is on its branch until merged). See the table below.
 
 | Task         | What                                                                                                                                                                                                    | Notes                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -59,7 +59,8 @@ are done (TASK-032 is on its branch until merged). See the table below.
 | TASK-029     | EPIC-3: nonce-based Content-Security-Policy — a fresh nonce per request from the proxy, no inline scripts; every page rendered per request; zod `jitless` in the browser                                | PR #17                                     |
 | TASK-030     | EPIC-3: graceful database outage — 503 + Retry-After instead of 500, a "temporarily unavailable" page in ~3 s, one grouped Sentry report; checked against a real Supabase pause                         | PR #18                                     |
 | TASK-031     | EPIC-3: daily prune job — old sessions, sign-in attempts and rate-limit windows deleted at 18:00 UTC; protected like accrual; failures reach Sentry (the free plan's one cron monitor stays on accrual) | PR #19                                     |
-| TASK-032     | EPIC-3: browser errors reach Sentry through our own endpoint — scrubbed, path only, no SDK, CSP unchanged, 626 bytes a page within a script budget                                                      | PR (after #19)                             |
+| TASK-032     | EPIC-3: browser errors reach Sentry through our own endpoint — scrubbed, path only, no SDK, CSP unchanged, 626 bytes a page within a script budget                                                      | PR #20                                     |
+| TASK-033     | EPIC-3: every page checked at tablet and desktop widths, light and dark (axe) in CI; the app built once in CI, the sweep run 4 at a time                                                                | PR (after #20)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -180,13 +181,8 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 
 ## 6. Open items and possible next steps
 
-EPIC-3 is planned in `docs/dev-tasks/epic-3-polish-tasks.csv`; start each with
-`/evaluate TASK-0xx 'docs/dev-tasks/epic-3-polish-tasks.csv'`. Done: TASK-026 to 032. The
-owner's guidance for what's left (2026-12-06): **TASK-033 stays a visible roadmap** — a planned, reasoned list is a presentation point.
-
-| Task     | What                               | Closes  | Priority |
-| -------- | ---------------------------------- | ------- | -------- |
-| TASK-033 | Wider e2e coverage and a faster CI | #4, #36 | Low      |
+EPIC-3 (`docs/dev-tasks/epic-3-polish-tasks.csv`) is complete: TASK-026 to 033. A next epic would
+start from the backlog below (each item says where it came from), planned the same way.
 
 **Presentation prep** is best done in a fresh chat that reads this brief, `docs/traceability.md`,
 the ADRs, `docs/security/owasp-api-top10.md`, `docs/perf/TASK-024-load-test.md` and the retro —

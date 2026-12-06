@@ -1224,3 +1224,44 @@ imports server code. Fixed:
 Accepted, documented: browser limits are per instance and forged reports can use up a day's share
 (#62; the ADR now says so); the page-weight budget is absolute sizes from one build (the perf doc
 says to re-measure on an upgrade).
+
+## TASK-033 decisions (product owner, 2026-12-06)
+
+All recommended: build once by dropping the quality job's build (the e2e job's build already gates
+CI and migrations; sharing an artifact would chain the jobs and likely be slower); every page as
+each role sees it — plus forbidden, not-found, the outage page, the reject dialog and one person's
+audit history — at 768 and 1280 px, light and dark, with axe; keep CI no slower with Chromium's
+headless shell and a read-only sweep run 4 at a time. Measured before: the e2e job (101–138 s) is
+the critical path; the duplicate build was only ~13 s, off it.
+
+## TASK-033 apply notes
+
+- The e2e helpers moved to `tests/e2e/support.ts` unchanged; the sweep is `tests/e2e/pages.spec.ts`
+  (16 views × 2 widths × 2 themes = 64 tests). Projects: `pages` (4 workers) → `mobile-375` →
+  `mobile-320` (1 worker each, by `dependencies`, since both change the same data).
+- **The sweep passed all 64 on its first run**, so a guard went in (the page's computed
+  `color-scheme` must be the emulated one). The next run failed 4: the reject dialog measured
+  "contrast 3.99" in its 150 ms fade-in. Not a colour bug — the settled colours pass; the sweep
+  now waits for the dialog's animations (three runs, 64/64 each). Pattern 8q.
+- No accessibility bug was found at tablet or desktop width, light or dark: TASK-026's audit had
+  already covered these by hand; now CI does.
+- **Two required checks were renamed** ("Lint · Typecheck · Unit tests", "Build · End-to-end
+  (Playwright)"): main's branch protection must list the new names before this PR can merge.
+
+## TASK-033 VALIDATE (2026-12-06)
+
+- AC1 passes: all 11 rendered pages (`app/page.tsx` only redirects) are in the sweep, as each role
+  sees them, plus forbidden, not-found, the outage page, the reject dialog and one person's audit
+  history. AC2 passes: `next build` runs once in CI (Playwright's `webServer`, `reuseExistingServer`
+  off in CI); `next.config.ts` reads no environment, so dropping the quality job's
+  `APP_ENV=staging` build changes nothing. **AC3 is confirmed on the PR's CI run** — locally the
+  e2e run grew 12 s for 64 more tests; the numbers go in `docs/perf/TASK-033-ci-timing.md`.
+- Mutation check, each a rebuilt app against the sweep — all caught, each failing exactly its 32
+  tests: dark muted text too faint (only the dark tests), light muted text too faint (only light),
+  a sideways scroll at tablet width only (only tablet), dark mode not emulated (the guard).
+- **The failed main run after the TASK-030 merge** (run 47630436677, 08:58 UTC): the db-push dry
+  run couldn't reach the database. Its log needs GitHub sign-in, but the timing matches the owner
+  pausing Supabase again to see the live outage page (suggested after that merge), and every later
+  main run applied migrations fine. No migration was pending (TASK-030 had none). No action.
+- Graph: the sweep's only reach outside the e2e folder is `USER_IDS` from the test fixtures, which
+  the test helpers already use. Backlog: #4 and #36 closed; nothing added.

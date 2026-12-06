@@ -1,5 +1,14 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import {
+  expectHydrated,
+  expectNoAxeViolations,
+  expectNoHorizontalScroll,
+  expectTouchTargets,
+  open,
+  signInAs,
+  watchViolations,
+  type Role,
+} from './support';
 
 /**
  * TASK-016 — mobile pass (US-06 / BR-05), on a 375px iPhone profile and a 320px phone.
@@ -7,88 +16,6 @@ import { expect, test, type Page } from '@playwright/test';
  * AC2: the balance page renders without a desktop-only layout.
  * Plus the AGENTS.md mobile rules: touch targets ≥ 40px, the bottom nav, and an axe scan.
  */
-
-type Role = 'employee' | 'manager' | 'hr_admin';
-
-async function signInAs(page: Page, role: Role) {
-  // A real session the global setup created for this role's seeded user (ADR-LeaveTrack-E003) —
-  // the same cookie the app sets once a sign-in code is checked.
-  const token = process.env[`E2E_SESSION_${role.toUpperCase()}`];
-  if (!token) throw new Error(`No e2e session for ${role} — did the global setup run?`);
-  await page
-    .context()
-    .addCookies([
-      { name: 'lt_session', value: token, url: test.info().project.use.baseURL!, httpOnly: true },
-    ]);
-}
-
-/**
- * Navigate and wait until the page itself is on screen. Pages stream in behind
- * app/(app)/loading.tsx; measuring at the `load` event can catch the real content still hidden
- * (0×0), which would make every check below pass without looking at anything.
- */
-async function open(page: Page, path: string) {
-  await page.goto(path);
-  await expect(page.locator('main h1')).toBeVisible();
-  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
-}
-
-async function expectNoHorizontalScroll(page: Page) {
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-}
-
-/** Every rendered control is at least 40×40px — except links inside running text. */
-async function expectTouchTargets(page: Page) {
-  const { small, inMain } = await page.evaluate(() => {
-    const controls = [
-      ...document.querySelectorAll<HTMLElement>(
-        'a[href], button, input, select, textarea, summary',
-      ),
-    ].filter(
-      (el) =>
-        // Not rendered (display:none, the closed drawer), or visually hidden until focused
-        // (the skip link). A rendered control with a 0×0 box still counts — and fails.
-        el.checkVisibility({ visibilityProperty: true }) &&
-        !el.closest('.sr-only') &&
-        !el.closest('p'),
-    );
-    return {
-      inMain: controls.filter((el) => el.closest('main')).length,
-      small: controls
-        .map((el) => {
-          const box = el.getBoundingClientRect();
-          return {
-            control: `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? el.id).trim().slice(0, 30)}"`,
-            width: Math.round(box.width),
-            height: Math.round(box.height),
-          };
-        })
-        .filter((target) => target.width < 40 || target.height < 40),
-    };
-  });
-  // Guard against a vacuous pass: the page's own controls were measured.
-  expect(inMain).toBeGreaterThan(0);
-  expect(small).toEqual([]);
-}
-
-async function expectNoAxeViolations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(
-    results.violations.map(
-      (v) =>
-        `${v.id}: ${v.nodes.length} node(s) — ${v.nodes
-          .slice(0, 3)
-          .map((node) => `${node.target.join(' ')} ${node.any[0]?.message ?? ''}`)
-          .join(' | ')}`,
-    ),
-  ).toEqual([]);
-}
 
 /**
  * Different dates per project and per attempt, so no two submissions overlap (409): the database
@@ -401,34 +328,6 @@ test.describe('API hardening (TASK-028)', () => {
 });
 
 test.describe('Content-Security-Policy (TASK-029)', () => {
-  /** Record every CSP violation on the page (an init script runs outside the page's CSP). */
-  async function watchViolations(page: Page) {
-    await page.addInitScript(() => {
-      const seen: string[] = [];
-      (window as unknown as { __csp: string[] }).__csp = seen;
-      document.addEventListener('securitypolicyviolation', (event) =>
-        seen.push(`${event.violatedDirective} ${event.blockedURI || 'inline'}`),
-      );
-    });
-    const console: string[] = [];
-    page.on('console', (message) => {
-      if (/content security policy/i.test(message.text())) console.push(message.text());
-    });
-    return async () => [
-      ...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)),
-      ...console.splice(0),
-    ];
-  }
-
-  /** React attached itself to the page: Next's scripts ran (they carry the nonce). */
-  async function expectHydrated(page: Page) {
-    await expect
-      .poll(() =>
-        page.evaluate(() => Object.keys(document.body).some((key) => key.startsWith('__react'))),
-      )
-      .toBe(true);
-  }
-
   const PAGES: Array<[Role | null, string[]]> = [
     [null, ['/login']],
     [

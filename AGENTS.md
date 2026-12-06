@@ -160,7 +160,9 @@ auditable, 3-year-retained decision record.
 
 ### Responsive (BR-05, US-06)
 
-- Mobile-first. Must work from **320px**; verify at 320 / 375 / 768 / 1024 / 1440.
+- Mobile-first. Must work from **320px**; verify at 320 / 375 / 768 / 1024 / 1440. The e2e suite
+  checks every page at 320 / 375 (phones), 768 / 1280 (light and dark, axe) and 1440 (CSP);
+  a new page goes in `VIEWS` (`tests/e2e/pages.spec.ts`, TASK-033).
 - No horizontal page scroll. Tables use `ResponsiveTable` (stacked cards < 768px).
 - Inputs are 16px (prevents iOS zoom). Touch targets ≥ 40px.
 
@@ -203,7 +205,8 @@ npm run format:check  # Prettier
 npm run typecheck     # tsc --noEmit (strict, noUncheckedIndexedAccess)
 npm test              # Vitest (unit, no database)
 npm run test:db       # Vitest against real Postgres (needs TEST_DATABASE_URL)
-npm run test:e2e      # Playwright on 320/375px phones + axe (needs TEST_DATABASE_URL)
+npm run test:e2e      # Playwright: every page at 768/1280 light+dark, then 320/375 phones; axe
+                      # (needs TEST_DATABASE_URL; builds the app — CI's only build)
 npm run build         # next build
 ```
 

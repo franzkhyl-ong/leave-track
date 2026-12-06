@@ -9,7 +9,8 @@ import {
 } from './tests/e2e/config';
 
 /**
- * Mobile end-to-end checks (TASK-016, US-06 / BR-05). Needs TEST_DATABASE_URL (any Postgres 17
+ * End-to-end checks: phones (TASK-016, US-06 / BR-05), and every page at tablet and desktop widths
+ * in light and dark (TASK-033). Needs TEST_DATABASE_URL (any Postgres 17
  * server — see README); the global setup rebuilds the `leavetrack_e2e` database from the seed.
  * The app runs as a production build. Tests sign in with real sessions the global setup creates
  * (ADR-LeaveTrack-E003); the Supabase settings below only let /login render its form — no code is
@@ -25,7 +26,9 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: false,
-  workers: 1,
+  // The read-only page sweep runs 4 at a time; the phone projects, which change data, one at a time
+  // and one after the other (each project's own `workers`, and `dependencies`) — TASK-033.
+  workers: 4,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
@@ -35,7 +38,18 @@ export default defineConfig({
   },
   projects: [
     {
+      // Every page at tablet and desktop widths, light and dark, with axe (TASK-033, #4). Runs first,
+      // on the fresh seed, before the phone projects submit, decide and import.
+      name: 'pages',
+      testMatch: 'pages.spec.ts',
+      workers: 4,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       name: 'mobile-375',
+      testIgnore: 'pages.spec.ts',
+      workers: 1,
+      dependencies: ['pages'],
       use: {
         ...devices['iPhone 13'],
         browserName: 'chromium',
@@ -44,6 +58,10 @@ export default defineConfig({
     },
     {
       name: 'mobile-320',
+      testIgnore: 'pages.spec.ts',
+      workers: 1,
+      // Not alongside mobile-375: both change the same data (submissions, decisions, imports).
+      dependencies: ['mobile-375'],
       use: {
         browserName: 'chromium',
         viewport: { width: 320, height: 640 },
