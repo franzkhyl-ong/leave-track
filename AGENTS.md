@@ -58,6 +58,8 @@ auditable, 3-year-retained decision record.
    query itself. Never fetch broadly and filter in JS. Acting on a non-direct-report → `403`.
    People with no manager (including managers) are reviewed by HR: the HR queue is
    `users.manager_id IS NULL AND r.user_id <> $currentUserId` — never your own request.
+   A request's own page (`/requests/<id>`, `getRequestDetails`, TASK-041) is visible to the requester,
+   their manager, its decider and HR — in the query; anyone else gets the same "Request not found".
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the
    `guard_decision` trigger re-checks the decider and keeps decisions final. Production needs **at
    least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).
@@ -171,7 +173,9 @@ auditable, 3-year-retained decision record.
   checks every page at 320 / 375 (phones), 768 / 1280 (light and dark, axe) and 1440 (CSP);
   a new page goes in `VIEWS` (`tests/e2e/pages.spec.ts`, TASK-033).
 - No horizontal page scroll. Tables use `ResponsiveTable` (stacked cards < 768px).
-- Inputs are 16px (prevents iOS zoom). Touch targets ≥ 40px.
+- Inputs are 16px (prevents iOS zoom). Touch targets ≥ 40px. The one exception: the calendar grid's
+  entries (`data-target="dense"`), held to WCAG 2.5.8's 24px because the full-size list under the
+  grid links to every one (TASK-041); `expectTouchTargets` allows nothing else.
 
 ## Security
 

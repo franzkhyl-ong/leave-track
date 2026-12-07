@@ -1723,3 +1723,56 @@ dates on phones and under the whole row on desktop (`xl:order-last`), and both d
 (`FormField describedBy`). Checked in the production build: at 1280 and 1440 the four controls'
 bottoms match within 1 px; axe, no sideways scroll and 40 px targets at 375–1440, light and dark; a
 unit test (and a mutation) keeps both dates described.
+
+## TASK-041 decisions (product owner, 2026-12-07)
+
+Found by the owner's first try: a pending leave on the calendar looked clickable and wasn't (the
+Manage and Review links lived in the list under the grid). All recommended: (1a) the requester,
+their manager, the decider and any HR admin may open a request — HR reads every request in the
+audit report already; (2a) the page offers Cancel on your own pending request and "Review in
+Approvals" for a reviewer, never a second decision UI; (3a) grid entries become links of at least
+24px (WCAG 2.5.8) as a narrow, marked exception to the 40px rule, the full-size list being the
+equivalent; (4a) links from the calendar, My requests, approval cards and the audit report. Before
+apply, the owner asked about phones: the day list's entries became the link themselves (no extra
+"View" link, which would crowd 320px), Manage was dropped (Cancel is on the request's page), Review
+kept.
+
+## TASK-041 apply notes
+
+- `getRequestDetails` is one SELECT (request, flags, history as `json_agg`), so it's one snapshot.
+  The scope is an OR in the WHERE; HR is checked from `users` in a CTE, current staff only.
+- The DB test caught three-valued logic: for HR's own request (no manager), `manager_id = me` is
+  null, so `canReview` came back null, not false — `coalesce(…, false)`.
+- The e2e sweep caught a dead end: a manager viewing a decided request had no control at all (the
+  touch-target guard found none). The header now has a way back: your list, HR's audit history of
+  the person, or the team calendar at the leave's month.
+- "Request not found" is a `not-found.tsx` inside the app (with its navigation). Its HTTP status is
+  200 with `noindex`, not 404: the app's `loading.tsx` starts the response before the page knows
+  (Next's documented behaviour). Every case looks the same, so nothing is revealed.
+
+## TASK-041 VALIDATE (2026-12-07)
+
+- AC1–AC5 pass. Gates: 804 unit, 283 DB (12 new), 195 e2e (the page in the 768/1280 light and dark
+  sweep with axe; a phone flow: tablet grid → page, phone day list → page → cancel; not found for
+  someone else's, an unknown and a malformed id); the page within its script budget.
+- Mutation checks, 17 of 17 caught: each of the four scope branches dropped, everyone sees
+  everything, deleted shown, a former HR admin still HR, HR reviewing their own or a managed
+  person's request, review on a decided request, cancel on someone else's, history newest first;
+  Review shown to everyone, Cancel never shown, the grid link's dense mark removed, Review on your
+  own leave, the list's link to the wrong place.
+- Browser audit (production build): the page as employee, manager (decided and to review), HR and
+  not found at 320/768/1440 — axe, no sideways scroll; grid links measured at 768/1024/1440: at
+  least 24px tall and 88px wide.
+
+## Reflection: AI verifies, a human accepts (2026-12-07)
+
+TASK-041 exists because the owner clicked a calendar entry that every test said was fine. The tests
+proved what we designed — the links existed, at 40px, with names — not that the design matched
+what a person would try. Measured against the training's verification ladder (self-check → peer
+review → gate review), `/validate` is a rigorous **self-check** (the AI checking its own work, with
+mutation checks to show the tests have teeth) and `/code-review` stands in for **peer review**, but
+the **human layer** had no step: on a solo project with an AI, every layer can collapse into the AI.
+The training's cycle says Validate runs "the checklist, the tests, the gate" without saying who.
+From TASK-041, `/validate` ends with a 3–5 step "Try it yourself" checklist for the owner on the
+live site, each step tied to an AC and at least one a negative case; what the owner finds goes back
+through `/evaluate`.

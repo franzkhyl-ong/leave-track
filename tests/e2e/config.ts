@@ -27,4 +27,6 @@ export const PAGE_WEIGHT_BUDGET = {
   '/dashboard': 157_712 + 2048,
   // TASK-035: a Server Component page with no script of its own — held to the dashboard's budget.
   '/calendar': 157_712 + 2048,
+  // TASK-041: a request's page — Server Component, plus TASK-036's cancel button and dialog.
+  '/requests/[id]': 157_712 + 2048,
 } as const;

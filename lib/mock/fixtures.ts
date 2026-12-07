@@ -353,6 +353,13 @@ export const leaveRequests: LeaveRequest[] = [
 ];
 
 /** One `submitted` entry per request, plus the decision (or cancellation) entry. */
+/** Fixture requests that tests open by id (TASK-041). The ids are request(n)'s. */
+export const REQUEST_IDS = {
+  mayaPendingVacation: id(4, 1),
+  mayaRejectedUnpaid: id(4, 4),
+  liamPendingVacation: id(4, 5),
+} as const;
+
 export const auditLog: AuditLogEntry[] = leaveRequests.flatMap((req, index) => {
   const entries: AuditLogEntry[] = [
     {

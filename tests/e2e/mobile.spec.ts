@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
+import { LEAVE_TYPE_IDS, REQUEST_IDS } from '@/lib/mock/fixtures';
 import { todayISO } from '@/lib/utils/dates';
 import {
   expectHydrated,
@@ -344,7 +344,15 @@ test.describe('Content-Security-Policy (TASK-029)', () => {
     [null, ['/login']],
     [
       'employee',
-      ['/dashboard', '/requests', '/requests/new', '/balance', '/audit', '/no-such-page'],
+      [
+        '/dashboard',
+        '/requests',
+        '/requests/new',
+        `/requests/${REQUEST_IDS.mayaPendingVacation}`,
+        '/balance',
+        '/audit',
+        '/no-such-page',
+      ],
     ],
     ['manager', ['/approvals', '/calendar']],
     ['hr_admin', ['/audit', '/policies', '/staff']],
@@ -704,6 +712,88 @@ test.describe('cancelling a pending request (TASK-036)', () => {
         .first(),
     ).toBeVisible();
     await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe('a request’s own page (TASK-041)', () => {
+  test('an employee opens their leave from the calendar — grid on a tablet, day list on a phone — and cancels it there', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    // A request of its own, on a weekday in June 2027 that no other test uses, different per
+    // project and per attempt (TASK-036 uses the 7th and the 14th).
+    const { project, retry } = test.info();
+    const day = (project.name === 'mobile-320' ? 28 : 21) + retry;
+    const date = `2027-06-${String(day).padStart(2, '0')}`;
+    const created = await page.evaluate(
+      async ({ date, leaveTypeId }) => {
+        const response = await fetch('/api/leave-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            leaveTypeId,
+            startDate: date,
+            endDate: date,
+            reason: 'e2e details',
+          }),
+        });
+        return { status: response.status, body: await response.json() };
+      },
+      { date, leaveTypeId: LEAVE_TYPE_IDS.unpaid },
+    );
+    expect(created.status).toBe(201);
+    const id: string = created.body.data.request.id;
+    const phone = page.viewportSize()!;
+
+    // A tablet: the grid entry itself is a link (24px or more, WCAG 2.5.8).
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await open(page, '/calendar?month=2027-06');
+    const entry = page.getByRole('table').getByRole('link', { name: /^Unpaid/ });
+    await expectTouchTargets(page);
+    await entry.click();
+    await expect(page).toHaveURL(`/requests/${id}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Unpaid request' })).toBeVisible();
+
+    // A phone: the day list's entry opens the same page.
+    await page.setViewportSize(phone);
+    await open(page, '/calendar?month=2027-06');
+    await page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { name: new RegExp(`${day} June`) }) })
+      .getByRole('link', { name: /^Unpaid/ })
+      .tap();
+    await expect(page).toHaveURL(`/requests/${id}`);
+    await expectHydrated(page);
+    await expectNoAxeViolations(page);
+    await expectTouchTargets(page);
+    await expectNoHorizontalScroll(page);
+
+    const summary = `Unpaid · ${day} Jun 2027`;
+    await page.getByRole('button', { name: `Cancel request: ${summary}` }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Cancel this request?' });
+    await dialog.getByRole('button', { name: 'Cancel request' }).tap();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(':focus')).toContainText(`Request cancelled: ${summary}`);
+    // The page now says so, with the cancellation in its history — and offers nothing more.
+    await expect(page.getByText(/^Cancelled by you on /)).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /^Cancelled/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Cancel request/ })).toHaveCount(0);
+  });
+
+  test('someone else’s request is "not found" — the same as one that doesn’t exist', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    for (const id of [REQUEST_IDS.liamPendingVacation, '00000000-0000-4000-8000-0000000004ff']) {
+      await open(page, `/requests/${id}`);
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Request not found' }),
+      ).toBeVisible();
+      await expect(page.getByText('Wedding anniversary')).toHaveCount(0);
+    }
+    await open(page, '/requests/not-a-uuid');
+    await expect(page.getByRole('heading', { level: 1, name: 'Request not found' })).toBeVisible();
   });
 });
 

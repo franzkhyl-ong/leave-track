@@ -253,26 +253,33 @@ function GridEntry({ entry, viewer }: { entry: CalendarEntry; viewer: Viewer }) 
   // The visible label already says the type in your own view; screen readers get the rest.
   const type = viewer.view === 'mine' ? '' : `, ${request.leaveType.name}`;
   return (
-    <li
-      className={cn(
-        'flex min-w-0 items-center gap-1 rounded-sm border px-1 py-0.5 text-xs',
-        pending
-          ? 'border-dashed border-pending bg-pending-subtle text-pending'
-          : 'border-transparent bg-approved-subtle text-approved',
-      )}
-    >
-      <Icon aria-hidden className="size-3 shrink-0" />
-      <span className="truncate font-medium">{entryLabel(request, viewer)}</span>
-      <span className="sr-only">
-        {`${type}, ${pending ? 'pending' : 'approved'}${
-          PART_WORDS[part] ? `, ${PART_WORDS[part]}` : ''
-        }`}
-      </span>
-      {PART_SHORT[part] ? (
-        <span aria-hidden className="shrink-0">
-          {PART_SHORT[part]}
+    <li>
+      {/* At least 24×24 (WCAG 2.5.8), not our usual 40: the list under the grid has a full-size
+          link to every request (TASK-041). `data-target="dense"` is the one exception the e2e
+          touch-target check allows. */}
+      <Link
+        href={`/requests/${request.id}`}
+        data-target="dense"
+        className={cn(
+          'flex min-h-6 min-w-0 items-center gap-1 rounded-sm border px-1 text-xs hover:underline',
+          pending
+            ? 'border-dashed border-pending bg-pending-subtle text-pending'
+            : 'border-transparent bg-approved-subtle text-approved',
+        )}
+      >
+        <Icon aria-hidden className="size-3 shrink-0" />
+        <span className="truncate font-medium">{entryLabel(request, viewer)}</span>
+        <span className="sr-only">
+          {`${type}, ${pending ? 'pending' : 'approved'}${
+            PART_WORDS[part] ? `, ${PART_WORDS[part]}` : ''
+          }`}
         </span>
-      ) : null}
+        {PART_SHORT[part] ? (
+          <span aria-hidden className="shrink-0">
+            {PART_SHORT[part]}
+          </span>
+        ) : null}
+      </Link>
     </li>
   );
 }
@@ -334,7 +341,6 @@ function EntryDetails({
   ].filter(Boolean);
   const mine = viewer.view === 'mine';
   const own = request.requester.id === viewer.selfId;
-  const span = formatDateRange(request.startDate, request.endDate);
   const details = (
     <>
       {dates ? <span>{dates}</span> : null}
@@ -345,16 +351,24 @@ function EntryDetails({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       {mine ? null : <Avatar name={request.requester.name} size="sm" />}
-      <div className="min-w-0 flex-1">
+      {/* The entry itself opens the request (TASK-041) — what people tap first. Cancel lives
+          there; Review stays beside it as the quick path to deciding. */}
+      <Link
+        href={`/requests/${request.id}`}
+        className="group flex min-h-10 min-w-0 flex-1 flex-col justify-center rounded-sm"
+      >
         {mine ? (
           // Your own calendar: the type is the headline; the name would only repeat yours.
           <>
-            <LeaveTypeTag name={request.leaveType.name} className="font-medium" />
+            <LeaveTypeTag
+              name={request.leaveType.name}
+              className="font-medium text-primary group-hover:underline"
+            />
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">{details}</p>
           </>
         ) : (
           <>
-            <p className="truncate text-sm font-medium text-fg">
+            <p className="truncate text-sm font-medium text-primary group-hover:underline">
               {own ? 'You' : request.requester.name}
             </p>
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
@@ -363,18 +377,9 @@ function EntryDetails({
             </p>
           </>
         )}
-      </div>
+      </Link>
       <StatusBadge status={request.status} />
-      {request.status === 'pending' && own ? (
-        // Your own pending leave is decided by your manager; you can cancel it (TASK-036).
-        <Link
-          href="/requests?status=pending"
-          aria-label={`Manage your ${request.leaveType.name} request, ${span}`}
-          className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
-        >
-          Manage
-        </Link>
-      ) : request.status === 'pending' ? (
+      {request.status === 'pending' && !own ? (
         <Link
           href="/approvals"
           aria-label={`Review ${request.requester.name}’s request`}

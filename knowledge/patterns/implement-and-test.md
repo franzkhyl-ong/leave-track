@@ -172,6 +172,14 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    it with a plain `<a download>`: `next/link` would prefetch the API or route to it as a page.
    Defuse formula cells (= + - @ tab CR) and prove it on a real download with a strict parser
    (TASK-037).
+   8w. **A "who may see it" read is one query with the scope as an OR, and every OR branch gets its
+   own test and its own mutation.** Unknown, not allowed and deleted return the same `null`, so the
+   page shows one "not found". A flag built from nullable comparisons (`manager_id = me` when there
+   is no manager) is null, not false: `coalesce(…, false)`, with a test on the null case (TASK-041).
+   8x. **A user's first click is a test no suite writes.** The suites prove the design (links exist,
+   40px, named); only a person shows whether the design matches what they try. End `/validate` with
+   a short "Try it yourself" checklist on the live site (TASK-041). The touch-target guard's "no
+   controls measured" failure is worth reading too: it found a page with no way onward.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
