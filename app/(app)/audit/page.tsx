@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import { type Metadata } from 'next';
 import { AuditFilters } from '@/components/leave/audit-filters';
+import { AuditTabs } from '@/components/leave/audit-tabs';
 import { AuditTable, formatRecordCount } from '@/components/leave/audit-table';
 import { PageHeader } from '@/components/layout/page-header';
 import { buttonVariants } from '@/components/ui/button';
@@ -79,6 +80,7 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
         title="Audit report"
         description="Every submission and decision, with who made it and when. Records are retained for at least 3 years."
       />
+      <AuditTabs active="/audit" />
       <Card className="mb-4">
         <CardBody>
           <AuditFilters employees={employees.data ?? []} values={values} />

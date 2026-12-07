@@ -2048,3 +2048,25 @@ grant's, re-checked at approval so an already-expired credit can't be approved (
   - **Backlog #72:** claim lists aren't paged; shared rate-limit buckets; a single HR admin (#26).
     Claim decisions live in `cto_claims` and `cto_credits`, not `audit_log` (which needs a leave
     request): TASK-048 shows them to HR.
+
+## EPIC-5 · TASK-048 — spend CTO only once earned, and audit it end to end (2026-12-08)
+
+Decisions (recommended, unattended): CTO opens on the request form and TASK-045's database stop-gap
+is dropped in the same migration (1a); earn before use is one shared check, `assertCtoCovers`
+(`allocateCto` again), at submit with pending CTO counted as spoken for and again at approval
+against approved leave only, each in its own transaction with the person's row locked — refused,
+not warned (2a); HR's record is a "CTO credits" tab on the audit page — credits (granted or from an
+approved claim) and rejected claims, the report's filters, keyset paging, a count in SQL, and its
+own streamed CSV (3a). CTO leave itself is already in the decisions report.
+
+- First run: three tests failed, all set-up mistakes in the tests (Maya's seeded credits covered the
+  "used since" case; the audit read wasn't given the test connection); each fixed once. The first
+  draft counted later pages' totals by loading every row — replaced with a SQL count before it ran.
+- **Mutations 8/8:** no check at submit or at approval, pending not spoken for, a shortfall
+  ignored, the wrong claims or order in the record, the employee filter ignored, the export open to
+  everyone.
+- Gates: 905 unit, 352 DB, 211 e2e (on a phone Maya requests CTO, Daniel approves, more than earned
+  is a 400, and HR opens the CTO tab and downloads its CSV; the CTO page is in the page sweep).
+- **EPIC-5 is complete on four stacked branches, unmerged.** Merge 045 → 046 → 047 → 048 together
+  after the presentation: merging pushes six migrations to production. Re-date the seed's credits
+  before demoing CTO.

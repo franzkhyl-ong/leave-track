@@ -100,10 +100,10 @@ test.describe('AC2 — the balance page on a phone', () => {
     // CTO: earned as credits — at least one usable (the global setup credits Maya a week ago).
     await expect(page.getByRole('heading', { name: 'CTO credits' })).toBeVisible();
     await expect(page.getByText('Usable').filter({ visible: true }).first()).toBeVisible();
-    // …but it can't be requested until "earn before use" exists (TASK-048).
+    // …and requested like any type: the server refuses more than you've earned (TASK-048).
     await open(page, '/requests/new');
     await expect(page.getByLabel('Leave type').locator('option', { hasText: 'CTO' })).toHaveCount(
-      0,
+      1,
     );
     await open(page, '/balance');
 
@@ -937,6 +937,68 @@ test.describe('claiming CTO (TASK-047)', () => {
     await expect(
       page.getByText(reason, { exact: true }).filter({ visible: true }).first(),
     ).toBeVisible();
+  });
+});
+
+test.describe('spending CTO (TASK-048)', () => {
+  test('an employee requests CTO on a phone, the manager approves it, and HR sees the record', async ({
+    page,
+  }) => {
+    const { project, retry } = test.info();
+    const day = addDays(todayISO(), 40 + (project.name === 'mobile-320' ? 10 : 0) + retry);
+    const reason = `CTO e2e (${project.name}, try ${retry})`;
+    await signInAs(page, 'employee');
+    await open(page, '/requests/new');
+    await page.getByLabel('Leave type').selectOption({ label: 'CTO' });
+    await page.getByLabel('Start date').fill(day);
+    await page.getByLabel('End date').fill(day);
+    await page.getByLabel('Reason').fill(reason);
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    await expect(page.getByText('Request submitted')).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    const card = page.locator('article').filter({ hasText: reason });
+    await card.getByRole('button', { name: 'Approve' }).tap();
+    await expect(page.getByText(/^Approved Maya Santos’s CTO request/)).toBeVisible();
+
+    // More CTO than earned is refused at submit — not just warned.
+    await page.context().clearCookies();
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    const status = await page.evaluate(
+      async ({ start, end, leaveTypeId }) =>
+        (
+          await fetch('/api/leave-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              leaveTypeId,
+              startDate: start,
+              endDate: end,
+              reason: 'Too much',
+            }),
+          })
+        ).status,
+      { start: addDays(day, 3), end: addDays(day, 40), leaveTypeId: LEAVE_TYPE_IDS.cto },
+    );
+    expect(status).toBe(400);
+
+    await page.context().clearCookies();
+    await signInAs(page, 'hr_admin');
+    await open(page, '/audit/cto');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit report' })).toBeVisible();
+    await expect(page.getByText('Credited').filter({ visible: true }).first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: /^Download CSV/ }).tap(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^leavetrack-cto_all_to_\d{4}-\d{2}-\d{2}\.csv$/);
+    const text = await readFile((await download.path())!, 'utf8');
+    expect(text).toMatch(/^\uFEFF"When \(PHT, UTC\+08:00\)"/);
   });
 });
 

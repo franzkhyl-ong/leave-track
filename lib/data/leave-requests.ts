@@ -13,8 +13,10 @@ import {
   type SubmitLeaveRequestResult,
   type SubmittedLeaveRequest,
 } from '@/lib/types/domain';
+import { assertCtoCovers } from '@/lib/data/cto';
 import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
-import { formatDateRange, todayISO } from '@/lib/utils/dates';
+import { countLeaveDays, formatDateRange, todayISO } from '@/lib/utils/dates';
+import { formatDays } from '@/lib/utils/format';
 import { type LeaveRequestInput } from '@/lib/validation/leave-request';
 import { MY_REQUESTS_PAGE_SIZE, toPage, type Cursor } from '@/lib/validation/pagination';
 
@@ -77,10 +79,8 @@ export async function submitLeaveRequest(
       from leave_types
       where id = ${input.leaveTypeId}`;
     if (!leaveType) throw new AppError('VALIDATION_ERROR', 'Choose a valid leave type');
-    // CTO can't be spent until "earn before use" exists (TASK-048); the form doesn't offer it.
-    if (leaveType.credited) {
-      throw new AppError('VALIDATION_ERROR', 'CTO can’t be requested yet');
-    }
+    // CTO must be earned before it's taken (TASK-048): refused, not warned. Pending CTO counts as
+    // spoken for, so two requests can't both count on the same credit.
 
     // Each date has two half-day slots (morning = 0, afternoon = 1). Two requests
     // overlap when their slot ranges intersect.
@@ -100,6 +100,25 @@ export async function submitLeaveRequest(
       throw new AppError(
         'CONFLICT',
         `These dates overlap your request for ${formatDateRange(overlap.startDate, overlap.endDate)}`,
+      );
+    }
+
+    if (leaveType.credited) {
+      await assertCtoCovers(
+        tx,
+        userId,
+        {
+          id: 'new',
+          startDate: input.startDate,
+          endDate: input.endDate,
+          days: countLeaveDays(input.startDate, input.endDate, input),
+        },
+        ['approved', 'pending'],
+        (covered) =>
+          new AppError(
+            'VALIDATION_ERROR',
+            `You have ${formatDays(covered)} of CTO you can use on these dates — CTO must be earned before it’s taken`,
+          ),
       );
     }
 

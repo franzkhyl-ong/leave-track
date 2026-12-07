@@ -167,6 +167,10 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
   reason / Cancelled, icon and words) with "Claim CTO"; Approvals → Pending shows them above the
   leave queue under "CTO claims (n)", each card marked "CTO claim" with a gift icon, Approve and Reject
   (a reason is required). The Pending count and the nav badge include them.
+- CTO is on the request form like any type (TASK-048); more than you've earned is refused with how
+  much the credits do cover. HR's audit page has two tabs, "Leave decisions" and "CTO credits"
+  (`AuditTabs`); the CTO tab lists credits (Credited / Claim approved) and rejected claims, with the
+  same filters and its own CSV.
 - Everyone's home starts their own part with `NextLeave` (TASK-044): a palm-tree icon on
   `approved-subtle`, "Your next leave" or "You're on leave today", the type and dates, and "in N
   days" / "tomorrow" / "back on …" in Philippine days; the card opens the request.

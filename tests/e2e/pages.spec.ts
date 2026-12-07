@@ -102,6 +102,8 @@ const VIEWS: View[] = [
   { name: 'HR home', role: 'hr_admin', path: '/dashboard' },
   { name: 'audit report', role: 'hr_admin', path: '/audit' },
   { name: 'one person’s history', role: 'hr_admin', path: `/audit?userId=${USER_IDS.maya}` },
+  // TASK-048: HR's CTO record.
+  { name: 'CTO record (HR)', role: 'hr_admin', path: '/audit/cto' },
   { name: 'leave policies', role: 'hr_admin', path: '/policies' },
   { name: 'staff import', role: 'hr_admin', path: '/staff' },
   {

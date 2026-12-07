@@ -75,8 +75,8 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 | TASK-043     | EPIC-4 (owner request): a manager's home tile says "N waiting 3+ days · N start by tomorrow" (the cards' own rules, one definition, counted in SQL); a request's history as a timeline                                                                                                   | PR #32                                     |
 | TASK-044     | EPIC-4 (owner request): "Add to calendar" on approved requests (an .ics file through the request page's own scope, 30 an hour, migration adds the action) and a "Your next leave" countdown on everyone's home                                                                           | PR (after #32) — **migration**             |
 
-**EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) is **in progress on stacked
-branches, none merged** — migrations must not reach production before the demo (merging into `main`
+**EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) is **built on four stacked
+branches (TASK-045 → 048), none merged** — migrations must not reach production before the demo (merging into `main`
 pushes them). Merge order: TASK-045 → 046 → 047 → 048, after the presentation, **together**:
 merging TASK-045 alone shows everyone a CTO card they can't earn or use (the reference row can't be
 cheaply un-inserted — migrations are forward-only). Before demoing CTO, re-date the seed's credits
@@ -165,7 +165,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests.
+  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests; on the TASK-048 branch: 905 unit, 352 DB, 211 e2e.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.

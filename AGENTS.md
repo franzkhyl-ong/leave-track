@@ -92,7 +92,9 @@ auditable, 3-year-retained decision record.
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
 6. **Leave types are independent** (US-08), and each is one of three kinds: **accrued** (Vacation,
    Sick: `tracks_balance`, `leave_balances`), **credited** (CTO, TASK-045: `credited`, its balance
-   computed from `cto_credits` by `allocateCto` in `lib/utils/cto.ts` — never a `leave_balances` row)
+   computed from `cto_credits` by `allocateCto` in `lib/utils/cto.ts` — never a `leave_balances` row;
+   spending is **refused**, not warned, unless credits cover it — `assertCtoCovers`, at submit with
+   pending CTO spoken for and again at approval, the person's row locked: TASK-048)
    and **untracked** (Unpaid). A decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies

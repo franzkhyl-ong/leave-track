@@ -210,6 +210,32 @@ export interface CtoClaimOutcome {
   creditId: string | null;
 }
 
+/** One row of HR's CTO record (TASK-048): a credit (granted, or from an approved claim) or a rejected claim. */
+export interface CtoAuditEntry {
+  id: string;
+  kind: 'granted' | 'claim_approved' | 'claim_rejected';
+  employee: { id: string; name: string };
+  days: number;
+  workedOn: ISODate;
+  /** The credit's last usable day; null for a rejected claim. */
+  expiresOn: ISODate | null;
+  /** Why it was worked (the credit or claim's reason). */
+  reason: string;
+  /** Why a claim was rejected; null otherwise. */
+  decisionReason: string | null;
+  /** Who credited or decided it, with their current role (as the audit report, #34). */
+  by: { id: string; name: string; role: Role };
+  occurredAt: ISODateTime;
+}
+
+/** A page of HR's CTO record (TASK-048). */
+export interface CtoAuditReport {
+  entries: CtoAuditEntry[];
+  total: number;
+  first: number;
+  nextCursor: string | null;
+}
+
 /** Your next approved leave, counted in Philippine days (TASK-044). */
 export interface NextLeave {
   request: LeaveRequestView;

@@ -133,6 +133,34 @@ export async function assertCreditableDay(
   }
 }
 
+/**
+ * Earn before use (TASK-048): CTO leave must be covered by credits earned before it and still
+ * valid on its last day, after the person's other CTO leave has taken its share (allocateCto, the
+ * rule the balance shows). Locks the person's row first, so two submits or a submit and a decision
+ * can't spend the same credit at once. `others` is which of their CTO leave already counts: approved
+ * and pending at submit (pending reserves), approved only at approval. Returns the days of the
+ * leave the credits cover; throws `failure` when they don't cover it all.
+ */
+export async function assertCtoCovers(
+  tx: postgres.TransactionSql,
+  userId: string,
+  leave: { id: string; startDate: ISODate; endDate: ISODate; days: number },
+  others: readonly ('pending' | 'approved')[],
+  failure: (covered: number) => AppError,
+): Promise<void> {
+  await tx`select 1 from users where id = ${userId} for no key update`;
+  const [credits, taken] = await Promise.all([
+    selectCredits(tx, userId),
+    selectCtoLeave(tx, userId, others),
+  ]);
+  const { uncovered } = allocateCto(credits, [
+    ...taken.filter((row) => row.id !== leave.id),
+    leave,
+  ]);
+  const short = uncovered.get(leave.id) ?? leave.days;
+  if (short > 0) throw failure(Math.round((leave.days - short) * 2) / 2);
+}
+
 /** The day already has a credit, or a live claim (TASK-047): one per person per day worked. */
 export function isSameDayCtoConflict(error: unknown): boolean {
   const e = error as { code?: string; constraint_name?: string };
