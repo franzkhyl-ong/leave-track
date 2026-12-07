@@ -1,4 +1,7 @@
-# Palette proposal — company brand (EPIC-4, not yet applied)
+# Palette proposal — company brand (EPIC-4, applied in TASK-034)
+
+> Applied in TASK-034. The values in use and their checked contrast now live in
+> `knowledge/design-system.md` and `app/globals.css`; this file records the proposal and why.
 
 The owner's company colours: **white `#FAFAFA`**, **dodger blue `#00A0EA`**, **deep sky blue
 `#00B4F5`** (the logo's blues) and **midnight blue `#000F1E`**. This maps them onto Tideline's

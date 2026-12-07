@@ -48,7 +48,7 @@ export function BottomNav({ role, pendingApprovals }: BottomNavProps) {
                 className={cn(TAB_CLASS, active ? 'text-primary' : 'text-fg-muted hover:text-fg')}
               >
                 {isNew ? (
-                  <span className="-mt-5 flex size-11 items-center justify-center rounded-full bg-primary text-primary-fg shadow-md">
+                  <span className="-mt-5 flex size-11 items-center justify-center rounded-full bg-action text-action-fg shadow-md">
                     <Icon aria-hidden className="size-5" />
                   </span>
                 ) : (

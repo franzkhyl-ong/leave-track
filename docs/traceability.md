@@ -43,7 +43,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | --- | --- | --- |
 | **OWASP API Security Top 10 (2023)** | TASK-027 (API4: unrestricted resource consumption), TASK-028 (a route-by-route review: `docs/security/owasp-api-top10.md`) | Rate limits, injection, cross-site requests, body and input limits, headers |
 | **OWASP guidance on CSP and sessions** | TASK-029 (nonce-based CSP: `csp`, `proxy`, e2e sweep and injected-script tests), TASK-031 (session hygiene), TASK-019 (opaque sessions) | What scripts may run; how sessions are stored, ended and pruned (`db/prune`, `prune-api`, `cron-auth`) |
-| **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 (every page at 768/1280 px, light and dark, axe in CI: `e2e/pages.spec.ts`) | Contrast, focus, 40 px targets, labels; checked with axe |
+| **WCAG 2.2 AA** | Every UI task (AGENTS.md); TASK-016, TASK-026, TASK-033 (every page at 768/1280 px, light and dark, axe in CI: `e2e/pages.spec.ts`); TASK-034 (the brand palette: every token pair's contrast computed in `theme-tokens`, a saved theme in `e2e/theme.spec.ts`) | Contrast, focus, 40 px targets, labels; checked with axe |
 | **Conventional Commits, protected `main`, CI gates** | Every task; TASK-033 (one build in CI, `docs/perf/TASK-033-ci-timing.md`) | A reviewable history: one task per PR, tests before merge |
 
 ## 4. Where each epic's work came from
@@ -53,6 +53,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | **EPIC-1** — leave requests and approvals | BR-01–BR-07 → US-01–US-08 | `epic-1-leave-request-tasks.csv`, ADR-E001/E002, ARCH |
 | **EPIC-2** — production readiness | BRD constraints (Q3, 800 staff, retention), PRD NFRs, ADR-E001's "never ship mock auth", BRD assumptions | `epic-2-production-readiness-tasks.csv`, ADR-E003–E006, runbook, perf report |
 | **EPIC-3** — polish and hardening | BRD risks + NFRs, OWASP and WCAG for the *how*, and the backlog the workflow built itself | `epic-3-polish-tasks.csv`, `knowledge/backlog.md` |
+| **EPIC-4** — brand and demo features | The owner's requests for the presentation (not in the BRD/PRD), each bounded by BR-02, BR-04, BR-05 and WCAG; TASK-034 the company palette and a theme toggle (`knowledge/palette-proposal-epic4.md`) | `epic-4-brand-and-demo-tasks.csv`, `knowledge/design-system.md` |
 
 ## 5. How the process feeds itself
 

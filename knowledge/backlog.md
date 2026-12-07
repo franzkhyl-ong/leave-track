@@ -58,8 +58,9 @@ Last updated: 2026-12-06 (TASK-033). Next: #64.
 
 ## UI & UX
 
-| ID  | Item | From |
-| --- | ---- | ---- |
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                               | From     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #64 | **Touch screens at 1024 px and up get 32 px controls.** From the desktop layout (`lg`, 1024 px) "Sign out" and the status tabs shrink to 32 px (`lg:h-8`, since TASK-016), sized for a mouse; an iPad in landscape is a touch screen at exactly 1024 px. Keep them 40 px on touch with a `(pointer: coarse)` variant, or drop `lg:h-8`. Found by TASK-034's browser audit, which checked touch targets at 1024 px; every other check there passed. | TASK-034 |
 
 ## Decisions pending
 

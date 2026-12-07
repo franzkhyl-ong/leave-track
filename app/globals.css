@@ -2,7 +2,8 @@
 
 /*
  * Tideline — LeaveTrack design system tokens.
- * Spec: knowledge/design-system.md. All colors are hsl(); contrast verified (WCAG AA).
+ * Spec: knowledge/design-system.md. Colors are hsl(), or hex for the company's exact brand
+ * colors; contrast verified (WCAG AA) and checked by tests/theme-tokens.test.ts.
  *
  * Rule: every hand-written selector lives in @layer base. Unlayered rules beat
  * Tailwind's layered utilities regardless of specificity.
@@ -12,20 +13,30 @@
   /* Remove Tailwind's default palette — components may only use semantic tokens. */
   --color-*: initial;
 
-  --color-canvas: hsl(210 33% 98%);
+  /* Company palette (TASK-034, knowledge/palette-proposal-epic4.md, option B): brand white
+     #FAFAFA, logo blues #00A0EA / #00B4F5, midnight #000F1E. */
+  --color-canvas: #fafafa;
   --color-surface: hsl(0 0% 100%);
-  --color-surface-muted: hsl(210 25% 96%);
-  --color-border: hsl(214 24% 89%);
-  --color-border-strong: hsl(214 14% 58%);
-  --color-fg: hsl(215 28% 14%);
-  --color-fg-muted: hsl(215 14% 40%);
-  --color-overlay: hsl(216 28% 8% / 0.5);
+  --color-surface-muted: hsl(200 33% 96%);
+  --color-border: hsl(205 28% 88%);
+  --color-border-strong: hsl(207 16% 54%);
+  --color-fg: hsl(210 70% 11%);
+  --color-fg-muted: hsl(210 18% 37%);
+  --color-overlay: hsl(210 100% 6% / 0.5);
 
-  --color-primary: hsl(172 66% 28%);
-  --color-primary-hover: hsl(172 68% 23%);
+  /* Links, blue text, chips, counts: a deeper shade of the logo blue (white text on it is 5.2:1). */
+  --color-primary: hsl(199 100% 33%);
+  --color-primary-hover: hsl(201 100% 26%);
   --color-primary-fg: hsl(0 0% 100%);
-  --color-primary-subtle: hsl(168 50% 94%);
-  --color-ring: hsl(172 66% 32%);
+  --color-primary-subtle: hsl(199 100% 95%);
+  --color-ring: hsl(199 100% 36%);
+
+  /* Filled buttons: the exact logo blue with midnight text — never white text on it. */
+  --color-action: #00a0ea;
+  --color-action-hover: #008bcc;
+  --color-action-fg: #000f1e;
+  /* The logo blue as an accent (logo mark) — never text on a light surface (2.9:1). */
+  --color-brand: #00a0ea;
 
   --color-pending: hsl(32 81% 29%);
   --color-pending-subtle: hsl(45 90% 92%);
@@ -33,16 +44,17 @@
   --color-approved-subtle: hsl(140 50% 92%);
   --color-rejected: hsl(0 70% 40%);
   --color-rejected-subtle: hsl(0 80% 95%);
-  --color-info: hsl(212 72% 38%);
-  --color-info-subtle: hsl(212 80% 95%);
+  --color-info: hsl(205 85% 31%);
+  --color-info-subtle: hsl(200 90% 95%);
 
   --color-danger: hsl(0 70% 42%);
   --color-danger-hover: hsl(0 72% 36%);
   --color-danger-fg: hsl(0 0% 100%);
 
-  --color-type-vacation: hsl(204 80% 38%);
+  /* Vacation is teal, so it can't be mistaken for a link or a button. */
+  --color-type-vacation: hsl(174 70% 27%);
   --color-type-sick: hsl(262 48% 50%);
-  --color-type-unpaid: hsl(215 16% 45%);
+  --color-type-unpaid: hsl(210 14% 45%);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -89,23 +101,74 @@
     color-scheme: light;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --color-canvas: hsl(216 28% 8%);
-      --color-surface: hsl(216 24% 12%);
-      --color-surface-muted: hsl(216 20% 16%);
-      --color-border: hsl(216 16% 24%);
-      --color-border-strong: hsl(216 12% 46%);
-      --color-fg: hsl(210 30% 95%);
-      --color-fg-muted: hsl(215 16% 70%);
-      --color-overlay: hsl(216 40% 3% / 0.7);
+  /*
+   * Theme (TASK-034): the root layout renders <html data-theme="light|dark|system"> from the
+   * lt_theme cookie, so the first paint is already right and no script is needed (the CSP allows
+   * none inline). "system" follows the device. The two dark blocks below must stay identical —
+   * tests/theme-tokens.test.ts checks it.
+   */
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-canvas: #000f1e;
+    --color-surface: hsl(210 60% 10%);
+    --color-surface-muted: hsl(210 45% 14%);
+    --color-border: hsl(210 32% 22%);
+    --color-border-strong: hsl(208 20% 46%);
+    --color-fg: hsl(200 30% 95%);
+    --color-fg-muted: hsl(205 22% 72%);
+    --color-overlay: hsl(210 100% 3% / 0.7);
 
-      --color-primary: hsl(170 55% 52%);
-      --color-primary-hover: hsl(170 55% 60%);
-      --color-primary-fg: hsl(216 28% 8%);
-      --color-primary-subtle: hsl(172 40% 16%);
-      --color-ring: hsl(170 55% 52%);
+    --color-primary: #00b4f5;
+    --color-primary-hover: hsl(196 100% 62%);
+    --color-primary-fg: #000f1e;
+    --color-primary-subtle: hsl(199 80% 15%);
+    --color-ring: #00b4f5;
+
+    --color-action: #00b4f5;
+    --color-action-hover: hsl(196 100% 62%);
+    --color-action-fg: #000f1e;
+    --color-brand: #00a0ea;
+
+    --color-pending: hsl(40 90% 65%);
+    --color-pending-subtle: hsl(35 60% 14%);
+    --color-approved: hsl(142 50% 60%);
+    --color-approved-subtle: hsl(142 40% 13%);
+    --color-rejected: hsl(0 85% 72%);
+    --color-rejected-subtle: hsl(0 50% 15%);
+    --color-info: hsl(199 90% 70%);
+    --color-info-subtle: hsl(205 60% 15%);
+
+    --color-danger: hsl(0 72% 62%);
+    --color-danger-hover: hsl(0 72% 68%);
+    --color-danger-fg: #000f1e;
+
+    --color-type-vacation: hsl(170 55% 55%);
+    --color-type-sick: hsl(262 60% 72%);
+    --color-type-unpaid: hsl(210 16% 62%);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme='system'] {
+      color-scheme: dark;
+      --color-canvas: #000f1e;
+      --color-surface: hsl(210 60% 10%);
+      --color-surface-muted: hsl(210 45% 14%);
+      --color-border: hsl(210 32% 22%);
+      --color-border-strong: hsl(208 20% 46%);
+      --color-fg: hsl(200 30% 95%);
+      --color-fg-muted: hsl(205 22% 72%);
+      --color-overlay: hsl(210 100% 3% / 0.7);
+
+      --color-primary: #00b4f5;
+      --color-primary-hover: hsl(196 100% 62%);
+      --color-primary-fg: #000f1e;
+      --color-primary-subtle: hsl(199 80% 15%);
+      --color-ring: #00b4f5;
+
+      --color-action: #00b4f5;
+      --color-action-hover: hsl(196 100% 62%);
+      --color-action-fg: #000f1e;
+      --color-brand: #00a0ea;
 
       --color-pending: hsl(40 90% 65%);
       --color-pending-subtle: hsl(35 60% 14%);
@@ -113,16 +176,16 @@
       --color-approved-subtle: hsl(142 40% 13%);
       --color-rejected: hsl(0 85% 72%);
       --color-rejected-subtle: hsl(0 50% 15%);
-      --color-info: hsl(212 85% 72%);
-      --color-info-subtle: hsl(212 50% 15%);
+      --color-info: hsl(199 90% 70%);
+      --color-info-subtle: hsl(205 60% 15%);
 
       --color-danger: hsl(0 72% 62%);
       --color-danger-hover: hsl(0 72% 68%);
-      --color-danger-fg: hsl(216 28% 8%);
+      --color-danger-fg: #000f1e;
 
-      --color-type-vacation: hsl(204 80% 65%);
+      --color-type-vacation: hsl(170 55% 55%);
       --color-type-sick: hsl(262 60% 72%);
-      --color-type-unpaid: hsl(215 16% 62%);
+      --color-type-unpaid: hsl(210 16% 62%);
     }
   }
 

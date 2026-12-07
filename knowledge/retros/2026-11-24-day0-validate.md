@@ -1288,3 +1288,56 @@ have said so: the evaluate step had already measured that the duplicate build ra
 job. The owner kept AC3's wording and marked it not met rather than amend it — the miss and the
 trade-off are on record (CSV, `docs/perf/TASK-033-ci-timing.md`, HANDOFF); the way back is #63.
 AC1 and AC2 pass.
+
+## EPIC-4 planned (2026-12-06)
+
+The owner asked for four demo features before the presentation (Wed 2026-12-09, freeze Tue
+midday): the company palette with a theme toggle, a manager leave calendar, cancelling a pending
+request, and an audit CSV export (stretch). None is in the BRD/PRD; each row says so and names the
+rule that bounds it. `docs/dev-tasks/epic-4-brand-and-demo-tasks.csv` (TASK-034–037), approved as
+drafted. The owner declined a profile-edit page (users are HR's data; rule 7).
+
+## TASK-034 decisions (product owner, 2026-12-06)
+
+All recommended: the toggle is a form posting to a Server Action (no added browser script, works
+before hydration); on desktop it sits in the sidebar footer, since there is no top header — AC2's
+wording changed to match; sign-in follows the cookie with no toggle of its own; the logo mark and
+tab icon move to the logo blue; the notification emails' one teal link becomes `#0073A8`.
+
+## TASK-034 apply notes
+
+- The theme is the `lt_theme` cookie (httpOnly, a year; "match my device" deletes it), read by
+  the root layout into `<html data-theme>`. Setting a cookie in a Server Action re-renders the page
+  and its layouts in one round trip (Next 16), so no script ever sets the theme — the CSP is
+  unchanged. `generateViewport` makes the address-bar colour follow it too.
+- The dark tokens are written twice (`[data-theme='dark']`, and `[data-theme='system']` under
+  `prefers-color-scheme: dark`). CSS `light-dark()` would avoid that but needs iOS 17.5+, and BR-05
+  is about staff phones; a test keeps the two blocks identical instead.
+- Only the toggle's busy state is client code (`ThemeOption`, `useFormStatus`); its icons are
+  rendered on the server. Both script budgets held.
+- `global-error.tsx` replaces the root layout and can't read the cookie: it renders
+  `data-theme="system"`, or its dark tokens would never apply.
+- `theme.spec.ts` runs once, in the read-only `pages` project (#63: CI time).
+
+## TASK-034 VALIDATE (2026-12-06)
+
+- AC1–AC6 pass. Gates: typecheck, lint, format clean; unit 688 passed (exit 0), DB 240 passed (exit 0); e2e 136 passed
+  (exit 0), the 6 new theme cases among them (raw HTML already carries the theme; a bad cookie
+  follows the device; the sidebar toggle saves a year-long httpOnly cookie that survives a reload;
+  the drawer's labelled choices are 40 px at 375 and 320 with axe).
+- **Tokens are checked without a browser**: `tests/theme-tokens.test.ts` computes WCAG contrast
+  for every documented pair in both themes, checks the two dark blocks match, and scans the
+  components for the blue rules (no `text-brand`; every `bg-action` with `text-action-fg`) — axe
+  can't see a rule like "never white text on the logo blue" while the pair happens to pass.
+- Mutation check — 12 of 12 caught: the system block drifting from dark, white text on the logo
+  blue, a dark token missing, `parseTheme` without its fallback, "system" setting a cookie, the
+  cookie readable by scripts, `aria-pressed` never set, choices enabled while saving, the wrong
+  choice pressed, global-error without `data-theme`, a button with white text on `bg-action`, and
+  (rebuilt app, e2e) the root layout ignoring the cookie.
+- Browser audit (production build as `leavetrack_app`): 9 views × 320/375/768/1024/1440 × a
+  saved light or dark theme on a device set to the opposite — axe, CSP, no sideways scroll pass
+  everywhere. Touch targets fail only at 1024 px, on "Sign out" and the status tabs, which have
+  been 32 px from the desktop layout up since TASK-016: not this task's, recorded as #64.
+  Screenshots checked by eye (both themes, desktop and phone, drawer open).
+- Graph: the new symbols sit in the layout community (`ThemeToggle`, `Sidebar`, `AppShell`) and
+  the root layout's; no crossing outside the plan. Backlog: #64 added; none closed.

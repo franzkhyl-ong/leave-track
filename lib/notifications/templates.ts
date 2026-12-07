@@ -47,7 +47,7 @@ function layout(heading: string, rows: [string, string][], link: { href: string;
     `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;color:#1a1a1a;max-width:560px">` +
     `<p style="font-size:17px;font-weight:600;margin:0 0 12px">${escapeHtml(heading)}</p>` +
     `<table style="border-collapse:collapse;margin:0 0 16px">${cells}</table>` +
-    `<p style="margin:0 0 16px"><a href="${escapeHtml(link.href)}" style="color:#0f766e;font-weight:600">${escapeHtml(link.label)}</a></p>` +
+    `<p style="margin:0 0 16px"><a href="${escapeHtml(link.href)}" style="color:#0073a8;font-weight:600">${escapeHtml(link.label)}</a></p>` +
     `<p style="margin:0;color:#666;font-size:13px">You get this email because of your role in LeaveTrack.</p>` +
     `</div>`
   );

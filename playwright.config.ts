@@ -44,13 +44,14 @@ export default defineConfig({
       // Every page at tablet and desktop widths, light and dark, with axe (TASK-033, #4). Runs first,
       // on the fresh seed, before the phone projects submit, decide and import.
       name: 'pages',
-      testMatch: 'pages.spec.ts',
+      // theme.spec.ts only sets cookies in its own browser context, so it is read-only too (TASK-034).
+      testMatch: ['pages.spec.ts', 'theme.spec.ts'],
       workers: 4,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'mobile-375',
-      testIgnore: 'pages.spec.ts',
+      testIgnore: ['pages.spec.ts', 'theme.spec.ts'],
       workers: 1,
       dependencies: ['pages'],
       use: {
@@ -61,7 +62,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-320',
-      testIgnore: 'pages.spec.ts',
+      testIgnore: ['pages.spec.ts', 'theme.spec.ts'],
       workers: 1,
       // Not alongside mobile-375: both change the same data (submissions, decisions, imports).
       dependencies: ['mobile-375'],
