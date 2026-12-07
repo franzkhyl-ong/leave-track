@@ -233,7 +233,7 @@ small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" it
 | How each epic and task traces to the BRD/PRD and standards  | `docs/traceability.md`                                                                                                                         |
 | What happened in each task (decisions, validation, reviews) | `knowledge/retros/2026-11-24-day0-validate.md`                                                                                                 |
 | Test and validation patterns learned (8a–8k)                | `knowledge/patterns/implement-and-test.md`                                                                                                     |
-| Open work, by ID (next free ID: **#71**)                    | `knowledge/backlog.md`                                                                                                                         |
+| Open work, by ID (next free ID: **#72**)                    | `knowledge/backlog.md`                                                                                                                         |
 | Production setup and troubleshooting                        | `docs/runbook-production.md`                                                                                                                   |
 | Design system                                               | `knowledge/design-system.md`                                                                                                                   |
 | Data access                                                 | `lib/data/*` (SQL plus business rules), `lib/notifications/*`, `lib/monitoring/sentry.ts`                                                      |

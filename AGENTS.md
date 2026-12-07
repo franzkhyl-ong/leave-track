@@ -47,7 +47,9 @@ auditable, 3-year-retained decision record.
 - API writes are rate-limited per user (`claimApiRequest`, `lib/data/rate-limits.ts`): call it right
   after `requireApiSession()` in any new write route; over the limit → `429 RATE_LIMITED` with
   `Retry-After`. The two downloads (the audit CSV, a request's calendar file) are limited too. A new
-  action needs a migration: `api_rate_limits` checks the action names.
+  action needs a migration: `api_rate_limits` checks the action names. Crediting CTO
+  (`POST /api/cto-credits`, TASK-046) is scoped like the queues — a manager's current direct
+  reports, HR's people with no manager, never yourself — in the insert itself.
 - There is no mock sign-in in any environment. Tests sign in by creating real sessions
   (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
 - Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).

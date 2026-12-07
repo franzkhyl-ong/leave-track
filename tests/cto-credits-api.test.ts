@@ -80,8 +80,9 @@ describe('POST /api/cto-credits', () => {
     expect(grantCtoCredit).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<[Record<string, unknown>, string]>([
     [{ ...valid, days: 0.25 }, 'a quarter day'],
+    [{ ...valid, days: 1.25 }, 'not a half-day step'],
     [{ ...valid, days: 0 }, 'zero days'],
     [{ ...valid, days: 11 }, 'more than 10 days'],
     [{ ...valid, workedOn: '7 Dec' }, 'a date that isn’t one'],

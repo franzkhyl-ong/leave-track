@@ -160,6 +160,9 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
   colours). Its balance card says "Earned as credits · 0.5 days must be used by …" instead of an
   accrual date; the balance page lists each credit (`CtoCredits`: worked on, earned, left, use by,
   status as Usable / Used / Expired with an icon, reason, credited by).
+- Approvals has a "Credit CTO" button (TASK-046) for anyone with people to credit: a dialog with
+  who, the day worked (a date picker capped at Manila's today), days in half steps and the reason;
+  the result ("Credited 0.5 days of CTO to …, usable until …") is announced after it closes.
 - Everyone's home starts their own part with `NextLeave` (TASK-044): a palm-tree icon on
   `approved-subtle`, "Your next leave" or "You're on leave today", the type and dates, and "in N
   days" / "tomorrow" / "back on …" in Philippine days; the card opens the request.

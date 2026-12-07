@@ -1987,3 +1987,20 @@ grants, rules 1, 2, 5, 6 and 7, and every caller of `getBalanceSummaries`.
 - **For TASK-048 (noted):** the spend check must read credits and CTO leave in one transaction with
   a lock — the display's two parallel reads are fine for display only. The balance page reads the
   ledger twice (once inside the summaries): cheap, left.
+
+## EPIC-5 · TASK-046 — managers and HR credit CTO (2026-12-08)
+
+Decisions (recommended, taken unattended): the "Credit CTO" action lives on Approvals, the page
+where approvers already work (1a); who may be credited is the queues' scope — a manager's current
+direct reports, HR's people with no manager, never yourself — and it is part of the insert, so
+anyone else gets one 403 and nothing is written (2a); the day worked is Manila's today or earlier
+and recent enough that its credit hasn't expired (3a); the credit row itself is the record —
+`audit_log` rows must belong to a leave request, so a credit isn't forced into it (4a); 60 grants an
+hour (5a); **reversing a mistaken credit is deferred** (backlog #71), so AC3 is PARTIAL.
+
+- The usage limit cut the run after the first commit (`ab56220`, work in progress): the route
+  test's table of bad bodies didn't typecheck (mixed shapes in `it.each`); typed, it passes.
+- **Mutations 10/10, after one gap:** "quarter days pass validation" slipped through because the
+  tests used 0.25, which the half-day minimum already refuses; 1.25 now tests the half-step rule.
+- Gates: 879 unit, 324 DB, 203 e2e (a manager credits Maya on a phone, axe on the open dialog, and
+  Maya sees the credit; an employee's POST is refused by the route rule).
