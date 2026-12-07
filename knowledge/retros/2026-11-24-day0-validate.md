@@ -1907,3 +1907,21 @@ hour, which needed a forward-only migration adding 'calendar' to `api_rate_limit
 - Not done: parsing a downloaded file with an independent iCalendar library — installing one was
   not permitted in this environment. The unit tests check the structure; the owner's "Try it
   yourself" imports a real file into a calendar app.
+
+## TASK-044 code review (2026-12-07)
+
+Nothing critical or high. Confirmed: folding, DTSTAMP, the exclusive DTEND and the stable UID are
+right; the filename can't inject a header; the route's scope is the request page's; the migration
+touches only the action check (no other list of actions, no grant change); next-leave ordering and
+the last-day case are right; "in 14 days" passes contrast.
+
+- **Fixed (medium): semicolons weren't escaped.** In JavaScript `'\;'` is just `;`, and the test
+  expected the same literal, so both agreed on the wrong answer — and the mutation run covered
+  commas, not semicolons. A name like "Smith; Jr" went into SUMMARY unescaped. Now `'\;'`, and the
+  test states its expectations as `String.raw`, so they can't share the code's escaping; reverting
+  the fix fails it.
+- **Fixed:** the id is validated before the rate limit is claimed, so a mistyped link doesn't spend
+  one of the 30 an hour (as the audit export does); tested.
+- **Fixed:** the next-leave section has a visually hidden heading, like its sibling sections.
+- **Kept:** the `download` attribute (the server's `Content-Disposition: attachment` decides
+  either way); half days stay a note in the event and the countdown says "back on" the next day.

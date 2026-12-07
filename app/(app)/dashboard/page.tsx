@@ -51,7 +51,10 @@ export default async function DashboardPage() {
       {role === 'hr_admin' ? <HrSummary /> : null}
 
       {/* Everyone's own leave, managers and HR included (TASK-044). */}
-      <section aria-label="Your next leave" className="mt-8 first:mt-0">
+      <section aria-labelledby="next-leave-heading" className="mt-8 first:mt-0">
+        <h2 id="next-leave-heading" className="sr-only">
+          Your next leave
+        </h2>
         <NextLeave next={next.data} error={next.error} />
       </section>
 

@@ -88,10 +88,11 @@ describe('GET /api/leave-requests/:id/calendar', () => {
     expect(getRequestDetails).not.toHaveBeenCalled();
   });
 
-  it('400 for an id that isn’t one', async () => {
+  it('400 for an id that isn’t one — without spending one of the 30 an hour', async () => {
     const response = await get('not-a-uuid');
     expect(response.status).toBe(400);
     expect(getRequestDetails).not.toHaveBeenCalled();
+    expect(claimApiRequest).not.toHaveBeenCalled();
   });
 
   it.each([

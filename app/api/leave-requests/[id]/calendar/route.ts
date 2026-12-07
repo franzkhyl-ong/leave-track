@@ -16,9 +16,10 @@ import { requestIdSchema } from '@/lib/validation/decision';
  */
 export const GET = withErrorHandling<{ id: string }>(async (_request, { params }) => {
   const session = await requireApiSession();
-  // Before any work: 429 over the limit (TASK-027).
-  await claimApiRequest(session.user.id, 'calendar');
+  // A mistyped link doesn't spend one of the 30 an hour (as the audit export does).
   const requestId = requestIdSchema.parse((await params).id);
+  // Then, before any read: 429 over the limit (TASK-027).
+  await claimApiRequest(session.user.id, 'calendar');
 
   const details = await getRequestDetails(session.user.id, requestId);
   // Only approved leave goes in a calendar: pending may still be rejected.

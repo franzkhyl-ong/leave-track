@@ -180,6 +180,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    40px, named); only a person shows whether the design matches what they try. End `/validate` with
    a short "Try it yourself" checklist on the live site (TASK-041). The touch-target guard's "no
    controls measured" failure is worth reading too: it found a page with no way onward.
+   8y. **Escaping is tested with raw strings, never the same literal as the code.** `'\;'` in
+   JavaScript is just `;`; a test written with the same literal agrees with the bug (TASK-044's
+   review). State expected output with `String.raw` or as bytes, and mutate every escaped
+   character, not just one.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

@@ -72,7 +72,9 @@ describe('requestIcs', () => {
 
 describe('icsText and foldLine', () => {
   it('escapes backslash, semicolon, comma and newlines', () => {
-    expect(icsText('a\\b;c,d\ne')).toBe('a\\\\b\;c\\,d\\ne');
+    // Raw strings, so the expectation can't share the code's escaping mistakes (code review).
+    expect(icsText('a\\b;c,d\ne')).toBe(String.raw`a\\b\;c\,d\n` + 'e');
+    expect(icsText('Smith; Jr, Sr')).toBe(String.raw`Smith\; Jr\, Sr`);
   });
 
   it('folds at 75 octets without splitting a multi-byte character', () => {
