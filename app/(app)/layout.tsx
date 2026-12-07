@@ -6,6 +6,7 @@ import { DatabaseUnavailableError } from '@/lib/db/availability';
 import { loadOrError } from '@/lib/data/load';
 import { countPendingApprovals } from '@/lib/data/team';
 import { captureError } from '@/lib/monitoring/sentry';
+import { getTheme } from '@/lib/theme';
 
 export default async function AuthenticatedLayout({ children }: { children: ReactNode }) {
   let session: Session;
@@ -31,7 +32,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
         ).data ?? 0);
 
   return (
-    <AppShell user={session.user} pendingApprovals={pendingApprovals}>
+    <AppShell user={session.user} pendingApprovals={pendingApprovals} theme={await getTheme()}>
       {children}
     </AppShell>
   );

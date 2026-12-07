@@ -99,8 +99,9 @@ for (const view of VIEWS) {
           await open(page, view.path);
         }
         await expectHydrated(page);
-        // Guard against a vacuous pass: the theme really is the one under test (Tideline's dark
-        // tokens follow prefers-color-scheme).
+        // Guard against a vacuous pass: the theme really is the one under test. With no lt_theme
+        // cookie the page "matches the device", so the dark tokens follow prefers-color-scheme;
+        // a saved theme is tests/e2e/theme.spec.ts (TASK-034).
         expect(
           await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
         ).toBe(colorScheme);

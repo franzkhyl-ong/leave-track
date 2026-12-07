@@ -9,7 +9,8 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-primary-fg shadow-xs hover:bg-primary-hover',
+        // The logo blue with midnight text (TASK-034); the variant keeps its name for callers.
+        primary: 'bg-action text-action-fg shadow-xs hover:bg-action-hover',
         secondary:
           'border border-border-strong bg-surface text-fg shadow-xs hover:bg-surface-muted',
         ghost: 'text-fg hover:bg-surface-muted',

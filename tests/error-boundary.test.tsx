@@ -48,4 +48,18 @@ describe('app/global-error.tsx', () => {
     expect(reportBrowserError).toHaveBeenCalledWith(error, 'boundary');
     expect(screen.getByRole('heading', { name: 'LeaveTrack is having trouble' })).toBeVisible();
   });
+
+  it('follows the device theme — it replaces the root layout and can’t read the cookie (TASK-034 AC5)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    document.documentElement.removeAttribute('data-theme'); // not left over from another render
+    render(<GlobalError error={new Error('x')} retry={() => undefined} />);
+    // React 19 renders the boundary's <html> onto the document's own. The dark tokens apply only
+    // under a data-theme (app/globals.css), so without it this page would stay light on a dark
+    // device.
+    expect(document.documentElement).toHaveAttribute('data-theme', 'system');
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass(
+      'bg-action',
+      'text-action-fg',
+    );
+  });
 });

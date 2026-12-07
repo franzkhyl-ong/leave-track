@@ -2,17 +2,20 @@ import { type ReactNode } from 'react';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { NavDrawerProvider } from '@/components/layout/nav-drawer';
 import { Sidebar } from '@/components/layout/sidebar';
+import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { TopBar } from '@/components/layout/top-bar';
 import { UserMenu } from '@/components/layout/user-menu';
+import { type Theme } from '@/lib/theme';
 import { type User } from '@/lib/types/domain';
 
 interface AppShellProps {
   user: User;
   pendingApprovals: number;
+  theme: Theme;
   children: ReactNode;
 }
 
-export function AppShell({ user, pendingApprovals, children }: AppShellProps) {
+export function AppShell({ user, pendingApprovals, theme, children }: AppShellProps) {
   return (
     <NavDrawerProvider>
       <div className="flex min-h-dvh flex-col">
@@ -23,13 +26,18 @@ export function AppShell({ user, pendingApprovals, children }: AppShellProps) {
           Skip to content
         </a>
         <div className="flex flex-1">
-          <Sidebar user={user} pendingApprovals={pendingApprovals} />
+          <Sidebar user={user} pendingApprovals={pendingApprovals} theme={theme} />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar
               role={user.role}
               userName={user.name}
               pendingApprovals={pendingApprovals}
-              account={<UserMenu name={user.name} email={user.email} role={user.role} />}
+              account={
+                <div className="flex flex-col gap-4">
+                  <ThemeToggle current={theme} id="theme-drawer" withLabels />
+                  <UserMenu name={user.name} email={user.email} role={user.role} />
+                </div>
+              }
             />
             <main
               id="main"

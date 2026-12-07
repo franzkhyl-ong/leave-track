@@ -134,6 +134,15 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    element's animations (`element.getAnimations({ subtree: true })` → `finished`) before scanning,
    and add a guard that the condition under test is real (the page's computed `color-scheme` is the
    emulated one) — a sweep that passes first time is a reason to check it can fail (TASK-033).
+   8r. **A user preference the first paint depends on is a cookie the server renders, not a script.**
+   Read it in the root layout into an attribute (`<html data-theme>`) and change it with a Server
+   Action — Next re-renders the layouts in the same round trip — so there is no flash and nothing
+   for the CSP to allow. When CSS has to repeat itself (a theme for "dark" and again for "system"
+   on a dark device, because `light-dark()` needs newer phones), a test keeps the copies equal.
+   Design rules axe can't see while a pair happens to pass ("never white text on the logo blue")
+   get a source scan, and token contrast gets computed in a unit test, so a colour change fails
+   without a browser. In jsdom, React 19 renders a component's `<html>` attributes onto
+   `document.documentElement` — assert there, after clearing it (TASK-034).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
