@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { BalanceGrid } from '@/components/leave/balance-grid';
 import { OnLeaveList } from '@/components/leave/on-leave-list';
 import { RequestList } from '@/components/leave/request-list';
+import { AttentionLines } from '@/components/leave/attention-lines';
 import { StatTile } from '@/components/leave/stat-tile';
 import { MonitoringCard } from '@/components/ops/monitoring-card';
 import { PageHeader } from '@/components/layout/page-header';
@@ -86,10 +87,11 @@ export default async function DashboardPage() {
 }
 
 async function ManagerSummary({ managerId }: { managerId: string }) {
-  const summary = await loadOrError(
-    () => getTeamSummary(managerId, weekOf(todayISO())),
-    'your team summary',
-  );
+  const summary = await loadOrError(() => {
+    // One clock read, so the week and the counts can't straddle Manila midnight.
+    const today = todayISO();
+    return getTeamSummary(managerId, weekOf(today), undefined, { today });
+  }, 'your team summary');
 
   return (
     <section aria-labelledby="team-heading" className="mb-8">
@@ -115,6 +117,7 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
         hint="Open approvals"
         href="/approvals"
         icon={ClipboardCheck}
+        details={<AttentionLines summary={summary} />}
       />
       <StatTile
         label="Direct reports"

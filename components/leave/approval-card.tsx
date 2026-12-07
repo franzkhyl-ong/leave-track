@@ -16,39 +16,9 @@ import { FormField } from '@/components/ui/form-field';
 import { type LeaveRequestView, type TeamRequestView } from '@/lib/types/domain';
 import { formatDate, formatDateRange } from '@/lib/utils/dates';
 import { formatDays } from '@/lib/utils/format';
+import { urgencyLabels } from '@/lib/utils/urgency';
 
 export type DecisionResult = { ok: true } | { ok: false; error: string };
-
-/** A pending request has waited long enough to flag (TASK-042). */
-export const WAITING_FLAG_DAYS = 3;
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/**
- * What makes a pending request urgent (TASK-042), from the server's Philippine day counts —
- * never the browser's clock. Nothing when neither applies.
- */
-export function urgencyLabels({
-  waitingDays,
-  startsInDays,
-}: {
-  waitingDays?: number;
-  startsInDays?: number;
-}): { waiting: string | null; starts: string | null } {
-  const waiting =
-    waitingDays !== undefined && waitingDays >= WAITING_FLAG_DAYS
-      ? `Waiting ${plural(waitingDays, 'day')}`
-      : null;
-  const starts =
-    startsInDays === undefined || startsInDays > 1
-      ? null
-      : startsInDays === 1
-        ? 'Starts tomorrow'
-        : startsInDays === 0
-          ? 'Starts today'
-          : `Started ${plural(-startsInDays, 'day')} ago`;
-  return { waiting, starts };
-}
 
 export interface ApprovalCardProps {
   /** `balance`: the requester's balance for this leave type (TeamRequestView); `null` = untracked. */
@@ -106,8 +76,10 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
   const titleId = `request-${request.id}-title`;
 
   return (
-    <Card className="p-4 md:p-5">
-      <article aria-labelledby={titleId}>
+    // Fills its grid cell, with the buttons at the bottom, so cards in a row line up whether or
+    // not one carries a balance warning or a coverage note.
+    <Card className="h-full p-4 md:p-5">
+      <article aria-labelledby={titleId} className="flex h-full flex-col">
         <div className="flex items-start gap-3">
           <Avatar name={request.requester.name} />
           <div className="min-w-0 flex-1">
@@ -200,7 +172,7 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
           </Alert>
         ) : null}
         {canDecide ? (
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <div className="mt-auto grid grid-cols-2 gap-2 pt-4 sm:flex sm:justify-end">
             <Button
               variant="secondary"
               leftIcon={<X aria-hidden />}

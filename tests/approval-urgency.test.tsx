@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react';
+import { ClipboardCheck } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ApprovalCard, urgencyLabels } from '@/components/leave/approval-card';
+import { ApprovalCard } from '@/components/leave/approval-card';
+import { AttentionLines } from '@/components/leave/attention-lines';
+import { StatTile } from '@/components/leave/stat-tile';
+import { urgencyLabels } from '@/lib/utils/urgency';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type TeamRequestView } from '@/lib/types/domain';
 
@@ -140,5 +144,40 @@ describe('ApprovalCard — coverage and urgency (AC1, AC2)', () => {
       />,
     );
     expect(screen.queryByText(/Also off|Waiting|Started/)).not.toBeInTheDocument();
+  });
+});
+
+describe('AttentionLines — the manager dashboard tile (TASK-043 AC1)', () => {
+  it('says how many wait and start by tomorrow, in words', () => {
+    render(<AttentionLines summary={{ waitingCount: 2, soonCount: 1 }} />);
+    expect(screen.getByRole('list')).toHaveTextContent('2 waiting 3+ days1 starts by tomorrow');
+    expect(screen.getByText('1 starts by tomorrow')).toBeInTheDocument();
+  });
+
+  it('plural "start", and only the lines that apply', () => {
+    render(<AttentionLines summary={{ waitingCount: 0, soonCount: 3 }} />);
+    expect(screen.getByText('3 start by tomorrow')).toBeInTheDocument();
+    expect(screen.queryByText(/waiting/)).not.toBeInTheDocument();
+  });
+
+  it('nothing at all when nothing needs attention', () => {
+    const { container } = render(<AttentionLines summary={{ waitingCount: 0, soonCount: 0 }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('sits inside the tile’s one link, which still goes to Approvals', () => {
+    render(
+      <StatTile
+        label="Awaiting your decision"
+        value={6}
+        hint="Open approvals"
+        href="/approvals"
+        icon={ClipboardCheck}
+        details={<AttentionLines summary={{ waitingCount: 2, soonCount: 1 }} />}
+      />,
+    );
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', '/approvals');
+    expect(link).toHaveTextContent(/2 waiting 3\+ days/);
   });
 });

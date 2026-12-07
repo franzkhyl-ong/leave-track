@@ -1,5 +1,6 @@
 import { ArrowRight, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import { type ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils/cn';
 
@@ -9,10 +10,20 @@ interface StatTileProps {
   hint?: string;
   icon: LucideIcon;
   href?: string;
+  /** Extra lines under the hint, e.g. what needs attention (TASK-043). */
+  details?: ReactNode;
   className?: string;
 }
 
-export function StatTile({ label, value, hint, icon: Icon, href, className }: StatTileProps) {
+export function StatTile({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  href,
+  details,
+  className,
+}: StatTileProps) {
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -28,6 +39,7 @@ export function StatTile({ label, value, hint, icon: Icon, href, className }: St
           {href ? <ArrowRight aria-hidden className="size-3.5" /> : null}
         </p>
       ) : null}
+      {details}
     </>
   );
 

@@ -1835,3 +1835,48 @@ extra fields break no test; the correlated subquery uses the user index at queue
   and start date, which could repeat.
 - **Kept:** a person with two overlapping requests appears twice — accurate; the hint changing as HR
   types is not a live region, so screen readers read it on focus only.
+
+## TASK-043 decisions, apply and VALIDATE (2026-12-07)
+
+The owner asked for creative, visible touches (creativity is part of the grading). All recommended:
+the "needs attention" lines for managers only (1a); "soon" = today, tomorrow or already started,
+the same as the cards' badges (2a); one shared definition, `lib/utils/urgency.ts`, used by the
+cards and by the SQL counts (3a); a vertical timeline with round icons (4a).
+
+- `countAttention` counts in one SELECT with `count(*) filter (…)`, the pending queue's own scope,
+  and Manila's today passed in; `getTeamSummary` uses it instead of a separate pending count, so
+  there is no third pending query (#29).
+- `AttentionLines` lives in its own component (a page file shouldn't export other components); its
+  words are `text-fg` with the icon in `text-pending` — amber text on the card surface isn't a
+  verified pair.
+- The tests caught a real gap: the history's space before "(Employee)" was a margin, so the text
+  read "you(Employee)"; it's now a real space (it also existed in TASK-041's list).
+- **Mutations: 7 of 7 meaningful caught, after closing two gaps** — no test request had waited
+  exactly 3 days, and none sat on the Manila-midnight boundary at the threshold (now: noon on the
+  6th = 3 days; 00:30 PHT on the 7th = 2 days, though still the 6th in UTC). The test "timeline
+  icons are hidden" was vacuous — lucide marks its icons `aria-hidden` itself — so it was dropped,
+  not kept as a check that can't fail; the e2e axe sweep covers the page.
+- The DB test proves AC2 directly: for Daniel, Sofia and HR, the counts equal the number of cards
+  whose badges show, on a pinned day.
+- Gates: 819 unit, 293 DB, 195 e2e. Browser audit (production build): the manager's home ("4
+  waiting 3+ days · 2 start soon") and a request's timeline at 320/768/1440, light and dark — axe,
+  no sideways scroll, 40 px targets.
+- **Owner's find before commit:** on desktop, approval cards in one row had different heights when
+  one carried a balance warning, so Reject/Approve sat at different heights. Each card now fills
+  its grid cell (`h-full`, the article a flex column) and the buttons sit at the bottom
+  (`mt-auto`). Measured in the production build: every row's cards are the same height and their
+  Approve buttons share a bottom edge at 1280 and 1440; phones (one column) unchanged; axe clean.
+
+## TASK-043 code review (2026-12-07)
+
+Nothing critical, high or medium (read-only review). Confirmed: `countAttention` and the cards
+compute waiting and starting identically, through the same scope (HR's own request never counted);
+the type-only import of `TeamSummary` is erased and unreachable from client code; the grid cell
+stretches, so `h-full` holds; the timeline's rule geometry works with wrapped text at 320px.
+
+- **Fixed:** the tile said "N start soon" while counting requests already started; it now says
+  "N start by tomorrow", true of both.
+- **Fixed:** the dashboard reads Manila's today once, for both the week and the counts.
+- **Fixed:** the urgency rules are imported from `lib/utils/urgency` directly; the re-export from
+  the client card is gone (a server component calling a function through a `'use client'` module
+  would get a client reference).

@@ -38,8 +38,8 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
 (`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete and merged: TASK-026 to
 TASK-033 (PRs #13 and #15–#21). **EPIC-4** (`docs/dev-tasks/epic-4-brand-and-demo-tasks.csv`, brand
-and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–041 merged
-(PRs #22–#30), plus TASK-042 (demo polish) on its branch until merged. See the table below.
+and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–042 merged
+(PRs #22–#31), plus TASK-043 (attention tile, history timeline) on its branch until merged. See the table below.
 
 | Task         | What                                                                                                                                                                                                                                                                                     | Notes                                      |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -71,7 +71,8 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 | TASK-039     | EPIC-4 (owner request): a Calendar for everyone — your own leave; managers get Mine / My team tabs, the team view including the manager ("You"); scope in SQL, no route rule                                                                                                             | PR #27                                     |
 | TASK-040     | EPIC-4 (owner request): HR's Calendar gets "People I review" — everyone with no manager, plus "You" — the same scope as HR's approval queue; not org-wide on purpose (#68)                                                                                                               | PR #28                                     |
 | TASK-041     | EPIC-4 (owner's first try): a page for each request (`/requests/<id>`) — facts, decision, its audit history, Cancel or Review; visible to the requester, their manager, the decider and HR (scope in SQL); calendar entries, My requests, approval cards and the audit report link to it | PR #30                                     |
-| TASK-042     | EPIC-4 (owner request): demo polish — who else is off on a manager's pending cards, "Waiting N days" / "Starts tomorrow" badges (Philippine days), HR's rates a year, the request page's "Days" label                                                                                    | PR (after #30)                             |
+| TASK-042     | EPIC-4 (owner request): demo polish — who else is off on a manager's pending cards, "Waiting N days" / "Starts tomorrow" badges (Philippine days), HR's rates a year, the request page's "Days" label                                                                                    | PR #31                                     |
+| TASK-043     | EPIC-4 (owner request): a manager's home tile says "N waiting 3+ days · N start by tomorrow" (the cards' own rules, one definition, counted in SQL); a request's history as a timeline                                                                                                   | PR (after #31)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -155,7 +156,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-042): 814 unit, 290 DB and 195 e2e tests.
+  Last counts (TASK-043): 819 unit, 293 DB and 195 e2e tests.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.
