@@ -1,8 +1,17 @@
 import type postgres from 'postgres';
+import { AppError } from '@/lib/api/errors';
 import { getDb } from '@/lib/db/client';
-import { type CtoCredit, type CtoSummary, type ISODate } from '@/lib/types/domain';
+import {
+  type CtoCredit,
+  type CtoGrantee,
+  type CtoGrantOutcome,
+  type CtoSummary,
+  type ISODate,
+  type Role,
+} from '@/lib/types/domain';
 import { allocateCto } from '@/lib/utils/cto';
 import { todayISO } from '@/lib/utils/dates';
+import { type CtoGrantInput } from '@/lib/validation/cto';
 
 /**
  * Compensatory time off (TASK-045, EPIC-5): what someone has earned as credits and can still use.
@@ -100,4 +109,85 @@ export async function getCtoCredits(
     credits,
     nextExpiry: first ? { days: first.remaining, expiresOn: first.expiresOn } : null,
   };
+}
+
+/** Who is granting — always built from the session, never from request input. */
+export interface Granter {
+  id: string;
+  role: Role;
+}
+
+/**
+ * The people `granter` may credit CTO to (TASK-046): the approval queues' scope (rule 1), current
+ * staff only (rule 7) — a manager's direct reports, or for HR everyone with no manager except
+ * themself. One SQL condition, used by the list and by the insert.
+ */
+function granteeScope(sql: postgres.Sql | postgres.TransactionSql, granter: Granter) {
+  return granter.role === 'hr_admin'
+    ? sql`u.manager_id is null and u.id <> ${granter.id} and u.deactivated_at is null`
+    : sql`u.manager_id = ${granter.id} and u.deactivated_at is null`;
+}
+
+function assertGranter(granter: Granter) {
+  if (granter.role === 'employee') {
+    throw new AppError('FORBIDDEN', 'Only managers and HR can credit CTO');
+  }
+}
+
+/** The people `granter` may credit, by name — for the grant dialog. */
+export async function getCtoGrantees(
+  granter: Granter,
+  sql: postgres.Sql = getDb(),
+): Promise<CtoGrantee[]> {
+  assertGranter(granter);
+  return sql<CtoGrantee[]>`
+    select u.id, u.name from users u
+    where ${granteeScope(sql, granter)}
+    order by u.name, u.id`;
+}
+
+/**
+ * Credits CTO to someone `granter` reviews (TASK-046). The day worked must be Manila's today or
+ * earlier, and recent enough that its credit hasn't expired (3 months). Who may be credited is part
+ * of the insert itself: anyone outside the scope — another team, a leaver, an unknown id, HR
+ * themself — gets the same 403, and nothing is written. The credit row is the record (who, how
+ * much, the day, why, by whom, when): append-only, never edited (rule 2).
+ */
+export async function grantCtoCredit(
+  granter: Granter,
+  input: CtoGrantInput,
+  sql: postgres.Sql = getDb(),
+  { today = todayISO() }: { today?: ISODate } = {},
+): Promise<CtoGrantOutcome> {
+  assertGranter(granter);
+  if (input.workedOn > today) {
+    throw new AppError('VALIDATION_ERROR', 'The day worked can’t be in the future');
+  }
+  const [{ expired }] = await sql<[{ expired: boolean }]>`
+    select (${input.workedOn}::date + interval '3 months')::date < ${today}::date as expired`;
+  if (expired) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'That day was more than 3 months ago — its credit would already have expired',
+    );
+  }
+
+  const [row] = await sql<
+    { creditId: string; userId: string; name: string; workedOn: string; expiresOn: string }[]
+  >`
+    with target as (
+      select u.id, u.name from users u
+      where u.id = ${input.userId} and ${granteeScope(sql, granter)}
+    ),
+    credit as (
+      insert into cto_credits (user_id, days, worked_on, reason, granted_by)
+      select target.id, ${input.days}, ${input.workedOn}, ${input.reason}, ${granter.id}
+      from target
+      returning id, user_id, worked_on, expires_on
+    )
+    select credit.id as "creditId", credit.user_id as "userId", target.name,
+      credit.worked_on::text as "workedOn", credit.expires_on::text as "expiresOn"
+    from credit join target on target.id = credit.user_id`;
+  if (!row) throw new AppError('FORBIDDEN', 'You can only credit CTO to people you review');
+  return { ...row, days: input.days };
 }

@@ -168,6 +168,23 @@ export interface CtoSummary {
   nextExpiry: { days: number; expiresOn: ISODate } | null;
 }
 
+/** Someone a manager or HR may credit CTO to (TASK-046): the people they review. */
+export interface CtoGrantee {
+  id: string;
+  name: string;
+}
+
+/** `data` of a 201 from POST /api/cto-credits (TASK-046). */
+export interface CtoGrantOutcome {
+  creditId: string;
+  userId: string;
+  name: string;
+  days: number;
+  workedOn: ISODate;
+  /** The last day it can be used: 3 months after the day worked. */
+  expiresOn: ISODate;
+}
+
 /** Your next approved leave, counted in Philippine days (TASK-044). */
 export interface NextLeave {
   request: LeaveRequestView;

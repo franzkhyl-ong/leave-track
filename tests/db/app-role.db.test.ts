@@ -77,7 +77,7 @@ describe('the role', () => {
       // Counters, pruned (TASK-031) — not a decision record (TASK-027).
       api_rate_limits: 'DELETE,INSERT,SELECT,UPDATE',
       audit_log: 'SELECT', // + column-level INSERT, below
-      // CTO credits are a permanent record; read only until TASK-046 grants (TASK-045).
+      // CTO credits are a permanent record (TASK-045): + column-level INSERT, below (TASK-046).
       cto_credits: 'SELECT',
       leave_balances: 'INSERT,SELECT,UPDATE',
       leave_policies: 'INSERT,SELECT,UPDATE',
@@ -98,10 +98,14 @@ describe('column-level inserts (code review): new rows carry only what the app s
       select table_name as table, string_agg(column_name, ',' order by column_name) as columns
       from information_schema.column_privileges
       where grantee = ${APP_ROLE} and table_schema = 'public' and privilege_type = 'INSERT'
-        and table_name in ('leave_requests', 'audit_log', 'staff_imports', 'policy_changes')
+        and table_name in (
+          'leave_requests', 'audit_log', 'staff_imports', 'policy_changes', 'cto_credits'
+        )
       group by table_name order by table_name`;
     expect(Object.fromEntries(columns.map((row) => [row.table, row.columns]))).toEqual({
       audit_log: 'action,actor_id,leave_request_id',
+      // Never claim_id (TASK-047) or the generated expiry (TASK-046).
+      cto_credits: 'days,granted_by,reason,user_id,worked_on',
       leave_requests:
         'end_date,end_half_day,leave_type_id,reason,start_date,start_half_day,user_id',
       policy_changes: 'changed_by,leave_type_id,new_rate,old_rate,source,user_id',

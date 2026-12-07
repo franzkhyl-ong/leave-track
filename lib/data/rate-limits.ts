@@ -22,6 +22,8 @@ export const API_LIMITS = {
   export: { limit: 10, windowMinutes: 60 },
   /** "Add to calendar" (TASK-044): a small read, limited so it can't be scripted. */
   calendar: { limit: 30, windowMinutes: 60 },
+  /** Crediting CTO (TASK-046): a manager clearing a month of overtime at once is still well under. */
+  cto_grant: { limit: 60, windowMinutes: 60 },
 } as const;
 
 export type ApiAction = keyof typeof API_LIMITS;

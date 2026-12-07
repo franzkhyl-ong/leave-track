@@ -1,9 +1,12 @@
 import { type Metadata } from 'next';
+import { GrantCto } from '@/components/leave/grant-cto';
 import { PageHeader } from '@/components/layout/page-header';
 import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireRole } from '@/lib/auth/session';
 import { loadOrError } from '@/lib/data/load';
+import { getCtoGrantees } from '@/lib/data/cto';
 import { getTeamRequests } from '@/lib/data/team';
+import { todayISO } from '@/lib/utils/dates';
 import { ApprovalDecisions } from './approval-decisions';
 
 export const metadata: Metadata = { title: 'Approvals' };
@@ -24,9 +27,11 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
   const approver = { id: user.id, role };
   // Both tabs show counts, so load both. The scope is in the SQL (lib/data/team.ts). A queue
   // that fails shows no count, never a false 0 (#28).
-  const [pending, decided] = await Promise.all([
+  const [pending, decided, grantees] = await Promise.all([
     loadOrError(() => getTeamRequests(approver, 'pending'), 'your approval queue'),
     loadOrError(() => getTeamRequests(approver, 'decided'), 'your decisions'),
+    // Who this approver may credit CTO to (TASK-046): the same scope, in SQL.
+    loadOrError(() => getCtoGrantees(approver), 'the people you review'),
   ]);
   const current = view === 'pending' ? pending : decided;
 
@@ -35,6 +40,7 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
       <PageHeader
         title="Approvals"
         description={role === 'hr_admin' ? DESCRIPTIONS.hr_admin : DESCRIPTIONS.manager}
+        actions={<GrantCto grantees={grantees.data ?? []} today={todayISO()} />}
       />
       <SegmentedNav
         label="Approval views"
