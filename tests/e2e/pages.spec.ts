@@ -39,6 +39,25 @@ const VIEWS: View[] = [
   { name: 'not found', role: null, path: '/no-such-page' },
   { name: 'employee home', role: 'employee', path: '/dashboard' },
   { name: 'my requests', role: 'employee', path: '/requests' },
+  {
+    // Opened, never confirmed: the sweep is read-only (TASK-036).
+    name: 'the cancel dialog',
+    role: 'employee',
+    path: '/requests',
+    then: async (page) => {
+      await page
+        .getByRole('button', { name: /^Cancel request:/ })
+        .first()
+        .click();
+      const dialog = page.getByRole('dialog', { name: 'Cancel this request?' });
+      await expect(dialog).toBeVisible();
+      await dialog.evaluate((element) =>
+        Promise.all(
+          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        ),
+      );
+    },
+  },
   { name: 'new request', role: 'employee', path: '/requests/new' },
   { name: 'balance', role: 'employee', path: '/balance' },
   { name: 'forbidden (an employee on the audit page)', role: 'employee', path: '/audit' },

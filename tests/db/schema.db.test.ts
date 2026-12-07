@@ -110,6 +110,9 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
         'start_half_day',
         'end_half_day',
         'days',
+        // 20261207000100_cancel_request (TASK-036)
+        'cancelled_by',
+        'cancelled_at',
       ],
       audit_log: ['id', 'leave_request_id', 'actor_id', 'action', 'occurred_at'],
       // 20261127000000_accrual_runs (TASK-017, ADR-E002)
@@ -171,6 +174,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'leave_balances.user_id -> users.id',
       'leave_policies.leave_type_id -> leave_types.id',
       'leave_policies.user_id -> users.id',
+      'leave_requests.cancelled_by -> users.id', // TASK-036
       'leave_requests.decided_by -> users.id',
       'leave_requests.leave_type_id -> leave_types.id',
       'leave_requests.user_id -> users.id',
@@ -575,5 +579,104 @@ describe('staff import — 20261129000000_staff_import (TASK-020)', () => {
               values (${USER_IDS.priya}, ${'b'.repeat(64)}, 1, 0, 0, 0)`;
     await expect(sql`delete from staff_imports`).rejects.toThrow(/Hard delete is not allowed/);
     await expect(sql`truncate staff_imports`).rejects.toThrow(/Hard delete is not allowed/);
+  });
+});
+
+describe('cancelling — 20261207000000/100 (TASK-036)', () => {
+  const newRequest = async (userId: string, date: string) => {
+    const [row] = await sql<[{ id: string }]>`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${userId}, ${LEAVE_TYPE_IDS.vacation}, ${date}, ${date}, 'Cancel guard test')
+      returning id`;
+    return row.id;
+  };
+  const cancel = (id: string, byId: string) =>
+    sql`update leave_requests set status = 'cancelled', cancelled_by = ${byId} where id = ${id}`;
+  const row = async (id: string) => {
+    const [found] = await sql<
+      [{ status: string; cancelledBy: string | null; cancelledAt: Date | null }]
+    >`select status, cancelled_by as "cancelledBy", cancelled_at as "cancelledAt"
+        from leave_requests where id = ${id}`;
+    return found;
+  };
+
+  it('adds the cancelled status and audit action', async () => {
+    const values = await sql<{ type: string; value: string }[]>`
+      select t.typname as type, e.enumlabel as value
+        from pg_enum e join pg_type t on t.oid = e.enumtypid
+       where t.typname in ('leave_status', 'audit_action') and e.enumlabel = 'cancelled'
+       order by t.typname`;
+    expect(values).toEqual([
+      { type: 'audit_action', value: 'cancelled' },
+      { type: 'leave_status', value: 'cancelled' },
+    ]);
+  });
+
+  it('lets the requester cancel a pending request, at the database’s own time', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-10-01');
+    await sql`update leave_requests
+                 set status = 'cancelled', cancelled_by = ${USER_IDS.maya},
+                     cancelled_at = '2020-01-01T00:00:00Z'
+               where id = ${id}`;
+    const after = await row(id);
+    expect(after).toMatchObject({ status: 'cancelled', cancelledBy: USER_IDS.maya });
+    // A forged time is replaced with now().
+    expect(Date.now() - after.cancelledAt!.getTime()).toBeLessThan(60_000);
+  });
+
+  it('refuses a cancellation by anyone else — the manager, HR or another employee', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-10-02');
+    for (const other of [USER_IDS.daniel, USER_IDS.priya, USER_IDS.liam]) {
+      await expect(cancel(id, other)).rejects.toThrow(/Only the person who asked/);
+    }
+    await expect(
+      sql`update leave_requests set status = 'cancelled' where id = ${id}`,
+    ).rejects.toThrow(/Only the person who asked/);
+    expect((await row(id)).status).toBe('pending');
+  });
+
+  it('only cancels from pending, and a cancellation is final', async () => {
+    const decided = await newRequest(USER_IDS.maya, '2027-10-05');
+    await sql`update leave_requests set status = 'approved', decided_by = ${USER_IDS.daniel},
+                decided_at = now() where id = ${decided}`;
+    await expect(cancel(decided, USER_IDS.maya)).rejects.toThrow(/decisions are final/);
+
+    const id = await newRequest(USER_IDS.maya, '2027-10-06');
+    await cancel(id, USER_IDS.maya);
+    const final = /decisions are final/;
+    await expect(
+      sql`update leave_requests set status = 'pending', cancelled_by = null, cancelled_at = null
+           where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set status = 'approved', cancelled_by = null, cancelled_at = null,
+                decided_by = ${USER_IDS.daniel}, decided_at = now() where id = ${id}`,
+    ).rejects.toThrow(final);
+    await expect(
+      sql`update leave_requests set cancelled_at = now() - interval '1 day' where id = ${id}`,
+    ).rejects.toThrow(final);
+  });
+
+  it('keeps each status’s shape: no cancel fields on a pending or decided request, no decision on a cancelled one', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-10-07');
+    await expect(
+      sql`update leave_requests set cancelled_by = ${USER_IDS.maya}, cancelled_at = now()
+           where id = ${id}`,
+    ).rejects.toThrow(/leave_requests_decision_consistency/);
+    await expect(
+      sql`update leave_requests set status = 'cancelled', cancelled_by = ${USER_IDS.maya},
+                decided_by = ${USER_IDS.daniel}, decided_at = now() where id = ${id}`,
+    ).rejects.toThrow(/leave_requests_decision_consistency/);
+    await expect(
+      sql`update leave_requests set status = 'cancelled', cancelled_by = ${USER_IDS.maya},
+                decision_reason = 'why' where id = ${id}`,
+    ).rejects.toThrow(/leave_requests_decision_consistency/);
+  });
+
+  it('still decides a pending request as before', async () => {
+    const id = await newRequest(USER_IDS.maya, '2027-10-08');
+    await sql`update leave_requests set status = 'approved', decided_by = ${USER_IDS.daniel},
+                decided_at = now() where id = ${id}`;
+    expect((await row(id)).status).toBe('approved');
   });
 });

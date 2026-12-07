@@ -18,6 +18,7 @@ const ACTION_VARIANT: Record<AuditAction, BadgeProps['variant']> = {
   submitted: 'info',
   approved: 'success',
   rejected: 'danger',
+  cancelled: 'neutral',
 };
 
 const columns: Column<AuditEntryView>[] = [

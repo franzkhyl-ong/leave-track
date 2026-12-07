@@ -20,8 +20,10 @@ leave_types      (id, name, tracks_balance boolean)          -- seeded: Vacation
 leave_policies   (id, user_id FK, leave_type_id FK, accrual_per_month numeric)
 leave_balances   (id, user_id FK, leave_type_id FK, balance numeric, updated_at)
 leave_requests   (id, user_id FK, leave_type_id FK, start_date, end_date, reason,
-                  status[pending|approved|rejected], decided_by FK -> users.id nullable,
-                  decided_at nullable, is_deleted boolean default false, created_at)
+                  status[pending|approved|rejected|cancelled], decided_by FK -> users.id nullable,
+                  decided_at nullable, cancelled_by FK -> users.id nullable,
+                  cancelled_at nullable, is_deleted boolean default false, created_at)
+                                                              -- cancelled: TASK-036
 audit_log        (id, leave_request_id FK, actor_id FK, action, occurred_at)
 policy_changes   (id, user_id FK, leave_type_id FK, old_rate nullable, new_rate,
                   changed_by FK -> users.id, changed_at, source[edit|import])  -- TASK-022

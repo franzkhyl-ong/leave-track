@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import {
   type Approver,
   type BalanceWarning,
+  type CancelOutcome,
   type LeaveRequestView,
   type LeaveStatus,
   type SubmitLeaveRequestResult,
@@ -216,10 +217,75 @@ export async function getMyRequestCounts(
     from leave_requests
     where user_id = ${userId} and not is_deleted
     group by status`;
-  const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+  const counts = { all: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0 };
   for (const row of rows) {
     counts[row.status] = row.count;
     counts.all += row.count;
   }
   return counts;
+}
+
+/**
+ * Cancels the user's own pending request (TASK-036), in one transaction:
+ *
+ * 1. Locks the request through the requester's own scope (`r.user_id = <user>`, AGENTS.md rule 1's
+ *    shape). No row → 403, the same answer for an unknown id, someone else's request or a
+ *    soft-deleted one, so the response never reveals that a request exists.
+ * 2. Already cancelled → the same outcome again, with no second audit row: a retry after a lost
+ *    response (#59) succeeds instead of erroring. Approved or rejected → 409. The row lock
+ *    serialises a cancel racing a decision: whichever commits first wins, the other sees it.
+ * 3. Sets `cancelled` and `cancelled_by`; the database sets `cancelled_at` and re-checks that the
+ *    canceller is the requester (guard_decision). Never a delete or a soft delete (BR-04).
+ * 4. Writes the `cancelled` audit row (rule 3). Balances are untouched: only approvals change
+ *    them, and pending days and the overlap check already ignore a cancelled request.
+ */
+export async function cancelLeaveRequest(
+  userId: string,
+  requestId: string,
+  sql: postgres.Sql = getDb(),
+): Promise<CancelOutcome> {
+  const { outcome, changed } = await sql.begin(async (tx) => {
+    const [request] = await tx<{ id: string; status: LeaveStatus; cancelledAt: Date | null }[]>`
+      select r.id, r.status, r.cancelled_at as "cancelledAt"
+      from leave_requests r
+      where r.id = ${requestId}
+        and r.user_id = ${userId}
+        and not r.is_deleted
+      for no key update of r`;
+    if (!request) {
+      throw new AppError('FORBIDDEN', 'You can’t cancel this request');
+    }
+    if (request.status === 'cancelled' && request.cancelledAt) {
+      const again: CancelOutcome = {
+        requestId: request.id,
+        status: 'cancelled',
+        cancelledAt: request.cancelledAt.toISOString(),
+      };
+      return { outcome: again, changed: false };
+    }
+    if (request.status !== 'pending') {
+      throw new AppError('CONFLICT', `This request was already ${request.status}`);
+    }
+
+    const [updated] = await tx<[{ cancelledAt: Date }]>`
+      update leave_requests
+      set status = 'cancelled', cancelled_by = ${userId}
+      where id = ${request.id}
+      returning cancelled_at as "cancelledAt"`;
+
+    // BR-04 / AGENTS.md rule 3: the audit row commits with the cancellation or not at all.
+    await tx`
+      insert into audit_log (leave_request_id, actor_id, action)
+      values (${request.id}, ${userId}, 'cancelled')`;
+
+    const done: CancelOutcome = {
+      requestId: request.id,
+      status: 'cancelled',
+      cancelledAt: updated.cancelledAt.toISOString(),
+    };
+    return { outcome: done, changed: true };
+  });
+
+  if (changed) logger.info({ requestId, userId }, 'leave_request.cancelled');
+  return outcome;
 }

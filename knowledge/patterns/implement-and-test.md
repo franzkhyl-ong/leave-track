@@ -150,6 +150,13 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    depends on "this month" depends on the day CI runs: pinning a seeded month only moves the failure
    a year on (the page accepts ±12 months) — create the data for the current month in the e2e
    global setup instead (TASK-035 code review).
+   8t. **A new enum value has more homes than the enum.** Postgres can't use a value added by
+   `ALTER TYPE … ADD VALUE` in the same transaction, and a migration file is one transaction — add
+   it in its own migration. Then grep the migrations for hand-written lists of the old values (a
+   `check (action in (…))` on a text column was one) and the code for lists built from the enum
+   (a tab per status) — the compiler only catches the `Record<Enum, …>` maps. And look at a reused
+   component where it is placed: a dialog opened inside a right-aligned cell inherited
+   `text-align` (TASK-036).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

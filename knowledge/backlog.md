@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-07 (TASK-035). Next: #66.
+Last updated: 2026-12-07 (TASK-036). Next: #67.
 
 ## Security & hardening
 
@@ -58,7 +58,9 @@ Last updated: 2026-12-07 (TASK-035). Next: #66.
 
 ## UI & UX
 
-None open (#64 resolved by TASK-035).
+| ID  | Item                                                                                                                                                                                                                                                                                                                                     | From     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #66 | **Focus after cancelling a request.** On success the page refreshes and the row's "Cancel request" button is gone, so the dialog has nowhere to return focus and a keyboard or screen-reader user lands at the top of the page with no announcement. Move focus to the list (or a "Request cancelled" status message) after the refresh. | TASK-036 |
 
 ## Decisions pending
 

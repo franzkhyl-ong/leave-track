@@ -16,7 +16,7 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | **BR-01** Submit a leave request | US-01 | TASK-011; TASK-025 (the manager is emailed) | ADR-E006 | `leave-request-form`, `leave-requests-api`, `validation-and-dates`, `db/leave-requests`, `notifications-*`, `db/notifications` |
 | **BR-02** Scoped manager approval | US-03, US-04 | TASK-013, TASK-014; hardened by TASK-019, TASK-021, TASK-027–029; TASK-035 (the team calendar, the same scope in SQL) | ADR-E001, E003, E004 | `db/team-queue`, `db/team-calendar`, `db/decisions`, `decision-api`, `proxy`, `access`, `db/app-role` (grant matrix), `db/sessions` (abuse limits, forced races), `db/rate-limits`, `client-key` |
 | **BR-03** Self-service balance | US-02 | TASK-012; TASK-024 (paging) | — | `db/my-leave`, e2e balance page |
-| **BR-04** Auditable record, 3-year retention | US-05 | TASK-015; TASK-022 (`policy_changes`); TASK-024 (paging, no cap) | ADR-E004 (non-owner role) | `db/audit`, `no-hard-delete`, `db/schema` (delete/truncate/update guards), `db/policies` |
+| **BR-04** Auditable record, 3-year retention | US-05 | TASK-015; TASK-022 (`policy_changes`); TASK-024 (paging, no cap); TASK-036 (a cancellation is a status with its own audit row, never a delete) | ADR-E004 (non-owner role) | `db/audit`, `db/cancel-request`, `no-hard-delete`, `db/schema` (delete/truncate/update guards), `db/policies` |
 | **BR-05** Usable on a phone (30% have no laptop) | US-06 | TASK-016; TASK-026; TASK-032 (phone browsers' errors reach Sentry; a script budget per page); TASK-033 (tablet and desktop too, light and dark) | ADR-E005 amendment 7 | `e2e/mobile.spec.ts` (320/375 px, 40 px targets, axe), a 130-page audit per UI task, an iPhone 15 check; `e2e/browser-errors.spec.ts`, `docs/perf/TASK-032-page-weight.md` |
 | **BR-06** Automatic monthly accrual | US-07 | TASK-017; TASK-022 (HR sets rates); TASK-023 (missed months, alerts) | ADR-E002, E005 | `db/accrual` (idempotency, forced race, catch-up), `accrual-api`, `db/policies` |
 | **BR-07** Independent leave types | US-08 | TASK-018 | — | `db/leave-requests`, `db/decisions`, `db/my-leave`, `db/accrual`, `db/schema` (`guard_balance_type`) |
@@ -55,7 +55,17 @@ Sources: `docs/brd/BRD-LeaveTrack-v1.0.md`, `docs/prd/PRD-LeaveTrack-v1.0.md`, t
 | **EPIC-3** — polish and hardening | BRD risks + NFRs, OWASP and WCAG for the *how*, and the backlog the workflow built itself | `epic-3-polish-tasks.csv`, `knowledge/backlog.md` |
 | **EPIC-4** — brand and demo features | The owner's requests for the presentation (not in the BRD/PRD), each bounded by BR-02, BR-04, BR-05 and WCAG; TASK-034 the company palette and a theme toggle (`knowledge/palette-proposal-epic4.md`); TASK-035 a manager's team calendar (BR-02's scope), with Philippine "today" (TASK-038 moves the rest) | `epic-4-brand-and-demo-tasks.csv`, `knowledge/design-system.md` |
 
-## 5. How the process feeds itself
+## 5. Gaps found while building — proposed to the requirement owners
+
+The BRD and PRD belong to the business; we don't edit them. Where building showed a need they
+don't cover, the work is traced to the requirement that bounds it, and the wording below is offered
+to the owners to adopt (or not).
+
+| Gap | Found | Built as | Bounded by | Proposed wording for the PRD |
+| --- | --- | --- | --- | --- |
+| An employee can't withdraw a request they no longer need; the only way out was asking the manager to reject it, which records a false decision | EPIC-4 planning (2026-12-06) | TASK-036 | BR-04 (kept, audited, never deleted), BR-02 (only the requester; scope in SQL) | **US-09 — Cancel a Pending Request** (_BR-01, BR-04_). As an Employee, I want to cancel a request that hasn't been decided yet, so that my manager doesn't review leave I no longer need. AC1: Given my pending request, when I cancel it, then it becomes `cancelled`, leaves my manager's queue, and stops counting against my balance. AC2: Given an approved or rejected request, when I try to cancel it, then I'm told it's already decided and nothing changes. AC3: A cancellation is recorded in the audit log with who and when, and the request is never deleted. |
+
+## 6. How the process feeds itself
 
 Every task runs **evaluate → plan → apply → validate**, then a code review. Anything a validation
 or review finds but doesn't fix gets a permanent ID in `knowledge/backlog.md` with where it came

@@ -26,6 +26,7 @@ const request = (fields: Partial<TeamRequestView> = {}): TeamRequestView => ({
   decidedBy: null,
   decidedAt: null,
   decisionReason: null,
+  cancelledAt: null,
   isDeleted: false,
   createdAt: '2026-11-18T09:12:00Z',
   requester: { id: USER_IDS.maya, name: 'Maya Patel', email: 'maya@example.com' },

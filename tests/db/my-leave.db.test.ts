@@ -241,6 +241,7 @@ describe('pages (TASK-024, #22) — every request exactly once, ownership in SQL
       pending: (await expected('pending')).length,
       approved: (await expected('approved')).length,
       rejected: 0,
+      cancelled: 0, // TASK-036: counted, shown under All
     });
     expect(counts.all).toBe(45);
   });

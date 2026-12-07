@@ -65,7 +65,11 @@ auditable, 3-year-retained decision record.
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
    The only rows ever deleted are in `sessions`, `sign_in_attempts` and `api_rate_limits` — not
    records — by the daily prune job (`/api/jobs/prune`, `lib/data/prune.ts`, TASK-031).
-3. **Every decision writes an `audit_log` row** in the same transaction as the status change.
+   An employee withdrawing a pending request is the `cancelled` **status** (`cancelled_by`,
+   `cancelled_at`), never a delete or `is_deleted` — a soft-deleted request drops out of the
+   audit report (TASK-036). `guard_decision` lets only the requester cancel, and only from pending.
+3. **Every decision writes an `audit_log` row** in the same transaction as the status change —
+   a cancellation too (`cancelled`, by the employee).
 4. **One error format**: every non-2xx API response is
    `{ "success": false, "error": { "code": "<ErrorCode>", "message": "<safe text>" } }`;
    success is `{ "success": true, "data": … }`. Use `ok()` / `fail()` from `lib/api/response.ts`.

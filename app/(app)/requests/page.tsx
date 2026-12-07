@@ -11,6 +11,9 @@ import { requireSession } from '@/lib/auth/session';
 import { getMyRequestCounts, getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
 import { LEAVE_STATUSES, STATUS_LABELS, type LeaveStatus } from '@/lib/types/domain';
+
+/** The tabs: four fit a 320px phone (TASK-026). Cancelled requests show under All (TASK-036). */
+const TAB_STATUSES = ['pending', 'approved', 'rejected'] as const satisfies readonly LeaveStatus[];
 import { CURSOR_ERROR, decodeCursor } from '@/lib/validation/pagination';
 
 export const metadata: Metadata = { title: 'My requests' };
@@ -42,7 +45,7 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
 
   const tabs = [
     { href: '/requests', label: 'All', count: counts.data?.all },
-    ...LEAVE_STATUSES.map((value) => ({
+    ...TAB_STATUSES.map((value) => ({
       href: `/requests?status=${value}`,
       label: STATUS_LABELS[value],
       count: counts.data?.[value],
@@ -74,6 +77,7 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
         <RequestList
           requests={page.data?.requests ?? []}
           error={page.error}
+          canCancel
           empty={
             status ? (
               <EmptyState

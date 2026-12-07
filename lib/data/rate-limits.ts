@@ -16,6 +16,8 @@ export const API_LIMITS = {
   submit: { limit: 20, windowMinutes: 60 },
   /** Approving or rejecting: 120 per 10 minutes — enough for HR clearing a large queue. */
   decide: { limit: 120, windowMinutes: 10 },
+  /** Cancelling your own pending requests (TASK-036): as many as you could submit. */
+  cancel: { limit: 20, windowMinutes: 60 },
 } as const;
 
 export type ApiAction = keyof typeof API_LIMITS;

@@ -199,13 +199,20 @@ const request = (
     | 'decidedBy'
     | 'decidedAt'
     | 'decisionReason'
+    | 'cancelledAt'
     | 'startHalfDay'
     | 'endHalfDay'
   > &
     Partial<
       Pick<
         LeaveRequest,
-        'decidedBy' | 'decidedAt' | 'decisionReason' | 'isDeleted' | 'startHalfDay' | 'endHalfDay'
+        | 'decidedBy'
+        | 'decidedAt'
+        | 'decisionReason'
+        | 'cancelledAt'
+        | 'isDeleted'
+        | 'startHalfDay'
+        | 'endHalfDay'
       >
     >,
 ): LeaveRequest => ({
@@ -215,6 +222,7 @@ const request = (
   decidedBy: null,
   decidedAt: null,
   decisionReason: null,
+  cancelledAt: null,
   isDeleted: false,
   ...fields,
 });
@@ -331,9 +339,20 @@ export const leaveRequests: LeaveRequest[] = [
     isDeleted: true,
     createdAt: '2026-05-30T09:00:00Z',
   }),
+  // Withdrawn by Grace while pending (TASK-036): a status with its own audit row, never deleted.
+  request(12, {
+    userId: USER_IDS.grace,
+    leaveTypeId: LEAVE_TYPE_IDS.vacation,
+    startDate: '2027-02-08',
+    endDate: '2027-02-10',
+    reason: 'Trip — plans changed',
+    status: 'cancelled',
+    cancelledAt: '2026-11-26T01:30:00Z',
+    createdAt: '2026-11-25T03:00:00Z',
+  }),
 ];
 
-/** One `submitted` entry per request, plus the decision entry where decided. */
+/** One `submitted` entry per request, plus the decision (or cancellation) entry. */
 export const auditLog: AuditLogEntry[] = leaveRequests.flatMap((req, index) => {
   const entries: AuditLogEntry[] = [
     {
@@ -351,6 +370,16 @@ export const auditLog: AuditLogEntry[] = leaveRequests.flatMap((req, index) => {
       actorId: req.decidedBy,
       action: req.status,
       occurredAt: req.decidedAt,
+    });
+  }
+  if (req.status === 'cancelled' && req.cancelledAt) {
+    // Only the requester cancels (guard_decision).
+    entries.push({
+      id: id(5, index * 2 + 2),
+      leaveRequestId: req.id,
+      actorId: req.userId,
+      action: 'cancelled',
+      occurredAt: req.cancelledAt,
     });
   }
   return entries;
