@@ -14,6 +14,11 @@ interface FormFieldProps {
   label: string;
   hint?: string;
   error?: string;
+  /**
+   * The id of a note outside the field that also describes it — one shared note for several
+   * fields, read by screen readers with each of them (e.g. the audit filters' date note).
+   */
+  describedBy?: string;
   required?: boolean;
   className?: string;
   /** Spread the provided props onto the control so label, hint and error are wired for AT. */
@@ -25,13 +30,14 @@ export function FormField({
   label,
   hint,
   error,
+  describedBy: shared,
   required,
   className,
   children,
 }: FormFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+  const describedBy = [shared, hintId, errorId].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>

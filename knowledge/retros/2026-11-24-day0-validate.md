@@ -1711,3 +1711,15 @@ shows every calendar day (leave counts weekends, for shift workers).
   the stranded `Viewer` comment, the access-rules note, `CALENDAR_VIEWS` — the URL's `team` is HR's
   review tab) now include HR's view; the review empty state says "everyone with no manager" instead
   of naming roles.
+
+## Fix: audit filter alignment (2026-12-07)
+
+The owner saw the audit filters misaligned on desktop: the row lines controls up by their bottom
+edge, and only the two dates carried a hint ("Philippine time; this day is included"), lifting
+their inputs. The owner suggested an ⓘ hover tooltip; declined because phones can't hover, the note
+is needed to filter correctly, and an accessible tooltip would add script. Instead one shared note,
+"Dates are Philippine time, and both the From and To days are included.", sits right after the
+dates on phones and under the whole row on desktop (`xl:order-last`), and both dates point to it
+(`FormField describedBy`). Checked in the production build: at 1280 and 1440 the four controls'
+bottoms match within 1 px; axe, no sideways scroll and 40 px targets at 375–1440, light and dark; a
+unit test (and a mutation) keeps both dates described.
