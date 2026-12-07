@@ -34,14 +34,17 @@ export interface ApproverIdentity {
 
 export type QueueView = 'pending' | 'decided';
 
-function assertApprover(approver: ApproverIdentity) {
+export function assertApprover(approver: ApproverIdentity) {
   if (approver.role === 'employee') {
     throw new AppError('FORBIDDEN', 'Only managers and HR have an approval queue');
   }
 }
 
 /** The WHERE condition selecting the requests this approver reviews (and may decide). */
-function pendingScope(sql: postgres.Sql | postgres.TransactionSql, approver: ApproverIdentity) {
+export function pendingScope(
+  sql: postgres.Sql | postgres.TransactionSql,
+  approver: ApproverIdentity,
+) {
   return approver.role === 'hr_admin'
     ? sql`u.manager_id is null and r.user_id <> ${approver.id}`
     : sql`u.manager_id = ${approver.id}`;

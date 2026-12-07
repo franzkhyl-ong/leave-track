@@ -30,3 +30,8 @@ export const ctoGrantSchema = bodyObject({
 });
 
 export type CtoGrantInput = z.output<typeof ctoGrantSchema>;
+
+/** An employee's claim (TASK-047): the grant without `userId` — who claims is the session. */
+export const ctoClaimSchema = ctoGrantSchema.omit({ userId: true });
+
+export type CtoClaimInput = z.output<typeof ctoClaimSchema>;

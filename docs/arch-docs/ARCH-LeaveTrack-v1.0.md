@@ -32,7 +32,11 @@ staff_imports    (id, imported_by FK -> users.id, imported_at, file_sha256,
                   added, updated, reactivated, deactivated)   -- TASK-020
 cto_credits      (id, user_id FK, days numeric [0.5 steps], worked_on date,
                   expires_on date generated [worked_on + 3 months], reason,
-                  granted_by FK -> users.id, claim_id nullable, created_at)  -- TASK-045, append-only
+                  granted_by FK -> users.id, claim_id nullable FK -> cto_claims.id unique,
+                  created_at)                                 -- TASK-045, append-only
+cto_claims       (id, user_id FK, days, worked_on, reason, status[pending|approved|rejected|cancelled],
+                  decided_by FK nullable, decided_at, decision_reason, cancelled_at, created_at)
+                                                              -- TASK-047, guard_cto_claim
 ```
 
 - `leave_requests.is_deleted` — **soft delete only**, per BR-04 (3-year retention). No hard-delete path exists anywhere in the codebase.

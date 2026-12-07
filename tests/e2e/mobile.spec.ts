@@ -889,6 +889,53 @@ test.describe('crediting CTO (TASK-046)', () => {
   });
 });
 
+test.describe('claiming CTO (TASK-047)', () => {
+  test('an employee claims on a phone, the manager approves it, and the credit appears', async ({
+    page,
+  }) => {
+    const reason = `Claim e2e (${test.info().project.name}, try ${test.info().retry})`;
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    await page.getByRole('button', { name: 'Claim CTO' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Claim CTO' });
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    await expectNoAxeViolations(page);
+    await dialog.getByLabel(/Day worked/).fill(addDays(todayISO(), -3));
+    await dialog.getByLabel(/Days to claim/).fill('0.5');
+    await dialog.getByLabel(/What was the extra work/).fill(reason);
+    await dialog.getByRole('button', { name: 'Send claim' }).tap();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/^Claim sent: 0\.5 days for /)).toBeVisible();
+    await expect(page.getByText(`“${reason}”`).filter({ visible: true })).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    const card = page.locator('article').filter({ hasText: reason });
+    await expect(card.getByText('CTO claim')).toBeVisible();
+    await expectTouchTargets(page);
+    await expectNoHorizontalScroll(page);
+    await card.getByRole('button', { name: 'Approve' }).tap();
+    await expect(
+      page.getByText(/^Approved Maya Santos’s CTO claim for .*: 0\.5 days credited\./),
+    ).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    // The claim says Credited, and its credit is in the credits list.
+    await expect(
+      page.getByRole('listitem').filter({ hasText: reason }).getByText('Credited'),
+    ).toBeVisible();
+    await expect(
+      page.getByText(reason, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
+  });
+});
+
 test.describe('audit report export (TASK-037)', () => {
   test('HR downloads the report as CSV on a phone: BOM, header, Philippine times', async ({
     page,

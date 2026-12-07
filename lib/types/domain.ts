@@ -185,6 +185,31 @@ export interface CtoGrantOutcome {
   expiresOn: ISODate;
 }
 
+export const CTO_CLAIM_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type CtoClaimStatus = (typeof CTO_CLAIM_STATUSES)[number];
+
+/** A CTO claim (TASK-047): as its claimant sees it, and as a reviewer sees it in the queue. */
+export interface CtoClaim {
+  id: string;
+  days: number;
+  workedOn: ISODate;
+  reason: string;
+  status: CtoClaimStatus;
+  decidedAt: ISODateTime | null;
+  decisionReason: string | null;
+  createdAt: ISODateTime;
+  claimant: { id: string; name: string; left: boolean };
+  decider: { id: string; name: string } | null;
+}
+
+/** `data` of a 200 from a CTO claim decision or cancellation (TASK-047). */
+export interface CtoClaimOutcome {
+  claimId: string;
+  status: CtoClaimStatus;
+  /** The credit an approval created; null otherwise. */
+  creditId: string | null;
+}
+
 /** Your next approved leave, counted in Philippine days (TASK-044). */
 export interface NextLeave {
   request: LeaveRequestView;

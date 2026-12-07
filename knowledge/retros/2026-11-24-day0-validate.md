@@ -2015,3 +2015,21 @@ hour (5a); **reversing a mistaken credit is deferred** (backlog #71), so AC3 is 
     now" instead of hiding the button; an empty day count asks for one instead of "at least half a
     day"; Cancel clears the form like Escape.
   - Gates after the fixes: 883 unit, 324 DB, 203 e2e (as the app role, so `for share` is allowed).
+
+## EPIC-5 · TASK-047 — employees claim CTO for approval (2026-12-08)
+
+Decisions (recommended, unattended): a `cto_claims` table with a guard trigger mirroring
+`guard_decision`, approving writes exactly one linked credit in the same transaction (1a); claims
+share the leave request rate-limit buckets — the same human actions — so no action-list migration
+(2a); employees claim and cancel on the balance page, reviewers decide in a "CTO claims" section on
+Approvals → Pending, and the Pending count and nav badge include them (3a); the day rules are the
+grant's, re-checked at approval so an already-expired credit can't be approved (4a); no emails (5a).
+
+- **The DB tests caught a real bug at once:** the submit used `WITH … INSERT` and selected the row
+  in the same statement, which Postgres can't see — every claim came back empty. It now inserts,
+  then reads.
+- **Mutations 11/11, after two gaps:** "leavers can claim" had no test; the nav badge's sum lived in
+  the layout, untested — it moved to `countApprovalsWaiting` (`lib/data/approvals-waiting.ts`) with
+  a DB test. When only claims are waiting, the leave queue's "You're all caught up" is hidden.
+- Gates: 898 unit, 340 DB, 205 e2e — the whole flow on a phone: Maya claims, Daniel approves, the
+  claim says Credited and the credit appears.

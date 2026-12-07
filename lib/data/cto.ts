@@ -111,6 +111,28 @@ export async function getCtoCredits(
   };
 }
 
+/**
+ * A day CTO can be credited for (TASK-046, TASK-047): Manila's today or earlier, and recent enough
+ * that its credit wouldn't already have expired — the generated expiry's own arithmetic.
+ */
+export async function assertCreditableDay(
+  sql: postgres.Sql | postgres.TransactionSql,
+  workedOn: ISODate,
+  today: ISODate,
+): Promise<void> {
+  if (workedOn > today) {
+    throw new AppError('VALIDATION_ERROR', 'The day worked can’t be in the future');
+  }
+  const [{ expired }] = await sql<[{ expired: boolean }]>`
+    select (${workedOn}::date + interval '3 months')::date < ${today}::date as expired`;
+  if (expired) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'That day was more than 3 months ago — its credit would already have expired',
+    );
+  }
+}
+
 /** Who is granting — always built from the session, never from request input. */
 export interface Granter {
   id: string;
@@ -160,17 +182,7 @@ export async function grantCtoCredit(
   { today = todayISO() }: { today?: ISODate } = {},
 ): Promise<CtoGrantOutcome> {
   assertGranter(granter);
-  if (input.workedOn > today) {
-    throw new AppError('VALIDATION_ERROR', 'The day worked can’t be in the future');
-  }
-  const [{ expired }] = await sql<[{ expired: boolean }]>`
-    select (${input.workedOn}::date + interval '3 months')::date < ${today}::date as expired`;
-  if (expired) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      'That day was more than 3 months ago — its credit would already have expired',
-    );
-  }
+  await assertCreditableDay(sql, input.workedOn, today);
 
   const [row] = await sql<
     { creditId: string; userId: string; name: string; workedOn: string; expiresOn: string }[]

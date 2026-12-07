@@ -74,6 +74,7 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'accrual_runs',
       'api_rate_limits',
       'audit_log',
+      'cto_claims', // TASK-047
       'cto_credits', // TASK-045
       'leave_balances',
       'leave_policies',
@@ -93,6 +94,20 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at', 'deactivated_at'],
       // credited: 20261208000200_cto_leave_type (TASK-045)
       leave_types: ['id', 'name', 'tracks_balance', 'credited'],
+      // 20261208000600_cto_claims (TASK-047)
+      cto_claims: [
+        'id',
+        'user_id',
+        'days',
+        'worked_on',
+        'reason',
+        'status',
+        'decided_by',
+        'decided_at',
+        'decision_reason',
+        'cancelled_at',
+        'created_at',
+      ],
       // 20261208000300_cto_credits (TASK-045)
       cto_credits: [
         'id',
@@ -184,6 +199,9 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'api_rate_limits.user_id -> users.id', // TASK-027
       'audit_log.actor_id -> users.id',
       'audit_log.leave_request_id -> leave_requests.id',
+      'cto_claims.decided_by -> users.id', // TASK-047
+      'cto_claims.user_id -> users.id',
+      'cto_credits.claim_id -> cto_claims.id', // TASK-047
       'cto_credits.granted_by -> users.id', // TASK-045
       'cto_credits.user_id -> users.id',
       'leave_balances.leave_type_id -> leave_types.id',
@@ -307,7 +325,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(13);
+    expect(tables).toHaveLength(14);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;

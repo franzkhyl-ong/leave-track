@@ -2,11 +2,13 @@ import { CalendarPlus, Info } from 'lucide-react';
 import { type Metadata } from 'next';
 import { BalanceGrid } from '@/components/leave/balance-grid';
 import { CtoCredits } from '@/components/leave/cto-credits';
+import { MyCtoClaims } from '@/components/leave/my-cto-claims';
 import { PageHeader } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
 import { getCtoCredits } from '@/lib/data/cto';
+import { getMyCtoClaims } from '@/lib/data/cto-claims';
 import { getBalanceSummaries, latestAccrualAt } from '@/lib/data/leave-balances';
 import { loadOrError } from '@/lib/data/load';
 import { formatDate, todayISO } from '@/lib/utils/dates';
@@ -21,6 +23,7 @@ export default async function BalancePage() {
     loadOrError(() => getBalanceSummaries(user.id, undefined, { today }), 'your balance'),
     loadOrError(() => getCtoCredits(user.id, undefined, { today }), 'your CTO credits'),
   ]);
+  const claims = await loadOrError(() => getMyCtoClaims(user.id), 'your CTO claims');
   const accruedAt = balances.data ? latestAccrualAt(balances.data) : null;
 
   return (
@@ -47,6 +50,14 @@ export default async function BalancePage() {
           CTO credits
         </h2>
         <CtoCredits credits={cto.data?.credits ?? []} error={cto.error} />
+      </section>
+
+      {/* Claiming CTO for extra work, decided by your reviewer (TASK-047). */}
+      <section aria-labelledby="cto-claims-heading" className="mt-8">
+        <h2 id="cto-claims-heading" className="mb-3 text-lg font-semibold text-fg">
+          CTO claims
+        </h2>
+        <MyCtoClaims claims={claims.data ?? []} today={today} error={claims.error} />
       </section>
 
       <Card className="mt-6">

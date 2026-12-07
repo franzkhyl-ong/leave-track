@@ -4,7 +4,7 @@ import { ServiceUnavailable } from '@/components/status/service-unavailable';
 import { requireSession, type Session } from '@/lib/auth/session';
 import { DatabaseUnavailableError } from '@/lib/db/availability';
 import { loadOrError } from '@/lib/data/load';
-import { countPendingApprovals } from '@/lib/data/team';
+import { countApprovalsWaiting } from '@/lib/data/approvals-waiting';
 import { captureError } from '@/lib/monitoring/sentry';
 import { getTheme } from '@/lib/theme';
 
@@ -26,7 +26,8 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
       ? 0
       : ((
           await loadOrError(
-            () => countPendingApprovals({ id: session.user.id, role: session.role }),
+            // Leave requests and CTO claims (TASK-047): both wait in Approvals.
+            () => countApprovalsWaiting({ id: session.user.id, role: session.role }),
             'your approval count',
           )
         ).data ?? 0);
