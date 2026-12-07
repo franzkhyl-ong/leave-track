@@ -25,6 +25,7 @@ export interface RequestViewRow {
   deciderName: string | null;
   decidedAt: Date | null;
   decisionReason: string | null;
+  cancelledAt: Date | null;
   createdAt: Date;
   /** `created_at` to the microsecond, for a page cursor (TASK-024). */
   createdAtExact: string;
@@ -53,6 +54,7 @@ export function selectRequestViews(sql: postgres.Sql) {
       d.name as "deciderName",
       r.decided_at as "decidedAt",
       r.decision_reason as "decisionReason",
+      r.cancelled_at as "cancelledAt",
       r.created_at as "createdAt",
       to_char(r.created_at at time zone 'UTC', ${CURSOR_AT_FORMAT}) as "createdAtExact",
       u.name as "requesterName",
@@ -78,6 +80,7 @@ export function toRequestView(row: RequestViewRow): LeaveRequestView {
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     decisionReason: row.decisionReason,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
     // Every view query excludes soft-deleted rows.
     isDeleted: false,
     createdAt: row.createdAt.toISOString(),

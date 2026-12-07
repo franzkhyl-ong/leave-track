@@ -55,7 +55,7 @@ ${rows(accrualRuns.map((r) => [r.period, r.ranAt, r.balancesUpdated]))}
 on conflict (period) do nothing;
 
 insert into public.leave_requests
-  (id, user_id, leave_type_id, start_date, end_date, start_half_day, end_half_day, reason, status, decided_by, decided_at, decision_reason, is_deleted, created_at)
+  (id, user_id, leave_type_id, start_date, end_date, start_half_day, end_half_day, reason, status, decided_by, decided_at, decision_reason, cancelled_by, cancelled_at, is_deleted, created_at)
 values
 ${rows(
   leaveRequests.map((r) => [
@@ -71,6 +71,9 @@ ${rows(
     r.decidedBy,
     r.decidedAt,
     r.decisionReason,
+    // Only the requester cancels (guard_decision), so the fixture needs no field for it.
+    r.status === 'cancelled' ? r.userId : null,
+    r.cancelledAt,
     r.isDeleted,
     r.createdAt,
   ]),

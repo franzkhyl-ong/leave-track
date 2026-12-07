@@ -22,7 +22,8 @@ interface DialogProps {
 
 /**
  * Modal built on native <dialog> — the browser provides focus containment,
- * Esc-to-close and inert background; we restore focus on close.
+ * Esc-to-close and inert background; we restore focus on close. Its text is always left-aligned:
+ * a dialog opened from a right-aligned cell (the phone cards' values) would otherwise inherit it.
  */
 export function Dialog({
   open,
@@ -65,7 +66,7 @@ export function Dialog({
         if (event.target === event.currentTarget) onClose();
       }}
       className={cn(
-        'm-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-lg open:animate-fade-in',
+        'm-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-surface p-0 text-left text-fg shadow-lg open:animate-fade-in',
         className,
       )}
     >

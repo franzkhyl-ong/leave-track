@@ -6,10 +6,11 @@
 export const ROLES = ['employee', 'manager', 'hr_admin'] as const;
 export type Role = (typeof ROLES)[number];
 
-export const LEAVE_STATUSES = ['pending', 'approved', 'rejected'] as const;
+/** `cancelled`: the employee withdrew it while pending (TASK-036) — a status, never a delete. */
+export const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
 export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
 
-export const AUDIT_ACTIONS = ['submitted', 'approved', 'rejected'] as const;
+export const AUDIT_ACTIONS = ['submitted', 'approved', 'rejected', 'cancelled'] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** ISO calendar date, `YYYY-MM-DD` (Postgres `date`). */
@@ -72,6 +73,8 @@ export interface LeaveRequest {
   decidedBy: string | null;
   decidedAt: ISODateTime | null;
   decisionReason: string | null;
+  /** When the employee cancelled it (TASK-036); null unless `status` is `cancelled`. */
+  cancelledAt: ISODateTime | null;
   isDeleted: boolean;
   createdAt: ISODateTime;
 }
@@ -139,6 +142,13 @@ export interface DecisionOutcome {
   status: 'approved' | 'rejected';
   /** The requester's balance for this leave type after the decision; `null` when untracked. */
   balance: number | null;
+}
+
+/** `data` of a 200 from POST /api/leave-requests/:id/cancel (TASK-036). */
+export interface CancelOutcome {
+  requestId: string;
+  status: 'cancelled';
+  cancelledAt: ISODateTime;
 }
 
 /** `data` of a 201 from POST /api/leave-requests. */
@@ -241,12 +251,14 @@ export const STATUS_LABELS: Record<LeaveStatus, string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
+  cancelled: 'Cancelled',
 };
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   submitted: 'Submitted',
   approved: 'Approved',
   rejected: 'Rejected',
+  cancelled: 'Cancelled',
 };
 
 // ── Staff import (TASK-020) ──────────────────────────────────────────────────

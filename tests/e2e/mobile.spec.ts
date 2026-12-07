@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
 import {
   expectHydrated,
   expectNoAxeViolations,
@@ -118,13 +119,22 @@ test.describe('paging (TASK-024)', () => {
     await open(page, '/requests');
     // The seeded employee has a handful (earlier tests submit more): one page, so no pager.
     await expect(page.getByRole('navigation', { name: 'Pages of requests' })).toHaveCount(0);
-    // The tab counts come from SQL now — they still add up.
+    // The tab counts come from SQL now — they still add up. Cancelled requests (TASK-036) have no
+    // tab of their own: they're under All, so count their rows on this one page.
     const count = async (name: RegExp) =>
       Number((await page.getByRole('link', { name }).textContent())?.match(/\d+/)?.[0]);
     const all = await count(/^All/);
     expect(all).toBeGreaterThanOrEqual(4);
+    const cancelled = await page
+      .locator('main')
+      .getByText(/^Cancelled on /)
+      .filter({ visible: true })
+      .count();
     expect(
-      (await count(/^Pending/)) + (await count(/^Approved/)) + (await count(/^Rejected/)),
+      (await count(/^Pending/)) +
+        (await count(/^Approved/)) +
+        (await count(/^Rejected/)) +
+        cancelled,
     ).toBe(all);
     // A tampered or stale page link explains itself and offers the way back.
     await open(page, '/requests?cursor=not-a-real-page');
@@ -590,4 +600,64 @@ test.describe('an iPad in landscape (#64)', () => {
       await expectTouchTargets(page);
     });
   }
+});
+
+test.describe('cancelling a pending request (TASK-036)', () => {
+  test('an employee cancels their own pending request on a phone, and it stays in their history', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    // A request of its own, so no other test's counts move: one day in June 2027, different per
+    // project and per attempt. Posted from the app's own page (the proxy refuses cross-site writes).
+    const { project, retry } = test.info();
+    const day = (project.name === 'mobile-320' ? 14 : 7) + retry;
+    const date = `2027-06-${String(day).padStart(2, '0')}`;
+    const status = await page.evaluate(
+      async ({ date, leaveTypeId }) =>
+        (
+          await fetch('/api/leave-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              leaveTypeId,
+              startDate: date,
+              endDate: date,
+              reason: 'e2e cancel',
+            }),
+          })
+        ).status,
+      { date, leaveTypeId: LEAVE_TYPE_IDS.unpaid },
+    );
+    expect(status).toBe(201);
+
+    await open(page, '/requests?status=pending');
+    const label = `Cancel request: Unpaid · ${day} Jun 2027`;
+    await page.getByRole('button', { name: label }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Cancel this request?' });
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    await expectNoAxeViolations(page);
+    await expectTouchTargets(page);
+
+    await dialog.getByRole('button', { name: 'Cancel request' }).tap();
+    await expect(dialog).toBeHidden();
+    // The result is said, and keyboard focus waits on it, not at the top of the page (#66).
+    await expect(page.locator(':focus')).toContainText(
+      `Request cancelled: Unpaid · ${day} Jun 2027`,
+    );
+    // Gone from Pending…
+    await expect(page.getByRole('button', { name: label })).toHaveCount(0);
+    // …kept under All, as Cancelled (never deleted).
+    await open(page, '/requests');
+    await expect(
+      page
+        .getByText(/^Cancelled on /)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
 });

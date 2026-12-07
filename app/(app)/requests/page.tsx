@@ -1,5 +1,6 @@
 import { CalendarPlus, SearchX } from 'lucide-react';
 import { type Metadata } from 'next';
+import { CancelAnnouncer } from '@/components/leave/cancel-announcer';
 import { RequestList } from '@/components/leave/request-list';
 import { PageHeader } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button';
@@ -10,10 +11,16 @@ import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireSession } from '@/lib/auth/session';
 import { getMyRequestCounts, getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
-import { LEAVE_STATUSES, STATUS_LABELS, type LeaveStatus } from '@/lib/types/domain';
+import { STATUS_LABELS, type LeaveStatus } from '@/lib/types/domain';
 import { CURSOR_ERROR, decodeCursor } from '@/lib/validation/pagination';
 
 export const metadata: Metadata = { title: 'My requests' };
+
+/**
+ * The tabs and the filters: four tabs fit a 320px phone (TASK-026). Cancelled requests have no
+ * tab — they show under All — so `?status=cancelled` is no filter either (TASK-036 review).
+ */
+const TAB_STATUSES = ['pending', 'approved', 'rejected'] as const satisfies readonly LeaveStatus[];
 
 interface RequestsPageProps {
   searchParams: Promise<{ status?: string | string[]; cursor?: string | string[] }>;
@@ -22,7 +29,7 @@ interface RequestsPageProps {
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 function parseStatus(value: unknown): LeaveStatus | undefined {
-  return LEAVE_STATUSES.find((status) => status === value);
+  return TAB_STATUSES.find((status) => status === value);
 }
 
 export default async function RequestsPage({ searchParams }: RequestsPageProps) {
@@ -42,7 +49,7 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
 
   const tabs = [
     { href: '/requests', label: 'All', count: counts.data?.all },
-    ...LEAVE_STATUSES.map((value) => ({
+    ...TAB_STATUSES.map((value) => ({
       href: `/requests?status=${value}`,
       label: STATUS_LABELS[value],
       count: counts.data?.[value],
@@ -70,27 +77,30 @@ export default async function RequestsPage({ searchParams }: RequestsPageProps) 
         className="mb-4"
       />
       <h2 className="sr-only">{status ? `${STATUS_LABELS[status]} requests` : 'All requests'}</h2>
-      <Card>
-        <RequestList
-          requests={page.data?.requests ?? []}
-          error={page.error}
-          empty={
-            status ? (
-              <EmptyState
-                icon={SearchX}
-                title={`No ${STATUS_LABELS[status].toLowerCase()} requests`}
-                description="Try another filter."
-              />
-            ) : undefined
-          }
-        />
-        <Pager
-          of="requests"
-          newestHref={cursorText === undefined ? null : newest}
-          olderHref={older}
-          className="border-t border-border"
-        />
-      </Card>
+      <CancelAnnouncer>
+        <Card>
+          <RequestList
+            requests={page.data?.requests ?? []}
+            error={page.error}
+            canCancel
+            empty={
+              status ? (
+                <EmptyState
+                  icon={SearchX}
+                  title={`No ${STATUS_LABELS[status].toLowerCase()} requests`}
+                  description="Try another filter."
+                />
+              ) : undefined
+            }
+          />
+          <Pager
+            of="requests"
+            newestHref={cursorText === undefined ? null : newest}
+            olderHref={older}
+            className="border-t border-border"
+          />
+        </Card>
+      </CancelAnnouncer>
     </>
   );
 }

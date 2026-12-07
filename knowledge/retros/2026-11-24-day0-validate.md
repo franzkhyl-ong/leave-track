@@ -1439,3 +1439,69 @@ table semantics; no server-only import in client code; the docs agree with the c
   1024 px check; the empty UI & UX backlog table now says "None open"; `todayISO` formats once.
 
 After the fixes: unit 735, DB 246, e2e 157 (all exit 0).
+
+## TASK-036 decisions (product owner, 2026-12-07)
+
+The owner asked whether cancelling should have been a given: yes — neither the BRD nor the PRD has
+it (US-01 is submit only), so the only way out was asking the manager to reject, which records a
+false decision. All recommended: the cancellation in its own columns (`cancelled_by`,
+`cancelled_at`), not the decision fields; four tabs kept (cancelled under All); Cancel on My
+requests only; cancelling twice succeeds; one cancelled request in the fixtures. **The BRD and
+PRD are not edited** — the owner was told the team doesn't own them — so the gap and a proposed
+"US-09" for their owners are in `docs/traceability.md` §5.
+
+## TASK-036 apply notes
+
+- **Two migrations, not one.** Postgres can't use an enum value in the transaction that adds it,
+  and each migration file is one transaction (Supabase CLI and `tests/support/test-db.ts`).
+- **A second list of action names lived in the database:** `api_rate_limits` has
+  `check (action in ('submit', 'decide'))`, so every cancel would have failed at the rate limiter.
+  Found when adding `cancel` to `API_LIMITS`; the second migration widens it, with a test.
+- `guard_decision` keeps its old error text ("decisions are final"), so the TASK-014 finality tests
+  pass untouched; it now also lets only the requester cancel, only from pending, and stamps
+  `cancelled_at` itself.
+- The My requests tabs were built from `LEAVE_STATUSES`, so the new status would have added a fifth
+  tab silently; they're an explicit list now. The paging e2e test (Pending + Approved + Rejected =
+  All) counts the visible Cancelled rows too.
+
+## TASK-036 VALIDATE (2026-12-07)
+
+- AC1–AC6 pass. Gates: lint, typecheck, format; unit 750, DB 261, e2e 163 (all exit 0).
+- **The real migration path:** the Supabase CLI (3.3.0, local stack, Postgres 17.12) applied all 13
+  migrations with `db reset` — the enum file, then the one using it — and on that database a
+  cancel worked with the time stamped by the trigger, and reversing it was refused. Rolled back.
+- Mutation check — 14 of 14 caught: anyone may cancel (trigger), a forged `cancelled_at`, a
+  changeable cancellation time, a cancellation carrying a decision, the rate limiter refusing
+  `cancel`, the lock not scoped to the requester, a retry erroring, no audit row, no row lock (the
+  race), no rate limit, body fields accepted, Cancel on the dashboard, Cancel on decided rows, and
+  (e2e) a fifth tab.
+- Browser audit (production build as `leavetrack_app`): My requests, the cancel dialog open, and HR's
+  audit report with a cancellation at 320/375/768/1024/1440, a saved theme against the device —
+  axe, CSP, no sideways scroll, 40 px targets pass (60 checks). **By eye: the dialog's text was
+  right-aligned on phones** — it inherited the phone card's right-aligned value column. Fixed in the
+  shared Dialog (`text-left`) with a test.
+- Graph: the cancel path joins the request, error and proxy communities through the route registry,
+  as planned. Backlog: #66 added (focus after a cancel); none closed. #59 is answered for cancels
+  only (a retry succeeds).
+
+## TASK-036 code review (2026-12-07)
+
+Nothing critical or high. Confirmed: the guard (finality includes the cancel fields; only the
+requester, only from pending, NULL caught by `is distinct from`; the database's own time; no
+insert can start cancelled), the migrations on a live database (idempotent `add value`, same
+constraint name, every row fits, metadata-only columns), no leak of cancelled into anything pending,
+the lock and idempotency, the API, and the docs.
+
+- **Fixed — focus after a cancel (medium, was #66):** a `CancelAnnouncer` above the list on My
+  requests says "Request cancelled: …" (a status message) and takes focus once the refreshed row has
+  lost its button. Unit and e2e assert the focus; #66 is resolved here.
+- **Fixed:** `?status=cancelled` is no filter any more (only the tabs' statuses are); a decision
+  email can only be for approved or rejected (the type and a guard — the compiler now refuses the
+  old shape); "Decided this month" and the Decided tab say `status in ('approved', 'rejected')`
+  rather than "not pending"; `TAB_STATUSES` moved below the imports.
+- **Fixed — a race test that could pass without racing:** it slept 250 ms and assumed the cancel was
+  waiting; it now polls `pg_stat_activity` until the cancel is waiting on a lock, then releases.
+- **Not changed:** the rate limit is claimed before the id and body are checked, as AGENTS.md says
+  (so a malformed request counts) — consistent with submit and decide.
+
+After the fixes: unit 750, DB 261, e2e 163 (all exit 0); 4 more mutations caught.

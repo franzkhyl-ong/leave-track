@@ -22,6 +22,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { path: '/api/jobs/prune', methods: ['GET', 'POST'], originExempt: true },
   { path: '/api/leave-requests', methods: ['GET', 'POST'] },
   { path: '/api/leave-requests/:id/decision', methods: ['POST'] },
+  { path: '/api/leave-requests/:id/cancel', methods: ['POST'] },
   { path: '/api/audit/:userId', methods: ['GET'] },
   { path: '/api/policies', methods: ['PUT'] },
   { path: '/api/staff/import', methods: ['POST'] },

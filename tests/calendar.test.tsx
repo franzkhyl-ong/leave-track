@@ -23,6 +23,7 @@ const leave = (fields: Partial<LeaveRequestView> = {}): LeaveRequestView => ({
   decidedBy: USER_IDS.daniel,
   decidedAt: '2026-11-20T01:00:00Z',
   decisionReason: null,
+  cancelledAt: null,
   isDeleted: false,
   createdAt: '2026-11-18T09:12:00Z',
   requester: { id: USER_IDS.maya, name: 'Maya Santos', email: 'maya@example.com' },

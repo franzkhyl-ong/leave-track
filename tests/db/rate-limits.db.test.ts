@@ -22,7 +22,7 @@ afterAll(async () => {
   await db?.drop();
 });
 
-async function claim(userId: string, action: 'submit' | 'decide') {
+async function claim(userId: string, action: 'submit' | 'decide' | 'cancel') {
   return claimApiRequest(userId, action, sql).then(
     () => null,
     (error: unknown) => error,
@@ -47,6 +47,19 @@ describe('per-user API limits', () => {
   it('counts each user and each action separately', async () => {
     expect(await claim(USER_IDS.liam, 'submit')).toBeNull(); // Maya's limit isn't Liam's
     expect(await claim(USER_IDS.maya, 'decide')).toBeNull(); // nor her submissions her decisions
+  });
+
+  it('limits cancelling too — the database accepts the action (TASK-036)', async () => {
+    for (let i = 0; i < API_LIMITS.cancel.limit; i += 1) {
+      expect(await claim(USER_IDS.aisha, 'cancel')).toBeNull();
+    }
+    expect((await claim(USER_IDS.aisha, 'cancel')) as AppError).toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+    await expect(
+      sql`insert into api_rate_limits (user_id, action, window_start, count)
+          values (${USER_IDS.aisha}, 'delete', now(), 1)`,
+    ).rejects.toThrow(/api_rate_limits_action_check/);
   });
 
   it('starts again in the next window', async () => {

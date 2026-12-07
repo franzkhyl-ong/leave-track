@@ -1,5 +1,6 @@
 import { CalendarPlus, ListChecks } from 'lucide-react';
 import { type ReactNode } from 'react';
+import { CancelRequest } from '@/components/leave/cancel-request';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { StatusBadge } from '@/components/leave/status-badge';
 import { Alert } from '@/components/ui/alert';
@@ -40,7 +41,9 @@ const columns: Column<LeaveRequestView>[] = [
     hideOnMobile: false,
     className: 'max-w-xs',
     cell: (row) =>
-      row.decisionReason ? (
+      row.cancelledAt ? (
+        <span className="text-fg-muted">Cancelled on {formatDate(row.cancelledAt)}</span>
+      ) : row.decisionReason ? (
         <span className="text-fg-muted">{row.decisionReason}</span>
       ) : row.decider ? (
         <span className="text-fg-muted">by {row.decider.name}</span>
@@ -56,6 +59,19 @@ const columns: Column<LeaveRequestView>[] = [
   },
 ];
 
+/** The employee's own pending requests can be cancelled (TASK-036) — on My requests only. */
+const cancelColumn: Column<LeaveRequestView> = {
+  key: 'action',
+  header: 'Action',
+  cell: (row) =>
+    row.status === 'pending' ? (
+      <CancelRequest
+        requestId={row.id}
+        summary={`${row.leaveType.name} · ${formatDateRange(row.startDate, row.endDate)}`}
+      />
+    ) : null,
+};
+
 interface RequestListProps {
   requests: LeaveRequestView[];
   isLoading?: boolean;
@@ -63,6 +79,11 @@ interface RequestListProps {
   caption?: string;
   /** Override the empty state (e.g. for a filtered view). */
   empty?: ReactNode;
+  /**
+   * Offer "Cancel request" on pending rows. My requests only: the dashboard's recent requests stay
+   * read-only, so its script budget doesn't grow (TASK-036).
+   */
+  canCancel?: boolean;
 }
 
 export function RequestList({
@@ -71,6 +92,7 @@ export function RequestList({
   error = null,
   caption = 'My leave requests',
   empty,
+  canCancel = false,
 }: RequestListProps) {
   if (error) {
     return (
@@ -112,7 +134,7 @@ export function RequestList({
   return (
     <ResponsiveTable
       caption={caption}
-      columns={columns}
+      columns={canCancel ? [...columns, cancelColumn] : columns}
       rows={requests}
       getRowKey={(row) => row.id}
     />
