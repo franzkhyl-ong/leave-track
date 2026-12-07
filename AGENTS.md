@@ -46,7 +46,8 @@ auditable, 3-year-retained decision record.
   is a keyed hash of its network address (`lib/client-key.ts`) — never store or log an IP.
 - API writes are rate-limited per user (`claimApiRequest`, `lib/data/rate-limits.ts`): call it right
   after `requireApiSession()` in any new write route; over the limit → `429 RATE_LIMITED` with
-  `Retry-After`.
+  `Retry-After`. The two downloads (the audit CSV, a request's calendar file) are limited too. A new
+  action needs a migration: `api_rate_limits` checks the action names.
 - There is no mock sign-in in any environment. Tests sign in by creating real sessions
   (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
 - Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).
@@ -62,6 +63,8 @@ auditable, 3-year-retained decision record.
    scope in the same query, current staff and the manager only — HR's queue has no team, so none.
    A request's own page (`/requests/<id>`, `getRequestDetails`, TASK-041) is visible to the requester,
    their manager, its decider and HR — in the query; anyone else gets the same "Request not found".
+   Its calendar file (`/api/leave-requests/:id/calendar`, TASK-044) reads through the same function,
+   approved requests only, and never carries the reason, an email or a decision note.
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the
    `guard_decision` trigger re-checks the decider and keeps decisions final. Production needs **at
    least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).

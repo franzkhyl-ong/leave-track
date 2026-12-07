@@ -1880,3 +1880,30 @@ stretches, so `h-full` holds; the timeline's rule geometry works with wrapped te
 - **Fixed:** the urgency rules are imported from `lib/utils/urgency` directly; the re-export from
   the client card is gone (a server component calling a function through a `'use client'` module
   would get a client reference).
+
+## TASK-044 decisions, apply and VALIDATE (2026-12-07)
+
+The owner chose both creative touches: "Add to calendar" and a next-leave countdown. Decisions:
+approved requests only (1a); your own titled "Vacation leave", someone else's "Name: Vacation
+leave" (2a); **the owner added a rate limit** where none was recommended (3b): 30 downloads an
+hour, which needed a forward-only migration adding 'calendar' to `api_rate_limits`' action check
+(as TASK-036 and TASK-037 did); the countdown on everyone's home (4a).
+
+- The file is read only through `getRequestDetails` (TASK-041's scope); unknown, someone else's,
+  deleted and not approved all get one 404 envelope. It never carries the reason, an email or the
+  decision note — calendar apps sync to third parties. `lib/export/ics.ts` is pure: DTEND is the
+  day after the last day (exclusive), TEXT is escaped, lines fold at 75 octets without splitting a
+  UTF-8 character, CRLF throughout.
+- **Axe caught a real problem** in the first e2e run: the link's accessible name ("Add Sick leave …
+  to your calendar") didn't contain its visible text ("Add to calendar"), failing WCAG 2.5.3 for
+  voice-control users. It is now "Add to calendar: Sick leave, 6 Oct – 7 Oct 2026".
+- **Mutations: 15 of 15 caught** — pending files allowed, no rate limit, scope from the wrong id,
+  a cacheable response, an inclusive DTEND, unescaped commas, over-long continuation lines, someone
+  else's event unnamed, the reason leaking; pending, deleted or the latest counted as next leave,
+  "on leave today" lost; no "tomorrow"; the link on a pending request.
+- Gates: 847 unit, 298 DB, 199 e2e (a real download on a phone, checked line by line; 404s for
+  someone else's and a pending request). Browser audit: the manager's and employee's homes and an
+  approved request at 320/768/1440, light and dark — axe, no sideways scroll, 40 px targets.
+- Not done: parsing a downloaded file with an independent iCalendar library — installing one was
+  not permitted in this environment. The unit tests check the structure; the owner's "Try it
+  yourself" imports a real file into a calendar app.

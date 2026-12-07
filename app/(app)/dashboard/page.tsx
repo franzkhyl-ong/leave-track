@@ -2,6 +2,7 @@ import { CalendarPlus, ClipboardCheck, FileClock, Hourglass, Users } from 'lucid
 import { type Metadata } from 'next';
 import Link from 'next/link';
 import { BalanceGrid } from '@/components/leave/balance-grid';
+import { NextLeave } from '@/components/leave/next-leave';
 import { OnLeaveList } from '@/components/leave/on-leave-list';
 import { RequestList } from '@/components/leave/request-list';
 import { AttentionLines } from '@/components/leave/attention-lines';
@@ -15,7 +16,7 @@ import { requireSession } from '@/lib/auth/session';
 import { getLastAccrualRun } from '@/lib/data/accrual';
 import { getOrgStats } from '@/lib/data/audit';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
-import { getMyRequests } from '@/lib/data/leave-requests';
+import { getMyNextLeave, getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
 import { isMonitoringOn } from '@/lib/monitoring/sentry';
@@ -27,9 +28,11 @@ export const metadata: Metadata = { title: 'Home' };
 export default async function DashboardPage() {
   const { user, role } = await requireSession();
   const firstName = user.name.split(' ')[0];
-  const [balances, recent] = await Promise.all([
+  const today = todayISO();
+  const [balances, recent, next] = await Promise.all([
     loadOrError(() => getBalanceSummaries(user.id), 'your balance'),
     loadOrError(() => getMyRequests(user.id, { limit: 4 }), 'your requests'),
+    loadOrError(() => getMyNextLeave(user.id, undefined, { today }), 'your next leave'),
   ]);
 
   return (
@@ -47,7 +50,12 @@ export default async function DashboardPage() {
       {role === 'manager' ? <ManagerSummary managerId={user.id} /> : null}
       {role === 'hr_admin' ? <HrSummary /> : null}
 
-      <section aria-labelledby="balances-heading" className="mt-8 first:mt-0">
+      {/* Everyone's own leave, managers and HR included (TASK-044). */}
+      <section aria-label="Your next leave" className="mt-8 first:mt-0">
+        <NextLeave next={next.data} error={next.error} />
+      </section>
+
+      <section aria-labelledby="balances-heading" className="mt-8">
         <div className="mb-3 flex items-center justify-between gap-4">
           <h2 id="balances-heading" className="text-lg font-semibold text-fg">
             My balance

@@ -152,6 +152,12 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
 - A request's history is a timeline (TASK-043): a round icon per step on a vertical rule
   (`primary` / `approved` / `rejected` / neutral `-subtle` pairs, `aria-hidden`), the action and
   who in words, the PHT time — still an `<ol>`, oldest first.
+- An approved request's page offers "Add to calendar" (TASK-044): a plain `<a download>` styled as a
+  secondary button (not `next/link`, which would prefetch the file), named "Add to calendar: <type>
+  leave, <dates>" so the spoken name starts with the visible words (WCAG 2.5.3).
+- Everyone's home starts their own part with `NextLeave` (TASK-044): a palm-tree icon on
+  `approved-subtle`, "Your next leave" or "You're on leave today", the type and dates, and "in N
+  days" / "tomorrow" / "back on …" in Philippine days; the card opens the request.
 - Grids: balance cards 1 → 2 (`sm`) → 3 (`lg`); HR stat tiles 2 → 4 (`lg`).
 
 ## Iconography
