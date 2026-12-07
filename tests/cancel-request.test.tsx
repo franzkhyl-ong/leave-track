@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CancelAnnouncer } from '@/components/leave/cancel-announcer';
 import { RequestList } from '@/components/leave/request-list';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveRequestView } from '@/lib/types/domain';
@@ -108,12 +109,20 @@ describe('Cancel request (TASK-036)', () => {
       success: true,
       data: { requestId: pending.id, status: 'cancelled', cancelledAt: '2026-12-07T02:00:00Z' },
     });
-    render(<RequestList requests={[pending]} canCancel />);
+    render(
+      <CancelAnnouncer>
+        <RequestList requests={[pending]} canCancel />
+      </CancelAnnouncer>,
+    );
     fireEvent.click(cancelButtons()[0]!);
     const dialog = screen.getByRole('dialog', { name: 'Cancel this request?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    // The button is about to disappear: the result is said, and focus waits on it (#66).
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Request cancelled: Vacation · 21 Dec – 24 Dec 2026');
+    await waitFor(() => expect(status.closest('[tabindex="-1"]')).toHaveFocus());
     expect(fetchMock).toHaveBeenCalledWith(`/api/leave-requests/${pending.id}/cancel`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

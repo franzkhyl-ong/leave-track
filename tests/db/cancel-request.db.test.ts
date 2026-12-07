@@ -66,6 +66,18 @@ const storedBalances = (userId: string) =>
     select leave_type_id as "leaveTypeId", balance::text as balance
       from leave_balances where user_id = ${userId} order by leave_type_id`;
 
+/** Until another session of this test database is waiting on a lock (5 s at most). */
+async function waitUntilBlockedOnLock() {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const [row] = await sql<[{ waiting: number }]>`
+      select count(*)::int as waiting from pg_stat_activity
+       where datname = current_database() and wait_event_type = 'Lock'`;
+    if (row.waiting > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('The cancel never waited on the row lock');
+}
+
 async function expectAppError(promise: Promise<unknown>, code: string) {
   const error = await promise.then(
     () => null,
@@ -166,7 +178,9 @@ describe('cancelLeaveRequest (TASK-036)', () => {
     await locked;
 
     const contender = cancelLeaveRequest(USER_IDS.hannah, id, sql);
-    await new Promise((resolve) => setTimeout(resolve, 250)); // let it reach the lock
+    // Proof it really waits on the lock (a fixed sleep could let it read the committed row and
+    // pass without ever blocking — code review).
+    await waitUntilBlockedOnLock();
     release();
     await holder;
 
@@ -177,7 +191,7 @@ describe('cancelLeaveRequest (TASK-036)', () => {
     expect(await storedBalances(USER_IDS.hannah)).toEqual(balances);
   });
 
-  it('…and an approval racing a cancel gets 409 the other way round', async () => {
+  it('…and an approval after a cancel gets 409', async () => {
     const id = await submit(USER_IDS.tomas, { startDate: '2027-07-12', endDate: '2027-07-12' });
     await cancelLeaveRequest(USER_IDS.tomas, id, sql);
     await expectAppError(

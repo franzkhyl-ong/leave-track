@@ -58,7 +58,7 @@ export async function getTeamRequests(
   const scope =
     view === 'pending'
       ? sql`${pendingScope(sql, approver)} and r.status = 'pending'`
-      : sql`r.decided_by = ${approver.id} and r.status <> 'pending'`;
+      : sql`r.decided_by = ${approver.id} and r.status in ('approved', 'rejected')`;
 
   // The requester's balance for the request's own leave type (US-08), so the approver
   // sees a shortfall before approving (over-balance approvals are allowed).

@@ -644,6 +644,10 @@ test.describe('cancelling a pending request (TASK-036)', () => {
 
     await dialog.getByRole('button', { name: 'Cancel request' }).tap();
     await expect(dialog).toBeHidden();
+    // The result is said, and keyboard focus waits on it, not at the top of the page (#66).
+    await expect(page.locator(':focus')).toContainText(
+      `Request cancelled: Unpaid · ${day} Jun 2027`,
+    );
     // Gone from Pending…
     await expect(page.getByRole('button', { name: label })).toHaveCount(0);
     // …kept under All, as Cancelled (never deleted).

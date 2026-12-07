@@ -58,9 +58,7 @@ Last updated: 2026-12-07 (TASK-036). Next: #67.
 
 ## UI & UX
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                                     | From     |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| #66 | **Focus after cancelling a request.** On success the page refreshes and the row's "Cancel request" button is gone, so the dialog has nowhere to return focus and a keyboard or screen-reader user lands at the top of the page with no announcement. Move focus to the list (or a "Request cancelled" status message) after the refresh. | TASK-036 |
+None open (#64 resolved by TASK-035, #66 by TASK-036).
 
 ## Decisions pending
 
@@ -76,6 +74,7 @@ Last updated: 2026-12-07 (TASK-036). Next: #67.
 
 | ID    | Item                                                                                                                                                                                                                | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| #66   | After a cancel, a "Request cancelled" status message above the list takes focus (the row's button is gone after the refresh) — said, and the keyboard keeps its place                                               | TASK-036 review       |
 | #64   | Status tabs and Sign out are 40 px at every width (`lg:h-8` dropped), so an iPad in landscape (1024 px, touch) gets full-size targets; guarded by an e2e check at 1024 px                                           | TASK-035              |
 | #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog                                                     | TASK-026              |
 | #4    | Automated UI regression: every page as each role sees it, at 768 and 1280 px, light and dark — axe, no sideways scroll, no CSP violation, 40 px targets at tablet width (`e2e/pages.spec.ts`), plus the phone suite | TASK-033              |

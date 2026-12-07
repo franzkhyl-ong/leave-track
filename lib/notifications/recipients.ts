@@ -35,7 +35,8 @@ export interface SubmittedNotice {
 
 export interface DecidedNotice {
   request: RequestFacts;
-  status: Exclude<LeaveStatus, 'pending'>;
+  /** Only a decision is emailed — never a cancellation (TASK-036). */
+  status: 'approved' | 'rejected';
   deciderName: string;
   decisionReason: string | null;
   to: Recipient;
@@ -107,7 +108,8 @@ export async function decidedNotice(
   sql: postgres.Sql = getDb(),
 ): Promise<DecidedNotice | null> {
   const row = await facts(sql, requestId);
-  if (!row || row.status === 'pending' || !row.requesterActive || !row.deciderName) return null;
+  if (!row || !row.requesterActive || !row.deciderName) return null;
+  if (row.status !== 'approved' && row.status !== 'rejected') return null; // pending, cancelled
   return {
     request: requestFacts(row),
     status: row.status,

@@ -168,7 +168,7 @@ export async function getOrgStats(
       (select count(*) from leave_requests
         where status = 'pending' and not is_deleted)::int as pending,
       (select count(*) from leave_requests, month
-        where status <> 'pending'
+        where status in ('approved', 'rejected')
           and not is_deleted
           and decided_at >= month.start at time zone 'UTC'
           and decided_at < (month.start + interval '1 month') at time zone 'UTC')::int

@@ -3,6 +3,7 @@
 import { Ban } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useAnnounceCancel } from '@/components/leave/cancel-announcer';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -53,6 +54,7 @@ interface CancelRequestProps {
  */
 export function CancelRequest({ requestId, summary }: CancelRequestProps) {
   const router = useRouter();
+  const announce = useAnnounceCancel();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +69,8 @@ export function CancelRequest({ requestId, summary }: CancelRequestProps) {
       return;
     }
     setOpen(false);
+    // The button goes away with the refresh: say what happened, and keep the user's place (#66).
+    announce?.(`Request cancelled: ${summary}. It stays in your requests, under All.`);
     router.refresh();
   }
 

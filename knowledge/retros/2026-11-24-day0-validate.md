@@ -1483,3 +1483,25 @@ PRD are not edited** — the owner was told the team doesn't own them — so the
 - Graph: the cancel path joins the request, error and proxy communities through the route registry,
   as planned. Backlog: #66 added (focus after a cancel); none closed. #59 is answered for cancels
   only (a retry succeeds).
+
+## TASK-036 code review (2026-12-07)
+
+Nothing critical or high. Confirmed: the guard (finality includes the cancel fields; only the
+requester, only from pending, NULL caught by `is distinct from`; the database's own time; no
+insert can start cancelled), the migrations on a live database (idempotent `add value`, same
+constraint name, every row fits, metadata-only columns), no leak of cancelled into anything pending,
+the lock and idempotency, the API, and the docs.
+
+- **Fixed — focus after a cancel (medium, was #66):** a `CancelAnnouncer` above the list on My
+  requests says "Request cancelled: …" (a status message) and takes focus once the refreshed row has
+  lost its button. Unit and e2e assert the focus; #66 is resolved here.
+- **Fixed:** `?status=cancelled` is no filter any more (only the tabs' statuses are); a decision
+  email can only be for approved or rejected (the type and a guard — the compiler now refuses the
+  old shape); "Decided this month" and the Decided tab say `status in ('approved', 'rejected')`
+  rather than "not pending"; `TAB_STATUSES` moved below the imports.
+- **Fixed — a race test that could pass without racing:** it slept 250 ms and assumed the cancel was
+  waiting; it now polls `pg_stat_activity` until the cancel is waiting on a lock, then releases.
+- **Not changed:** the rate limit is claimed before the id and body are checked, as AGENTS.md says
+  (so a malformed request counts) — consistent with submit and decide.
+
+After the fixes: unit 750, DB 261, e2e 163 (all exit 0); 4 more mutations caught.
