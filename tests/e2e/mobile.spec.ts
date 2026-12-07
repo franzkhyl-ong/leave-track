@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
 import { todayISO } from '@/lib/utils/dates';
@@ -662,5 +663,28 @@ test.describe('cancelling a pending request (TASK-036)', () => {
         .first(),
     ).toBeVisible();
     await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe('audit report export (TASK-037)', () => {
+  test('HR downloads the report as CSV on a phone: BOM, header, Philippine times', async ({
+    page,
+  }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/audit?from=2026-01-01');
+    const link = page.getByRole('link', { name: /^Download CSV/ });
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), link.tap()]);
+    expect(download.suggestedFilename()).toMatch(
+      /^leavetrack-audit_2026-01-01_to_\d{4}-\d{2}-\d{2}\.csv$/,
+    );
+    const bytes = await readFile((await download.path())!);
+    expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lines = bytes.subarray(3).toString('utf8').split('\r\n').filter(Boolean);
+    expect(lines[0]).toMatch(/^"Occurred at \(PHT, UTC\+08:00\)","Action","By"/);
+    expect(lines.length).toBeGreaterThan(10);
+    expect(lines[1]).toMatch(/^"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00",/);
   });
 });

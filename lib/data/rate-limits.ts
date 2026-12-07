@@ -18,6 +18,8 @@ export const API_LIMITS = {
   decide: { limit: 120, windowMinutes: 10 },
   /** Cancelling your own pending requests (TASK-036): as many as you could submit. */
   cancel: { limit: 20, windowMinutes: 60 },
+  /** HR's audit CSV export (TASK-037): it reads every matching audit row. */
+  export: { limit: 10, windowMinutes: 60 },
 } as const;
 
 export type ApiAction = keyof typeof API_LIMITS;

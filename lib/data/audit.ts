@@ -61,46 +61,60 @@ function filters(sql: postgres.Sql, query: AuditQuery) {
     ${query.to ? sql`and a.occurred_at < (${query.to}::date + 1)::timestamp at time zone ${APP_TIME_ZONE}` : sql``}`;
 }
 
+/**
+ * The report's rows, newest first, `limit + 1` of them from `cursor` on (the extra row says
+ * whether there is more). One SELECT for the screen, the per-employee API and the CSV export, so
+ * the file and the screen can't disagree (TASK-037).
+ */
+function selectAuditEntries(
+  sql: postgres.Sql,
+  query: AuditQuery,
+  { cursor, limit, withCount }: { cursor?: Cursor; limit: number; withCount: boolean },
+) {
+  return sql<AuditRow[]>`
+    select
+      a.id,
+      a.leave_request_id as "leaveRequestId",
+      a.actor_id as "actorId",
+      a.action,
+      a.occurred_at as "occurredAt",
+      to_char(a.occurred_at at time zone 'UTC', ${CURSOR_AT_FORMAT}) as "occurredAtExact",
+      actor.name as "actorName",
+      actor.role as "actorRole",
+      e.id as "employeeId",
+      e.name as "employeeName",
+      r.start_date::text as "startDate",
+      r.end_date::text as "endDate",
+      r.status,
+      r.decided_by as "decidedBy",
+      r.decided_at as "decidedAt",
+      d.name as "deciderName",
+      lt.id as "leaveTypeId",
+      lt.name as "leaveTypeName",
+      lt.tracks_balance as "tracksBalance",
+      -- Window functions run before LIMIT: the matches from this page to the end. The export
+      -- skips it: recounting the rest on every batch would make a large export quadratic.
+      ${withCount ? sql`count(*) over ()::int` : sql`0`} as remaining
+    from audit_log a
+    join leave_requests r on r.id = a.leave_request_id
+    join users e on e.id = r.user_id
+    join users actor on actor.id = a.actor_id
+    join leave_types lt on lt.id = r.leave_type_id
+    left join users d on d.id = r.decided_by
+    where not r.is_deleted
+      ${filters(sql, query)}
+      ${cursor ? sql`and (a.occurred_at, a.id) < (${cursor.at}::text::timestamptz, ${cursor.id}::uuid)` : sql``}
+    order by a.occurred_at desc, a.id desc
+    limit ${limit + 1}`;
+}
+
 export async function getAuditReport(
   query: AuditQuery,
   { limit = AUDIT_PAGE_SIZE, cursor }: { limit?: number; cursor?: Cursor } = {},
   sql: postgres.Sql = getDb(),
 ): Promise<AuditReport> {
   const [rows, [deleted], [all]] = await Promise.all([
-    sql<AuditRow[]>`
-      select
-        a.id,
-        a.leave_request_id as "leaveRequestId",
-        a.actor_id as "actorId",
-        a.action,
-        a.occurred_at as "occurredAt",
-        to_char(a.occurred_at at time zone 'UTC', ${CURSOR_AT_FORMAT}) as "occurredAtExact",
-        actor.name as "actorName",
-        actor.role as "actorRole",
-        e.id as "employeeId",
-        e.name as "employeeName",
-        r.start_date::text as "startDate",
-        r.end_date::text as "endDate",
-        r.status,
-        r.decided_by as "decidedBy",
-        r.decided_at as "decidedAt",
-        d.name as "deciderName",
-        lt.id as "leaveTypeId",
-        lt.name as "leaveTypeName",
-        lt.tracks_balance as "tracksBalance",
-        -- Window functions run before LIMIT: the matches from this page to the end.
-        count(*) over ()::int as remaining
-      from audit_log a
-      join leave_requests r on r.id = a.leave_request_id
-      join users e on e.id = r.user_id
-      join users actor on actor.id = a.actor_id
-      join leave_types lt on lt.id = r.leave_type_id
-      left join users d on d.id = r.decided_by
-      where not r.is_deleted
-        ${filters(sql, query)}
-        ${cursor ? sql`and (a.occurred_at, a.id) < (${cursor.at}::text::timestamptz, ${cursor.id}::uuid)` : sql``}
-      order by a.occurred_at desc, a.id desc
-      limit ${limit + 1}`,
+    selectAuditEntries(sql, query, { cursor, limit, withCount: true }),
     sql<[{ count: number }]>`
       select count(distinct r.id)::int as count
       from audit_log a
@@ -131,6 +145,35 @@ export async function getAuditReport(
     nextCursor: page.nextCursor,
     retainedDeleted: deleted.count,
   };
+}
+
+/** Rows per batch for the CSV export: memory stays flat at any size (TASK-037 AC4). */
+export const AUDIT_EXPORT_BATCH_SIZE = 500;
+
+/**
+ * Every entry the report would show for `query` — same filters, same order, soft-deleted
+ * requests left out — a batch at a time, walking the report's keyset cursor (TASK-024). Each
+ * batch is its own query, so no server-side cursor pins a pooled connection. Nothing is loaded
+ * whole; an empty result yields nothing.
+ */
+export async function* auditEntriesInBatches(
+  query: AuditQuery,
+  { batchSize = AUDIT_EXPORT_BATCH_SIZE }: { batchSize?: number } = {},
+  sql: postgres.Sql = getDb(),
+): AsyncGenerator<AuditEntryView[]> {
+  let cursor: Cursor | undefined;
+  for (;;) {
+    const rows = await selectAuditEntries(sql, query, {
+      cursor,
+      limit: batchSize,
+      withCount: false,
+    });
+    const batch = rows.slice(0, batchSize);
+    const last = batch.at(-1);
+    if (last) yield batch.map(toAuditEntry);
+    if (rows.length <= batchSize || !last) return;
+    cursor = { at: last.occurredAtExact, id: last.id };
+  }
 }
 
 function toAuditEntry(row: AuditRow): AuditEntryView {

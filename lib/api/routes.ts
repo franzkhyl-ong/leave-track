@@ -23,6 +23,8 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { path: '/api/leave-requests', methods: ['GET', 'POST'] },
   { path: '/api/leave-requests/:id/decision', methods: ['POST'] },
   { path: '/api/leave-requests/:id/cancel', methods: ['POST'] },
+  // Before ':userId': the first pattern that matches wins (TASK-037).
+  { path: '/api/audit/export', methods: ['GET'] },
   { path: '/api/audit/:userId', methods: ['GET'] },
   { path: '/api/policies', methods: ['PUT'] },
   { path: '/api/staff/import', methods: ['POST'] },
