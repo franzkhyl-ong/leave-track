@@ -1866,3 +1866,17 @@ cards and by the SQL counts (3a); a vertical timeline with round icons (4a).
   its grid cell (`h-full`, the article a flex column) and the buttons sit at the bottom
   (`mt-auto`). Measured in the production build: every row's cards are the same height and their
   Approve buttons share a bottom edge at 1280 and 1440; phones (one column) unchanged; axe clean.
+
+## TASK-043 code review (2026-12-07)
+
+Nothing critical, high or medium (read-only review). Confirmed: `countAttention` and the cards
+compute waiting and starting identically, through the same scope (HR's own request never counted);
+the type-only import of `TeamSummary` is erased and unreachable from client code; the grid cell
+stretches, so `h-full` holds; the timeline's rule geometry works with wrapped text at 320px.
+
+- **Fixed:** the tile said "N start soon" while counting requests already started; it now says
+  "N start by tomorrow", true of both.
+- **Fixed:** the dashboard reads Manila's today once, for both the week and the counts.
+- **Fixed:** the urgency rules are imported from `lib/utils/urgency` directly; the re-export from
+  the client card is gone (a server component calling a function through a `'use client'` module
+  would get a client reference).

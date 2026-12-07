@@ -20,9 +20,6 @@ import { urgencyLabels } from '@/lib/utils/urgency';
 
 export type DecisionResult = { ok: true } | { ok: false; error: string };
 
-// One definition with the dashboard's counts (TASK-043); re-exported for existing imports.
-export { urgencyLabels, WAITING_FLAG_DAYS } from '@/lib/utils/urgency';
-
 export interface ApprovalCardProps {
   /** `balance`: the requester's balance for this leave type (TeamRequestView); `null` = untracked. */
   request: LeaveRequestView & { balance?: number | null } & Partial<

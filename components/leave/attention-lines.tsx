@@ -17,7 +17,8 @@ export function AttentionLines({
     summary.soonCount > 0
       ? {
           icon: CalendarClock,
-          text: `${summary.soonCount} ${summary.soonCount === 1 ? 'starts' : 'start'} soon`,
+          // Includes requests already started — "by tomorrow" is true of both (code review).
+          text: `${summary.soonCount} ${summary.soonCount === 1 ? 'starts' : 'start'} by tomorrow`,
         }
       : null,
   ].filter((line) => line !== null);

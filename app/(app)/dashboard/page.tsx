@@ -87,10 +87,11 @@ export default async function DashboardPage() {
 }
 
 async function ManagerSummary({ managerId }: { managerId: string }) {
-  const summary = await loadOrError(
-    () => getTeamSummary(managerId, weekOf(todayISO())),
-    'your team summary',
-  );
+  const summary = await loadOrError(() => {
+    // One clock read, so the week and the counts can't straddle Manila midnight.
+    const today = todayISO();
+    return getTeamSummary(managerId, weekOf(today), undefined, { today });
+  }, 'your team summary');
 
   return (
     <section aria-labelledby="team-heading" className="mb-8">
