@@ -19,7 +19,7 @@ import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
 import { isMonitoringOn } from '@/lib/monitoring/sentry';
 import { type OrgStats } from '@/lib/types/domain';
-import { todayISO, weekOf } from '@/lib/utils/dates';
+import { monthSoFar, todayISO, weekOf } from '@/lib/utils/dates';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -171,10 +171,10 @@ async function HrSummary() {
   );
 }
 
-/** The audit report for this calendar month so far (UTC) — what "Decided this month" counts. */
-function thisMonthAuditHref(now = new Date()): string {
-  const today = now.toISOString().slice(0, 10);
-  return `/audit?from=${today.slice(0, 8)}01&to=${today}`;
+/** The audit report for this month so far (Manila's) — what "Decided this month" counts. */
+function thisMonthAuditHref(): string {
+  const { from, to } = monthSoFar(todayISO());
+  return `/audit?from=${from}&to=${to}`;
 }
 
 function OrgTiles({ stats }: { stats: OrgStats }) {

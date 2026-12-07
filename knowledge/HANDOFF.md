@@ -63,7 +63,8 @@ TASK-033 (PRs #13 and #15–#21). See the table below.
 | TASK-033     | EPIC-3: every page checked at tablet and desktop widths, light and dark (axe) in CI; the app built once in CI. **AC3 "CI no slower" not met** (+~20 s, 146 s a run) — measured, reported, and the coverage chosen over it (#63) | PR #21                                     |
 | TASK-034     | EPIC-4: the company palette (logo-blue buttons with midnight text, links `#0073A8`, midnight dark mode) and a light / dark / match-my-device toggle — a cookie the server renders, no script                                    | PR #22                                     |
 | TASK-035     | EPIC-4: a manager's team calendar — a month of direct reports' approved and pending leave (grid from 768 px, day list on phones), scoped in SQL; Philippine "today"; #64 (40 px controls at 1024 px)                            | PR #23                                     |
-| TASK-036     | EPIC-4: employees cancel their own pending requests — a `cancelled` status with its own audit row, never a delete; only the requester, only from pending (DB trigger); out of the queue and pending days                        | PR (after #23)                             |
+| TASK-036     | EPIC-4: employees cancel their own pending requests — a `cancelled` status with its own audit row, never a delete; only the requester, only from pending (DB trigger); out of the queue and pending days                        | PR #24                                     |
+| TASK-038     | EPIC-4: Philippine time everywhere — times shown as PHT, a moment's day in Manila, the audit report's day filters and "Decided this month" in Asia/Manila; storage, cursors, cron and the accrual month stay UTC                | PR (after #24)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -144,7 +145,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-036): 750 unit, 261 DB and 163 e2e tests.
+  Last counts (TASK-038): 754 unit, 262 DB and 163 e2e tests.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.

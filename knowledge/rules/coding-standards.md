@@ -116,9 +116,12 @@ if (rows.length === 0)
   second copy of the columns.
 - Audit reports read soft-deleted-excluded rows; nothing ever purges. The report (`lib/data/audit.ts`)
   counts the excluded ones separately (`retainedDeleted`) so HR can see they still exist.
-- Date filters are UTC calendar days, both ends included:
-  `occurred_at >= ($from::date)::timestamp at time zone 'UTC'` and
-  `occurred_at < ($to::date + 1)::timestamp at time zone 'UTC'` — index-friendly, no casts on the column.
+- Date filters are Philippine calendar days (`APP_TIME_ZONE`, TASK-038), both ends included:
+  `occurred_at >= ($from::date)::timestamp at time zone $zone` and
+  `occurred_at < ($to::date + 1)::timestamp at time zone $zone`, the zone passed as a parameter —
+  index-friendly, no casts on the column. "This month" is Manila's month the same way.
+- Times people see are Philippine time: `formatDateTime` ("… PHT") and `formatDate` (a moment's
+  Manila day; a calendar date as it is). Storage, page cursors, cron and the accrual period stay UTC.
 - Unbounded lists are **paged with a keyset cursor** (TASK-024, `lib/validation/pagination.ts`):
   `order by t desc, id desc limit n + 1` with `and (t, id) < (cursor.at, cursor.id)` on later pages,
   `toPage()` to split off the extra row, and the cursor's timestamp from SQL

@@ -4,6 +4,7 @@ import { getAuditReport, getOrgStats } from '@/lib/data/audit';
 import { getPolicyTable } from '@/lib/data/policies';
 import { getEmployee, listEmployees } from '@/lib/data/users';
 import { auditLog, LEAVE_TYPE_IDS, leaveRequests, USER_IDS, users } from '@/lib/mock/fixtures';
+import { todayISO } from '@/lib/utils/dates';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
 import { decodeCursor } from '@/lib/validation/pagination';
 
@@ -19,6 +20,8 @@ let sql: postgres.Sql;
 
 const activeRequests = leaveRequests.filter((request) => !request.isDeleted);
 const deletedRequest = leaveRequests.find((request) => request.isDeleted)!;
+/** The Manila calendar day a stored moment falls on (TASK-038). */
+const manilaDay = (moment: string) => todayISO(new Date(moment));
 
 beforeAll(async () => {
   db = await createTestDatabase();
@@ -133,16 +136,18 @@ describe('AC2 — soft-deleted requests are left out, never purged', () => {
   });
 });
 
-describe('filters — UTC calendar days, both ends included', () => {
-  it('includes 23:59:59 UTC on the `to` day and excludes midnight after it', async () => {
+describe('filters — Philippine calendar days, both ends included (TASK-038)', () => {
+  it('includes 23:59:59 in Manila on the `to` day and excludes Manila midnight after it', async () => {
     const late = await requestWithHistory(
       USER_IDS.grace,
-      [{ action: 'submitted', at: '2027-01-10T23:59:59Z', actorId: USER_IDS.grace }],
+      // 23:59:59 on 10 Jan in Manila (UTC+8).
+      [{ action: 'submitted', at: '2027-01-10T15:59:59Z', actorId: USER_IDS.grace }],
       { startDate: '2027-02-01' },
     );
     const nextDay = await requestWithHistory(
       USER_IDS.grace,
-      [{ action: 'submitted', at: '2027-01-11T00:00:00Z', actorId: USER_IDS.grace }],
+      // 00:00 on 11 Jan in Manila — still 10 Jan in UTC.
+      [{ action: 'submitted', at: '2027-01-10T16:00:00Z', actorId: USER_IDS.grace }],
       { startDate: '2027-02-02' },
     );
     const ids = async (query: { from?: string; to?: string }) =>
@@ -161,12 +166,30 @@ describe('filters — UTC calendar days, both ends included', () => {
     expect(await ids({ from: '2027-01-10', to: '2027-01-10' })).toEqual([late]);
   });
 
+  it('AC2: a decision at 07:00 on the 1st in Manila is on the 1st, though UTC says the 31st', async () => {
+    const early = await requestWithHistory(
+      USER_IDS.grace,
+      [
+        { action: 'submitted', at: '2027-03-20T02:00:00Z', actorId: USER_IDS.grace },
+        { action: 'approved', at: '2027-03-31T23:00:00Z', actorId: USER_IDS.sofia },
+      ],
+      { startDate: '2027-04-12' },
+    );
+    const actions = async (query: { from?: string; to?: string }) =>
+      (await getAuditReport({ userId: USER_IDS.grace, ...query }, {}, sql)).entries
+        .filter((entry) => entry.leaveRequestId === early)
+        .map((entry) => entry.action);
+    expect(await actions({ from: '2027-04-01', to: '2027-04-01' })).toEqual(['approved']);
+    expect(await actions({ from: '2027-03-31', to: '2027-03-31' })).toEqual([]);
+    expect(await actions({ from: '2027-04-01', to: '2027-04-30' })).toEqual(['approved']);
+  });
+
   it('across all employees, a date range keeps every matching entry', async () => {
     const report = await getAuditReport({ from: '2026-11-01', to: '2026-11-30' }, {}, sql);
     const expected = auditLog.filter(
       (entry) =>
-        entry.occurredAt >= '2026-11-01' &&
-        entry.occurredAt < '2026-12-01' &&
+        manilaDay(entry.occurredAt) >= '2026-11-01' &&
+        manilaDay(entry.occurredAt) <= '2026-11-30' &&
         entry.leaveRequestId !== deletedRequest.id,
     );
     expect(report.total).toBe(expected.length);
@@ -271,8 +294,9 @@ describe('getOrgStats — the HR dashboard panel (#27)', () => {
         (select count(*) from leave_requests where status = 'pending' and not is_deleted)::int
           as pending,
         (select count(*) from leave_requests
-          where status <> 'pending' and not is_deleted
-            and decided_at >= '2026-11-01T00:00:00Z' and decided_at < '2026-12-01T00:00:00Z')::int
+          where status in ('approved', 'rejected') and not is_deleted
+            -- November in Manila: 1 Nov 00:00 to 1 Dec 00:00 at UTC+8.
+            and decided_at >= '2026-10-31T16:00:00Z' and decided_at < '2026-11-30T16:00:00Z')::int
           as decided,
         (select count(*) from audit_log a join leave_requests r on r.id = a.leave_request_id
           where not r.is_deleted)::int as audit`;
@@ -289,11 +313,35 @@ describe('getOrgStats — the HR dashboard panel (#27)', () => {
     expect(stats.auditEntries).toBe((await getAuditReport({}, {}, sql)).total);
   });
 
-  it('uses the UTC month of `now`', async () => {
+  it('AC3: uses the Manila month of `now` — a decision at 01:00 on 1 Nov there is November’s', async () => {
     // Seeded decisions: 2 Jul, 21 Sep, 8 Oct, 2 Nov and 23 Nov 2026 (plus rows added above).
-    const october = await getOrgStats(new Date('2026-10-15T00:00:00Z'), sql);
-    expect(october.decidedThisMonth).toBe(
-      activeRequests.filter((request) => request.decidedAt?.startsWith('2026-10')).length,
+    const before = {
+      october: (await getOrgStats(new Date('2026-10-15T00:00:00Z'), sql)).decidedThisMonth,
+      november: (await getOrgStats(new Date('2026-11-15T00:00:00Z'), sql)).decidedThisMonth,
+    };
+    expect(before.october).toBe(
+      activeRequests.filter(
+        (request) => request.decidedAt && manilaDay(request.decidedAt).startsWith('2026-10'),
+      ).length,
+    );
+    // 31 Oct 17:00 UTC is 1 Nov 01:00 in Manila.
+    await requestWithHistory(
+      USER_IDS.grace,
+      [
+        { action: 'submitted', at: '2026-10-30T02:00:00Z', actorId: USER_IDS.grace },
+        { action: 'approved', at: '2026-10-31T17:00:00Z', actorId: USER_IDS.sofia },
+      ],
+      { startDate: '2027-05-10' },
+    );
+    expect((await getOrgStats(new Date('2026-10-15T00:00:00Z'), sql)).decidedThisMonth).toBe(
+      before.october,
+    );
+    expect((await getOrgStats(new Date('2026-11-15T00:00:00Z'), sql)).decidedThisMonth).toBe(
+      before.november + 1,
+    );
+    // "Now" just after Manila midnight on 1 Nov (still 31 Oct in UTC) is already November.
+    expect((await getOrgStats(new Date('2026-10-31T16:30:00Z'), sql)).decidedThisMonth).toBe(
+      before.november + 1,
     );
   });
 });

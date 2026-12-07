@@ -1505,3 +1505,36 @@ the lock and idempotency, the API, and the docs.
   (so a malformed request counts) — consistent with submit and decide.
 
 After the fixes: unit 750, DB 261, e2e 163 (all exit 0); 4 more mutations caught.
+
+## TASK-038 decisions (product owner, 2026-12-07)
+
+All recommended: every clock time says PHT; the audit page and its API both use Manila days (and
+TASK-037's export inherits them); TASK-037's AC3 now says Philippine time, so the file matches the
+screen. The owner's question in TASK-035 started this: "all our dates and times should be based on
+Manila time, right?" — yes for what people see and the days they filter by; no for storage,
+cursors, cron and the accrual month.
+
+## TASK-038 apply notes
+
+- `formatDateTime` shows Manila time with "PHT"; `formatDate` gives a moment its Manila day and
+  leaves a calendar date (leave dates, the accrual period) as it is. Emails needed nothing: they
+  show only leave dates.
+- The audit filters and "Decided this month" use `at time zone $zone` with `APP_TIME_ZONE` as a
+  parameter. Page cursors stay `at time zone 'UTC'` microsecond strings.
+- The "Decided this month" link was built in the dashboard page, where only e2e could check it —
+  and that check can't tell UTC from Manila outside 00:00–08:00 Manila. It moved into
+  `monthSoFar(today)` with a unit test at the boundary (validate).
+
+## TASK-038 VALIDATE (2026-12-07)
+
+- AC1–AC4 pass. Gates: lint, typecheck, format; unit 754, DB 262, e2e 163 (all exit 0).
+- Mutation check — 9 of 9 caught: clock times back in UTC, no zone label, a moment's day in UTC,
+  the month-so-far wrong, the audit `from` and `to` in UTC, this month and its boundaries in UTC,
+  and (AC4) the page cursor moved to Manila (three paging tests fail).
+- Index: `EXPLAIN` of the Manila filter on the e2e database turns 1–30 Nov in Manila into
+  `2026-10-31 16:00 UTC … 2026-11-30 16:00 UTC` and uses `audit_log_occurred_at_idx`.
+- Production build: the audit report, the HR home (Monitoring card), Leave policies and My requests
+  at 375 and 1440 show no "UTC" and do show "PHT" where there are times; axe and no sideways scroll
+  pass. Screenshots checked by eye.
+- Graph: the new symbols stay in the dates, audit and dashboard communities. Backlog: none added or
+  closed.

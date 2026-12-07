@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
-import { countLeaveDays, formatDateRange } from '@/lib/utils/dates';
+import { LAST_ACCRUAL_AT, LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
+import {
+  countLeaveDays,
+  formatDate,
+  formatDateRange,
+  formatDateTime,
+  monthSoFar,
+  todayISO,
+} from '@/lib/utils/dates';
 import { auditQuerySchema } from '@/lib/validation/audit';
 import { leaveRequestSchema, MAX_REQUEST_DAYS } from '@/lib/validation/leave-request';
 
@@ -99,6 +106,37 @@ describe('formatDateRange', () => {
   it('collapses same-day ranges and shares the year', () => {
     expect(formatDateRange('2026-12-01', '2026-12-01')).toBe('1 Dec 2026');
     expect(formatDateRange('2026-12-21', '2026-12-24')).toBe('21 Dec – 24 Dec 2026');
+  });
+});
+
+describe('Philippine time (TASK-038)', () => {
+  it('shows a moment in Manila, labelled PHT (AC1)', () => {
+    expect(formatDateTime('2026-11-25T23:30:00Z')).toBe('26 Nov 2026, 07:30 PHT');
+    expect(formatDateTime('2026-11-25T15:59:00Z')).toBe('25 Nov 2026, 23:59 PHT');
+  });
+
+  it('gives a moment its Manila day — 23:30 UTC on the 25th is the 26th there', () => {
+    expect(formatDate('2026-11-25T23:30:00Z')).toBe('26 Nov 2026');
+    expect(formatDate('2026-11-25T15:59:59Z')).toBe('25 Nov 2026');
+  });
+
+  it('opens "Decided this month" on Manila’s month, even while UTC is still in the last one (AC3)', () => {
+    // 00:30 on 1 Dec in Manila is 16:30 on 30 Nov in UTC.
+    expect(monthSoFar(todayISO(new Date('2026-11-30T16:30:00Z')))).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-01',
+    });
+    expect(monthSoFar(todayISO(new Date('2026-11-30T15:30:00Z')))).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+    });
+  });
+
+  it('never shifts a calendar date: leave dates and the accrual "as of" day (AC4)', () => {
+    expect(formatDate('2026-11-25')).toBe('25 Nov 2026');
+    expect(formatDateRange('2026-12-31', '2027-01-01')).toBe('31 Dec 2026 – 1 Jan 2027');
+    // The seeded accrual ran at 02:00 UTC on the 1st — 10:00 on the 1st in Manila: the same day.
+    expect(formatDate(LAST_ACCRUAL_AT)).toBe('1 Nov 2026');
   });
 });
 

@@ -12,7 +12,7 @@ import { cursorSchema } from '@/lib/validation/pagination';
  * GET /api/audit/:userId[?from=YYYY-MM-DD&to=YYYY-MM-DD][&cursor=…] — an employee's full decision
  * history (TASK-015, US-05). HR only. Newest first, 100 a page: pass `nextCursor` as `cursor` for
  * the next (TASK-024). Soft-deleted requests are excluded but counted in `retainedDeleted`.
- * `from` / `to` are UTC days, both ends included.
+ * `from` / `to` are Philippine calendar days (TASK-038), both ends included.
  * 200 → AuditReportResult.
  * 400 bad id or dates · 401 no session · 403 not HR · 404 no such employee.
  */

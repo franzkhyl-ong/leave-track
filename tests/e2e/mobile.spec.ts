@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEAVE_TYPE_IDS } from '@/lib/mock/fixtures';
+import { todayISO } from '@/lib/utils/dates';
 import {
   expectHydrated,
   expectNoAxeViolations,
@@ -480,10 +481,9 @@ test.describe('UI polish (TASK-026)', () => {
     await signInAs(page, 'hr_admin');
     await open(page, '/dashboard');
     const tile = page.getByRole('link', { name: /Decided this month/ });
-    await expect(tile).toHaveAttribute(
-      'href',
-      /^\/audit\?from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-\d{2}$/,
-    );
+    // Manila's month and today, as the count uses (TASK-038 AC3).
+    const today = todayISO();
+    await expect(tile).toHaveAttribute('href', `/audit?from=${today.slice(0, 8)}01&to=${today}`);
   });
 });
 

@@ -157,6 +157,13 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    (a tab per status) — the compiler only catches the `Record<Enum, …>` maps. And look at a reused
    component where it is placed: a dialog opened inside a right-aligned cell inherited
    `text-align` (TASK-036).
+   8u. **Time-zone code is tested at the boundary instant, with the clock passed in.** Pick the
+   moments where the zones disagree (23:59:59 and 00:00 in Manila are 15:59:59 and 16:00 UTC; 01:00
+   on the 1st is still the previous month in UTC) and assert both sides. An e2e test that computes
+   "today" can only catch a UTC-vs-Manila mistake between midnight and 08:00 Manila, so it passes on
+   almost every CI run either way — put the logic in a function that takes the date (a Next page
+   file can't export one) and unit-test it there. Keep what must not move — calendar dates, cursors,
+   the accrual month — under tests that would fail if it did (TASK-038).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands
