@@ -7,7 +7,8 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { requireRole } from '@/lib/auth/session';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamCalendar } from '@/lib/data/team';
-import { formatMonth, monthRange, todayISO, type ISOMonth } from '@/lib/utils/dates';
+import { gridRange } from '@/lib/utils/calendar';
+import { formatMonth, todayISO, type ISOMonth } from '@/lib/utils/dates';
 import { resolveCalendarMonth } from '@/lib/validation/calendar';
 
 export const metadata: Metadata = { title: 'Team calendar' };
@@ -26,9 +27,11 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const { user } = await requireRole('manager');
   const { month: asked } = await searchParams;
   const today = todayISO();
-  const view = resolveCalendarMonth(typeof asked === 'string' ? asked : undefined, today);
+  // `?month=a&month=b` is an array: check the first, so a bad one still gets its notice.
+  const view = resolveCalendarMonth(Array.isArray(asked) ? asked[0] : asked, today);
+  // The whole grid, so the next and previous month's days show their leave too.
   const requests = await loadOrError(
-    () => getTeamCalendar(user.id, monthRange(view.month)),
+    () => getTeamCalendar(user.id, gridRange(view.month)),
     'your team’s leave',
   );
 
@@ -43,9 +46,9 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
           {view.notice}
         </Alert>
       ) : null}
-      <nav aria-label="Months" className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-fg">{formatMonth(view.month)}</h2>
-        <div className="flex flex-wrap gap-2">
+        <nav aria-label="Months" className="flex flex-wrap gap-2">
           {view.previous ? (
             <ButtonLink
               href={monthHref(view.previous)}
@@ -75,8 +78,8 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
               <ChevronRight aria-hidden />
             </Button>
           )}
-        </div>
-      </nav>
+        </nav>
+      </div>
       <TeamCalendar
         month={view.month}
         today={today}

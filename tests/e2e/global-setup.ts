@@ -1,4 +1,6 @@
 import postgres from 'postgres';
+import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
+import { todayISO } from '@/lib/utils/dates';
 import { mintSession } from '../support/sessions';
 import { enableAppRoleLogin, resetNamedDatabase, TEST_APP_ROLE_PASSWORD } from '../support/test-db';
 import { E2E_DATABASE, E2E_SIGN_IN } from './config';
@@ -20,6 +22,22 @@ export default async function globalSetup() {
       if (!user) throw new Error(`Seeded ${role} ${email} is missing`);
       process.env[`E2E_SESSION_${role.toUpperCase()}`] = await mintSession(sql, user.id);
     }
+    // The seed's dates are fixed, but the team calendar opens on this month (Manila's): give
+    // Daniel's team one approved leave in it, with its audit rows like a real decision (TASK-035).
+    const month = todayISO().slice(0, 7);
+    await sql`
+      with request as (
+        insert into leave_requests
+          (user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at)
+        values
+          (${USER_IDS.liam}, ${LEAVE_TYPE_IDS.unpaid}, ${`${month}-15`}, ${`${month}-16`},
+           'Team calendar e2e', 'approved', ${USER_IDS.daniel}, now())
+        returning id
+      )
+      insert into audit_log (leave_request_id, actor_id, action)
+      select id, ${USER_IDS.liam}::uuid, 'submitted'::audit_action from request
+      union all
+      select id, ${USER_IDS.daniel}::uuid, 'approved'::audit_action from request`;
   } finally {
     await sql.end({ timeout: 5 });
   }

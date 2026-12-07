@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ENTRIES_PER_DAY, TeamCalendar } from '@/components/leave/team-calendar';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveRequestView } from '@/lib/types/domain';
-import { buildMonth, dayPart } from '@/lib/utils/calendar';
+import { buildMonth, dayPart, gridRange } from '@/lib/utils/calendar';
 import { addMonths, monthRange, todayISO, weekOf } from '@/lib/utils/dates';
 import { resolveCalendarMonth } from '@/lib/validation/calendar';
 
@@ -105,11 +105,19 @@ describe('buildMonth (AC4)', () => {
     ).toEqual(['2026-12-07']);
   });
 
-  it('clips leave crossing the month edges to the month', () => {
+  it('loads and shows the whole grid, so a blank day always means nobody is off (code review)', () => {
+    expect(gridRange('2026-12')).toEqual({ from: '2026-11-30', to: '2027-01-03' });
     const crossing = leave({ startDate: '2026-11-28', endDate: '2026-12-02' });
-    const days = buildMonth('2026-12', '2026-12-07', [crossing]).flat();
+    const newYear = leave({ startDate: '2027-01-02', endDate: '2027-01-03' });
+    const days = buildMonth('2026-12', '2026-12-07', [crossing, newYear]).flat();
     const withLeave = days.filter((day) => day.entries.length > 0).map((day) => day.date);
-    expect(withLeave).toEqual(['2026-12-01', '2026-12-02']); // not 30 Nov, though it shows
+    expect(withLeave).toEqual([
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+      '2027-01-02',
+      '2027-01-03',
+    ]);
   });
 
   it('marks the half days: afternoon on the first day, morning on the last', () => {
@@ -209,6 +217,27 @@ describe('TeamCalendar', () => {
     expect(within(grid).queryByText('Ella Tan')).not.toBeInTheDocument();
     // …and the list under it names everyone.
     expect(screen.getAllByText('Ella Tan').length).toBeGreaterThan(0);
+  });
+
+  it('lists only the month’s own leave under the grid and on phones', () => {
+    render(
+      <TeamCalendar
+        {...props}
+        requests={[
+          leave({ startDate: '2026-12-22', endDate: '2026-12-22' }),
+          leave({
+            startDate: '2027-01-02',
+            endDate: '2027-01-03',
+            requester: { id: USER_IDS.liam, name: 'Liam Chen', email: 'liam@example.com' },
+          }),
+        ]}
+      />,
+    );
+    // The grid's 2 and 3 January cells show Liam (next month's days are part of the grid)…
+    expect(within(screen.getByRole('table')).getAllByText('Liam Chen')).toHaveLength(2);
+    // …but the lists are December's: Liam isn't named outside the grid, and no January day.
+    expect(screen.getAllByText('Liam Chen')).toHaveLength(2);
+    expect(screen.queryByRole('heading', { name: /January/ })).not.toBeInTheDocument();
   });
 
   it('lists only the days someone is off for phones', () => {

@@ -1418,3 +1418,24 @@ leave dates (plain calendar dates) or the accrual month. TASK-035 adds the share
 - Graph: the new symbols join the request and dashboard communities; the proxy is reached only
   through `ROUTE_ROLES`, as planned. Backlog: #64 resolved; #65 added (an HR admin's direct
   reports have no queue — found while checking AC2).
+
+## TASK-035 code review (2026-12-07)
+
+Nothing critical or high. Confirmed: the scope, leaver, status and deletion filters are all in the
+SQL with the manager from the session; month arithmetic at year ends; Manila "today"; label-in-name;
+table semantics; no server-only import in client code; the docs agree with the code.
+
+- **Fixed — a test that would break on a date (medium):** the phone test pinned
+  `?month=2026-12`, which falls out of the ±12-month range in December 2027. The e2e global setup
+  now gives Daniel's team one approved leave (with its audit rows) in the current Manila month, and
+  the test opens plain `/calendar`.
+- **Fixed — blank days that weren't:** the grid's days from the next and previous month were
+  always empty, so someone off over New Year looked like nobody. The page now loads the whole grid
+  (`gridRange`) and those days show their leave, dimmed; the lists under the grid and on phones stay
+  on the month itself. Two new mutations (blank overflow days, next month's days in the phone list)
+  are caught.
+- **Fixed:** `?month=a&month=b` checks the first value, so a bad one still gets its notice (e2e);
+  the month heading moved out of the `Months` navigation landmark; `/calendar` joined the iPad
+  1024 px check; the empty UI & UX backlog table now says "None open"; `todayISO` formats once.
+
+After the fixes: unit 735, DB 246, e2e 157 (all exit 0).

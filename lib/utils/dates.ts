@@ -91,7 +91,8 @@ const todayParts = new Intl.DateTimeFormat('en-GB', {
 
 /** Today's date in Manila, e.g. 23:30 UTC on the 6th is the 7th there. */
 export function todayISO(now: Date = new Date()): ISODate {
-  const part = (type: string) => todayParts.formatToParts(now).find((p) => p.type === type)?.value;
+  const parts = todayParts.formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 

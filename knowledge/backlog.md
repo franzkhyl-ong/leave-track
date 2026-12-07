@@ -58,8 +58,7 @@ Last updated: 2026-12-07 (TASK-035). Next: #66.
 
 ## UI & UX
 
-| ID  | Item | From |
-| --- | ---- | ---- |
+None open (#64 resolved by TASK-035).
 
 ## Decisions pending
 

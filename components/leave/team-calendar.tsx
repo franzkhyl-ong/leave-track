@@ -7,7 +7,13 @@ import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ISODate, type LeaveRequestView, type LeaveStatus } from '@/lib/types/domain';
-import { buildMonth, dayPart, type CalendarEntry, type DayPart } from '@/lib/utils/calendar';
+import {
+  buildMonth,
+  dayPart,
+  overlapsMonth,
+  type CalendarEntry,
+  type DayPart,
+} from '@/lib/utils/calendar';
 import { cn } from '@/lib/utils/cn';
 import { formatDateRange, formatLongDate, formatMonth, type ISOMonth } from '@/lib/utils/dates';
 
@@ -36,6 +42,7 @@ interface TeamCalendarProps {
   month: ISOMonth;
   /** Manila's today (lib/utils/dates.ts todayISO). */
   today: ISODate;
+  /** Leave on any day of the grid (gridRange), including the next and previous month's days. */
   requests: readonly LeaveRequestView[];
   isLoading?: boolean;
   error?: string | null;
@@ -64,7 +71,8 @@ export function TeamCalendar({
       </div>
     );
   }
-  if (requests.length === 0) {
+  const inMonth = requests.filter((request) => overlapsMonth(request, month));
+  if (inMonth.length === 0) {
     return (
       <EmptyState
         icon={CalendarDays}
@@ -82,7 +90,7 @@ export function TeamCalendar({
         <MonthGrid month={month} weeks={weeks} />
         <h3 className="mt-8 mb-3 text-base font-semibold text-fg">Leave this month</h3>
         <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
-          {requests.map((request) => (
+          {inMonth.map((request) => (
             <li key={request.id} className="px-4 py-3">
               <EntryDetails
                 request={request}
@@ -204,7 +212,7 @@ function GridEntry({ entry }: { entry: CalendarEntry }) {
 
 /** Phones: only the days someone is off, each with everyone's full details. */
 function DayList({ weeks }: { weeks: ReturnType<typeof buildMonth> }) {
-  const days = weeks.flat().filter((day) => day.entries.length > 0);
+  const days = weeks.flat().filter((day) => day.inMonth && day.entries.length > 0);
   return (
     <ol className="flex flex-col gap-4 md:hidden">
       {days.map((day) => (

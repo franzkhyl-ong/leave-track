@@ -553,9 +553,8 @@ test.describe('team calendar (TASK-035)', () => {
     await expect(page).toHaveURL(/\/calendar$/);
     await expect(page.locator('main h1')).toHaveText('Team calendar');
 
-    // The seed's leave for Daniel's team is in December 2026 (lib/mock/fixtures.ts). Phones get
-    // the list, not the grid.
-    await open(page, '/calendar?month=2026-12');
+    // The global setup gives Daniel's team leave this month, whatever day the suite runs. Phones
+    // get the list, not the grid.
     await expect(page.getByRole('table')).toBeHidden();
     await expect(page.locator('main ol > li').first()).toBeVisible();
     await expectNoHorizontalScroll(page);
@@ -570,7 +569,8 @@ test.describe('team calendar (TASK-035)', () => {
 
   test('a bad month in the address shows this month and says so (AC3)', async ({ page }) => {
     await signInAs(page, 'manager');
-    await open(page, '/calendar?month=1999-01');
+    // Two months in the address: the first is the one checked (code review).
+    await open(page, '/calendar?month=1999-01&month=2026-12');
     await expect(page.getByRole('status').filter({ hasText: '12 months' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'This month' })).toHaveCount(0);
   });
@@ -581,8 +581,9 @@ test.describe('an iPad in landscape (#64)', () => {
   for (const [role, path] of [
     ['employee', '/requests'],
     ['manager', '/approvals'],
+    ['manager', '/calendar'],
   ] as const) {
-    test(`${path}: status tabs and Sign out are 40px at 1024px`, async ({ page }) => {
+    test(`${path}: every control, Sign out included, is 40px at 1024px`, async ({ page }) => {
       await page.setViewportSize({ width: 1024, height: 768 });
       await signInAs(page, role);
       await open(page, path);
