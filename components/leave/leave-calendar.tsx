@@ -39,7 +39,6 @@ const PART_WORDS: Record<DayPart, string | null> = {
   afternoon: 'afternoon only',
 };
 
-/** Whose calendar, and who is looking: shared by the grid and the lists. */
 /**
  * Whose leave: your own; a manager's team (their reports and themself); or, for HR, the people
  * they review (everyone with no manager, and themself — TASK-040). `team` and `review` behave the
@@ -57,10 +56,11 @@ const GROUP_WORDS = {
   review: {
     caption: 'People you review',
     empty: 'Nobody you review is off in',
-    who: 'Approved and pending leave of the managers and HR admins, and yours, shows here.',
+    who: 'Approved and pending leave of everyone with no manager, and yours, shows here.',
   },
 } as const;
 
+/** Whose calendar, and who is looking: shared by the grid and the lists. */
 interface Viewer {
   view: LeaveCalendarView;
   /** The signed-in user: their own entries say "You" and never offer Review. */
@@ -68,7 +68,10 @@ interface Viewer {
 }
 
 interface LeaveCalendarProps {
-  /** Whose leave: your own, or a manager's team (and themself). Required, so a caller can't fall into the wrong wording. */
+  /**
+   * Whose leave: your own, a manager's team, or the people HR reviews (each with you as "You").
+   * Required, so a caller can't fall into the wrong wording.
+   */
   view: LeaveCalendarView;
   /** The signed-in user (their own entries say "You" and never offer Review). */
   selfId?: string;

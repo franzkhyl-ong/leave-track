@@ -1697,3 +1697,17 @@ asked how hard 2FA would be: about 2–3 days, logged as #67 for after the demo.
 - Browser audit (production build): HR's review tab at 320/375/768/1024/1440, light and dark — axe,
   no sideways scroll, 40 px targets; the screenshot shows Daniel (a manager) and no employee.
 - Backlog: #67 (2FA) and #68 (org-wide HR calendar declined) added; #65 now mentions the calendar.
+
+## TASK-040 code review (2026-12-07)
+
+Nothing critical, high or medium (the reviewer's shell worked: diff read, repo grepped). Confirmed:
+nothing beyond the people HR reviews leaks (employees with a manager, leavers, rejected, cancelled
+and deleted all excluded; #65's gap documented), the scope matches HR's queue plus "You", role and
+view resolution, Manage before Review on your own pending, the seeded e2e row valid and asserted
+nowhere else. The worry that the seeded 17th might fall on a weekend doesn't apply: the calendar
+shows every calendar day (leave counts weekends, for shift workers).
+
+- **Fixed:** the design-system `LeaveCalendar` row and four comments (the component's view prop,
+  the stranded `Viewer` comment, the access-rules note, `CALENDAR_VIEWS` — the URL's `team` is HR's
+  review tab) now include HR's view; the review empty state says "everyone with no manager" instead
+  of naming roles.
