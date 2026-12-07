@@ -37,6 +37,8 @@ const PUBLIC_PATHS = [
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[] }> = [
   // HR reviews requests from people with no manager (TASK-013).
   { prefix: '/approvals', roles: ['manager', 'hr_admin'] },
+  // A manager's direct reports' leave, a month at a time (TASK-035).
+  { prefix: '/calendar', roles: ['manager'] },
   { prefix: '/audit', roles: ['hr_admin'] },
   { prefix: '/policies', roles: ['hr_admin'] },
   { prefix: '/api/audit', roles: ['hr_admin'] },

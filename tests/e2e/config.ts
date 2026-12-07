@@ -25,4 +25,6 @@ export const E2E_OUTAGE_URL = `http://localhost:${E2E_OUTAGE_PORT}`;
 export const PAGE_WEIGHT_BUDGET = {
   '/login': 152_679 + 2048,
   '/dashboard': 157_712 + 2048,
+  // TASK-035: a Server Component page with no script of its own — held to the dashboard's budget.
+  '/calendar': 157_712 + 2048,
 } as const;

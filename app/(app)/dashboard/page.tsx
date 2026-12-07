@@ -18,19 +18,10 @@ import { getMyRequests } from '@/lib/data/leave-requests';
 import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
 import { isMonitoringOn } from '@/lib/monitoring/sentry';
-import { type ISODate, type OrgStats } from '@/lib/types/domain';
+import { type OrgStats } from '@/lib/types/domain';
+import { todayISO, weekOf } from '@/lib/utils/dates';
 
 export const metadata: Metadata = { title: 'Home' };
-
-/** Monday–Sunday of the current week, as ISO dates (UTC). */
-function currentWeek(): { from: ISODate; to: ISODate } {
-  const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  const sunday = new Date(monday);
-  sunday.setUTCDate(monday.getUTCDate() + 6);
-  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
-}
 
 export default async function DashboardPage() {
   const { user, role } = await requireSession();
@@ -96,7 +87,7 @@ export default async function DashboardPage() {
 
 async function ManagerSummary({ managerId }: { managerId: string }) {
   const summary = await loadOrError(
-    () => getTeamSummary(managerId, currentWeek()),
+    () => getTeamSummary(managerId, weekOf(todayISO())),
     'your team summary',
   );
 
@@ -132,7 +123,18 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
         icon={Users}
       />
       <Card>
-        <CardHeader as="h3" title="Out this week" />
+        <CardHeader
+          as="h3"
+          title="Out this week"
+          action={
+            <Link
+              href="/calendar"
+              className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
+            >
+              Team calendar
+            </Link>
+          }
+        />
         <CardBody className="pt-3 md:pt-4">
           <OnLeaveList requests={summary.onLeave} />
         </CardBody>

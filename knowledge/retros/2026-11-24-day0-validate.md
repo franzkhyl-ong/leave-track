@@ -1370,3 +1370,51 @@ server-only import from client code; cookie flags match the session cookie's.
   sidebar row).
 
 After the fixes: unit 710 passed, e2e 137 passed (both exit 0); mutation check 13 of 13 caught.
+
+## TASK-035 decisions (product owner, 2026-12-07)
+
+Recommended, except one: started from main after PR #22 merged; a classic month grid; 12 months
+back and ahead; links into Approvals and from the dashboard. **"Today" is Philippine time**, not
+UTC — the staff are in Manila. The owner asked whether every date and time should be: yes for
+times shown and the audit's day and month boundaries (all UTC today, 8 hours behind); no change for
+leave dates (plain calendar dates) or the accrual month. TASK-035 adds the shared
+`APP_TIME_ZONE` and a Manila "today" for the calendar and the dashboard's "this week"; the rest is
+**TASK-038** (added to the CSV), since it changes the audit report's SQL. #64 was folded in.
+
+## TASK-035 apply notes
+
+- One scoped SELECT (`getTeamCalendar`): `u.manager_id = $manager`, current staff only
+  (`deactivated_at is null` — unlike the queue, which keeps a leaver's requests), approved and
+  pending, not soft-deleted, overlapping the month. Bounded by one team and one month, so not paged.
+- AC4 vs a ~100 px grid cell: a leave type's colour can't carry its name there, so the grid shows
+  no type at all — a status icon, the name, AM/PM, and screen-reader text with type and status.
+  The type, dates, status words and a Review link (pending) are in the list under the grid, and on
+  each phone day. The grid has no links, so no touch-target problem at tablet width.
+- HR's "Decided this month" link stays UTC: it must match a count the SQL makes in UTC, so both
+  move in TASK-038.
+- jsdom computes "Review" + a visually hidden " Maya's request" as "ReviewMaya…" (Chrome keeps the
+  space), so the link uses `aria-label`, which also contains the visible word (WCAG 2.5.3).
+- A test that passed for the wrong reason was caught before commit:
+  `canAccess('/calendar?month=…')` matched no rule, and unlisted paths are open to everyone.
+
+## TASK-035 VALIDATE (2026-12-07)
+
+- AC1–AC6 pass. Database: 6 tests against real Postgres (Daniel sees only his current reports'
+  approved and pending leave; never Sofia's team; no leaver, rejected or soft-deleted request;
+  leave crossing either month edge; nothing for an employee or HR). Unit (734 in all): Manila "today" at the
+  date line, Monday weeks, month validation (13 months, malformed, injection text), half days,
+  the four states, "+N more", `aria-current`, the Review link. e2e: the calendar and HR's
+  forbidden page at 768/1280 light and dark; a manager reaching it from the phone menu; a bad
+  month's notice; its script budget; and #64's guard (40 px at 1024 px on a touch screen).
+- Mutation check — 12 of 12 caught: the manager filter, the leaver filter, rejected shown,
+  soft-deleted shown, leave starting before the month dropped, "today" in UTC, half days swapped,
+  HR let in, no upper bound on the month, every entry in a grid day, today not marked, and (e2e)
+  the 32 px tabs back.
+- Browser audit (production build as `leavetrack_app`): the calendar (a full month, this month, a
+  bad month, the drawer open), the manager's home, Approvals and My requests at
+  320/375/768/1024/1440, a saved light or dark theme on a device set to the opposite — axe, CSP, no
+  sideways scroll, and 40 px targets up to and including 1024 px all pass (132 checks); screenshots
+  checked by eye. Gates: lint, typecheck, format; unit 734, DB 246, e2e 155 (all exit 0).
+- Graph: the new symbols join the request and dashboard communities; the proxy is reached only
+  through `ROUTE_ROLES`, as planned. Backlog: #64 resolved; #65 added (an HR admin's direct
+  reports have no queue — found while checking AC2).

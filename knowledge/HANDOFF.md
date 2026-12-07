@@ -61,7 +61,8 @@ TASK-033 (PRs #13 and #15–#21). See the table below.
 | TASK-031     | EPIC-3: daily prune job — old sessions, sign-in attempts and rate-limit windows deleted at 18:00 UTC; protected like accrual; failures reach Sentry (the free plan's one cron monitor stays on accrual)                         | PR #19                                     |
 | TASK-032     | EPIC-3: browser errors reach Sentry through our own endpoint — scrubbed, path only, no SDK, CSP unchanged, 626 bytes a page within a script budget                                                                              | PR #20                                     |
 | TASK-033     | EPIC-3: every page checked at tablet and desktop widths, light and dark (axe) in CI; the app built once in CI. **AC3 "CI no slower" not met** (+~20 s, 146 s a run) — measured, reported, and the coverage chosen over it (#63) | PR #21                                     |
-| TASK-034     | EPIC-4: the company palette (logo-blue buttons with midnight text, links `#0073A8`, midnight dark mode) and a light / dark / match-my-device toggle — a cookie the server renders, no script                                    | PR (after #21)                             |
+| TASK-034     | EPIC-4: the company palette (logo-blue buttons with midnight text, links `#0073A8`, midnight dark mode) and a light / dark / match-my-device toggle — a cookie the server renders, no script                                    | PR #22                                     |
+| TASK-035     | EPIC-4: a manager's team calendar — a month of direct reports' approved and pending leave (grid from 768 px, day list on phones), scoped in SQL; Philippine "today"; #64 (40 px controls at 1024 px)                            | PR (after #22)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -142,7 +143,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-034): 710 unit, 240 DB and 137 e2e tests.
+  Last counts (TASK-035): 734 unit, 246 DB and 155 e2e tests.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.
@@ -210,7 +211,7 @@ small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" it
 | How each epic and task traces to the BRD/PRD and standards  | `docs/traceability.md`                                                                                                                         |
 | What happened in each task (decisions, validation, reviews) | `knowledge/retros/2026-11-24-day0-validate.md`                                                                                                 |
 | Test and validation patterns learned (8a–8k)                | `knowledge/patterns/implement-and-test.md`                                                                                                     |
-| Open work, by ID (next free ID: **#65**)                    | `knowledge/backlog.md`                                                                                                                         |
+| Open work, by ID (next free ID: **#66**)                    | `knowledge/backlog.md`                                                                                                                         |
 | Production setup and troubleshooting                        | `docs/runbook-production.md`                                                                                                                   |
 | Design system                                               | `knowledge/design-system.md`                                                                                                                   |
 | Data access                                                 | `lib/data/*` (SQL plus business rules), `lib/notifications/*`, `lib/monitoring/sentry.ts`                                                      |

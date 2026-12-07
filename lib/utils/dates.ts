@@ -1,9 +1,16 @@
 import { type ISODate, type ISODateTime } from '@/lib/types/domain';
 
 /**
- * Date helpers. All calendar dates are handled in UTC so server and client
- * render identical strings (no hydration drift across time zones).
+ * Date helpers. Calendar dates (ISODate) are handled in UTC so server and client render
+ * identical strings (no hydration drift across time zones). "Today" is the staff's own day:
+ * they are in the Philippines (TASK-035), so it comes from APP_TIME_ZONE.
  */
+
+/** The staff's time zone: UTC+8 all year (the Philippines has no daylight saving). */
+export const APP_TIME_ZONE = 'Asia/Manila';
+
+/** A calendar month, `YYYY-MM`. */
+export type ISOMonth = string;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -73,4 +80,64 @@ export function countLeaveDays(
   }
   const calendarDays = Math.round((endDate.getTime() - startDate.getTime()) / DAY_MS) + 1;
   return Math.max(calendarDays - (startHalfDay ? 0.5 : 0) - (endHalfDay ? 0.5 : 0), 0);
+}
+
+const todayParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Today's date in Manila, e.g. 23:30 UTC on the 6th is the 7th there. */
+export function todayISO(now: Date = new Date()): ISODate {
+  const part = (type: string) => todayParts.formatToParts(now).find((p) => p.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+export function addDays(date: ISODate, days: number): ISODate {
+  const next = parseISODate(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+}
+
+/** Monday–Sunday of the week containing `date`. */
+export function weekOf(date: ISODate): { from: ISODate; to: ISODate } {
+  const daysSinceMonday = (parseISODate(date).getUTCDay() + 6) % 7;
+  const from = addDays(date, -daysSinceMonday);
+  return { from, to: addDays(from, 6) };
+}
+
+export function addMonths(month: ISOMonth, count: number): ISOMonth {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  return date.toISOString().slice(0, 7);
+}
+
+/** First and last day of a month. */
+export function monthRange(month: ISOMonth): { from: ISODate; to: ISODate } {
+  return { from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) };
+}
+
+const monthFormatter = new Intl.DateTimeFormat('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "December 2026". */
+export function formatMonth(month: ISOMonth): string {
+  return monthFormatter.format(parseISODate(`${month}-01`));
+}
+
+const weekdayFormatter = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
+
+/** "Monday 7 December". */
+export function formatLongDate(date: ISODate): string {
+  return weekdayFormatter.format(parseISODate(date));
 }

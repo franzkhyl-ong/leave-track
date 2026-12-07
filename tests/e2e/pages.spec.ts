@@ -44,6 +44,8 @@ const VIEWS: View[] = [
   { name: 'forbidden (an employee on the audit page)', role: 'employee', path: '/audit' },
   { name: 'manager home', role: 'manager', path: '/dashboard' },
   { name: 'approvals', role: 'manager', path: '/approvals' },
+  { name: 'team calendar', role: 'manager', path: '/calendar' },
+  { name: 'forbidden (HR on the team calendar)', role: 'hr_admin', path: '/calendar' },
   {
     name: 'the reject dialog',
     role: 'manager',

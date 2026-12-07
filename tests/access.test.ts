@@ -39,6 +39,19 @@ describe('route access rules', () => {
     expect(canAccess('/api/audit/abc', 'manager')).toBe(false);
   });
 
+  it('opens the team calendar to managers only (TASK-035 AC2)', () => {
+    expect(canAccess('/calendar', 'manager')).toBe(true);
+    expect(requiredRolesFor('/calendar')).toEqual(['manager']);
+    expect(canAccess('/calendar', 'employee')).toBe(false);
+    expect(canAccess('/calendar', 'hr_admin')).toBe(false); // HR reviews people with no manager
+    expect(NAV_ITEMS.find((item) => item.href === '/calendar')).toMatchObject({
+      roles: ['manager'],
+      group: 'team',
+    });
+    // Not a bottom tab: a manager's five tabs are full (tests/e2e/mobile.spec.ts).
+    expect(NAV_ITEMS.find((item) => item.href === '/calendar')?.tab).toBeUndefined();
+  });
+
   it('opens unlisted authenticated pages to every role', () => {
     expect(requiredRolesFor('/dashboard')).toBeNull();
     expect(canAccess('/requests/new', 'employee')).toBe(true);

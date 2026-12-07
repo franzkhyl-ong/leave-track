@@ -119,6 +119,29 @@ export async function getTeamSummary(
   return { pendingCount, reportCount: reports.count, onLeave: onLeave.map(toRequestView) };
 }
 
+/**
+ * The team calendar (TASK-035): a manager's current direct reports' approved and pending leave
+ * overlapping `range` (a month). Scope, leavers and status are all in the query (rule 1, rule 7:
+ * a calendar is about current staff, unlike the queue, which keeps a leaver's requests). Bounded
+ * by one team and one month, so not paged — like "Out this week" above.
+ */
+export async function getTeamCalendar(
+  managerId: string,
+  range: { from: ISODate; to: ISODate },
+  sql: postgres.Sql = getDb(),
+): Promise<LeaveRequestView[]> {
+  const rows = await sql<RequestViewRow[]>`
+    ${selectRequestViews(sql)}
+    where u.manager_id = ${managerId}
+      and u.deactivated_at is null
+      and r.status in ('approved', 'pending')
+      and not r.is_deleted
+      and r.start_date <= ${range.to}
+      and r.end_date >= ${range.from}
+    order by r.start_date, u.name, r.id`;
+  return rows.map(toRequestView);
+}
+
 interface LockedRequestRow {
   id: string;
   userId: string;
