@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { PolicyTable } from '@/components/leave/policy-table';
+import { perYear, PolicyTable } from '@/components/leave/policy-table';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -283,12 +283,14 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
           </div>
           {tracked.map((type) => {
             const current = editing?.accruals[type.id] ?? null;
+            // The typed rate's yearly equivalent, as HR types (TASK-042); nothing while invalid.
+            const typed = readRate(values[type.id] ?? '');
             return (
               <FormField
                 key={type.id}
                 id={`rate-${type.id}`}
                 label={`${type.name} (days per month)`}
-                hint={`${APPLIES}. Now: ${current === null ? 'no policy' : `${formatNumber(current)} d`}.`}
+                hint={`${APPLIES}. Now: ${current === null ? 'no policy' : `${formatNumber(current)} d`}.${'rate' in typed ? ` This rate ${perYear(typed.rate)}.` : ''}`}
                 error={fieldErrors[type.id]}
               >
                 {(control) => (

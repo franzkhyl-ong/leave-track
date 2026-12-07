@@ -90,7 +90,7 @@ export function RequestDetails({ details, viewerId }: RequestDetailsProps) {
             </dd>
           </div>
           <div>
-            <dt className="text-sm text-fg-muted">Working days</dt>
+            <dt className="text-sm text-fg-muted">Days</dt>
             <dd className="text-fg tabular-nums">{formatDays(request.days)}</dd>
           </div>
           <div>

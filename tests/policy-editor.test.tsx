@@ -86,6 +86,26 @@ describe('PolicyEditor', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it('shows each rate a year, and the typed rate a year as HR types (TASK-042)', async () => {
+    const user = userEvent.setup();
+    render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    // In the table: 1.25 a month is 15 a year; 0.83 is 9.96; no policy says nothing more.
+    expect(screen.getAllByText('= 15 days a year').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('= 9.96 days a year').length).toBeGreaterThan(0);
+
+    await user.click(screen.getAllByRole('button', { name: 'Edit Maya Santos’s rates' })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Maya Santos’s monthly accrual' });
+    const vacation = within(dialog).getByLabelText('Vacation (days per month)');
+    expect(vacation).toHaveAccessibleDescription(/This rate = 15 days a year\.$/);
+    await user.clear(vacation);
+    await user.type(vacation, '1.5');
+    expect(vacation).toHaveAccessibleDescription(/This rate = 18 days a year\.$/);
+    // An invalid rate gets its error, never a yearly figure.
+    await user.clear(vacation);
+    await user.type(vacation, '9');
+    expect(vacation).not.toHaveAccessibleDescription(/a year/);
+  });
+
   it('checks the typed rate before sending anything', async () => {
     const user = userEvent.setup();
     render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);

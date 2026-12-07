@@ -58,6 +58,8 @@ auditable, 3-year-retained decision record.
    query itself. Never fetch broadly and filter in JS. Acting on a non-direct-report → `403`.
    People with no manager (including managers) are reviewed by HR: the HR queue is
    `users.manager_id IS NULL AND r.user_id <> $currentUserId` — never your own request.
+   A manager's queue shows who else on the team is off on each request's dates (TASK-042): the same
+   scope in the same query, current staff and the manager only — HR's queue has no team, so none.
    A request's own page (`/requests/<id>`, `getRequestDetails`, TASK-041) is visible to the requester,
    their manager, its decider and HR — in the query; anyone else gets the same "Request not found".
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the

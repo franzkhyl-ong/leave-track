@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, UserX, X } from 'lucide-react';
+import { CalendarClock, Check, Hourglass, Users, UserX, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
@@ -13,15 +13,48 @@ import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/form-controls';
 import { FormField } from '@/components/ui/form-field';
-import { type LeaveRequestView } from '@/lib/types/domain';
+import { type LeaveRequestView, type TeamRequestView } from '@/lib/types/domain';
 import { formatDate, formatDateRange } from '@/lib/utils/dates';
 import { formatDays } from '@/lib/utils/format';
 
 export type DecisionResult = { ok: true } | { ok: false; error: string };
 
+/** A pending request has waited long enough to flag (TASK-042). */
+export const WAITING_FLAG_DAYS = 3;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * What makes a pending request urgent (TASK-042), from the server's Philippine day counts —
+ * never the browser's clock. Nothing when neither applies.
+ */
+export function urgencyLabels({
+  waitingDays,
+  startsInDays,
+}: {
+  waitingDays?: number;
+  startsInDays?: number;
+}): { waiting: string | null; starts: string | null } {
+  const waiting =
+    waitingDays !== undefined && waitingDays >= WAITING_FLAG_DAYS
+      ? `Waiting ${plural(waitingDays, 'day')}`
+      : null;
+  const starts =
+    startsInDays === undefined || startsInDays > 1
+      ? null
+      : startsInDays === 1
+        ? 'Starts tomorrow'
+        : startsInDays === 0
+          ? 'Starts today'
+          : `Started ${plural(-startsInDays, 'day')} ago`;
+  return { waiting, starts };
+}
+
 export interface ApprovalCardProps {
   /** `balance`: the requester's balance for this leave type (TeamRequestView); `null` = untracked. */
-  request: LeaveRequestView & { balance?: number | null };
+  request: LeaveRequestView & { balance?: number | null } & Partial<
+      Pick<TeamRequestView, 'overlaps' | 'waitingDays' | 'startsInDays'>
+    >;
   /**
    * POST /api/leave-requests/:id/decision (TASK-014), wired by the /approvals container.
    * Without both handlers the card is read-only (no Approve / Reject buttons).
@@ -43,6 +76,8 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string>();
   const isPending = request.status === 'pending';
+  const urgency = isPending ? urgencyLabels(request) : { waiting: null, starts: null };
+  const overlaps = isPending ? (request.overlaps ?? []) : [];
   const canDecide = isPending && Boolean(onApprove && onReject);
   const busy = status.kind === 'approving' || status.kind === 'rejecting';
   // Over-balance approvals are allowed (the balance goes negative); show the shortfall first.
@@ -88,6 +123,18 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
                   </Badge>
                 ) : null}
                 <StatusBadge status={request.status} />
+                {urgency.waiting ? (
+                  <Badge variant="warning">
+                    <Hourglass aria-hidden />
+                    {urgency.waiting}
+                  </Badge>
+                ) : null}
+                {urgency.starts ? (
+                  <Badge variant="warning">
+                    <CalendarClock aria-hidden />
+                    {urgency.starts}
+                  </Badge>
+                ) : null}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -101,6 +148,23 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
         <p className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-sm text-fg">
           <span className="sr-only">Reason: </span>“{request.reason}”
         </p>
+
+        {overlaps.length > 0 ? (
+          // Coverage (TASK-042): who else on the team is off on these dates, in words.
+          <div className="mt-3 flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
+            <Users aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+            <p className="min-w-0">
+              <span className="font-medium">Also off:</span>{' '}
+              {overlaps.map((other, index) => (
+                <span key={other.requestId}>
+                  {index > 0 ? '; ' : null}
+                  {other.isYou ? 'You' : other.name} ·{' '}
+                  {formatDateRange(other.startDate, other.endDate)} ({other.status})
+                </span>
+              ))}
+            </p>
+          </div>
+        ) : null}
 
         {!isPending && request.decider && request.decidedAt ? (
           <p className="mt-3 text-sm text-fg-muted">

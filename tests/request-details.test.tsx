@@ -66,6 +66,9 @@ describe('RequestDetails (AC1, AC3)', () => {
     expect(screen.getByText('Pending')).toBeInTheDocument();
     expect(screen.getByText('21 Dec – 24 Dec 2026')).toBeInTheDocument();
     expect(screen.getByText('“Family holiday”')).toBeInTheDocument();
+    // Leave counts calendar days, weekends included — never "working days" (TASK-042).
+    expect(screen.getByText('Days')).toBeInTheDocument();
+    expect(screen.queryByText(/Working days/)).not.toBeInTheDocument();
     expect(screen.getByText('Awaiting a decision')).toBeInTheDocument();
     // Your own: no "Requested by" line, and the history says "you".
     expect(screen.queryByText('Requested by')).not.toBeInTheDocument();

@@ -8,6 +8,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ROLE_LABELS, type LeaveType, type PolicyRow } from '@/lib/types/domain';
 import { formatNumber } from '@/lib/utils/format';
 
+/** A monthly rate's yearly equivalent (TASK-042): what HR thinks in, from what accrual uses. */
+export function perYear(monthly: number): string {
+  const days = Math.round(monthly * 12 * 100) / 100;
+  return `= ${formatNumber(days)} ${days === 1 ? 'day' : 'days'} a year`;
+}
+
 interface PolicyTableProps {
   rows: PolicyRow[];
   leaveTypes: LeaveType[];
@@ -121,7 +127,10 @@ export function PolicyTable({
           return accrual === null || accrual === undefined ? (
             <span className="text-fg-muted">No policy assigned</span>
           ) : (
-            <span className="tabular-nums">{formatNumber(accrual)} d</span>
+            <span className="inline-flex flex-col items-end">
+              <span className="tabular-nums">{formatNumber(accrual)} d</span>
+              <span className="text-xs text-fg-muted tabular-nums">{perYear(accrual)}</span>
+            </span>
           );
         },
       })),

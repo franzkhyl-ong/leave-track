@@ -129,6 +129,27 @@ export interface TeamRequestView extends LeaveRequestView {
    * 0 when a tracked type has no balance row yet; `null` when the type isn't tracked (Unpaid).
    */
   balance: number | null;
+  /**
+   * Who else on the team is off on overlapping dates, approved or pending (TASK-042): the
+   * manager's other direct reports (current staff) and the manager (`isYou`). Only on a
+   * manager's pending queue; `[]` on HR's queue and on decided requests.
+   */
+  overlaps: TeamOverlap[];
+  /** Philippine days since it was submitted (TASK-042). */
+  waitingDays: number;
+  /** Philippine days until it starts: 0 today, negative once started (TASK-042). */
+  startsInDays: number;
+}
+
+/** Someone else off on overlapping dates (TASK-042). */
+export interface TeamOverlap {
+  requestId: string;
+  userId: string;
+  name: string;
+  isYou: boolean;
+  status: 'approved' | 'pending';
+  startDate: ISODate;
+  endDate: ISODate;
 }
 
 /** `data` of a 200 from GET /api/leave-requests?scope=team (the caller's approval queue). */

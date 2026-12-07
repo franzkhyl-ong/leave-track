@@ -9,8 +9,10 @@ import {
   type LeaveRequestView,
   type LeaveStatus,
   type Role,
+  type TeamOverlap,
   type TeamRequestView,
 } from '@/lib/types/domain';
+import { APP_TIME_ZONE, todayISO } from '@/lib/utils/dates';
 import { type DecisionInput } from '@/lib/validation/decision';
 
 /**
@@ -53,6 +55,8 @@ export async function getTeamRequests(
   approver: ApproverIdentity,
   view: QueueView,
   sql: postgres.Sql = getDb(),
+  /** Manila's today (TASK-042's day counts); passed in so tests can pin the clock. */
+  { today = todayISO() }: { today?: ISODate } = {},
 ): Promise<TeamRequestView[]> {
   assertApprover(approver);
   const scope =
@@ -60,16 +64,63 @@ export async function getTeamRequests(
       ? sql`${pendingScope(sql, approver)} and r.status = 'pending'`
       : sql`r.decided_by = ${approver.id} and r.status in ('approved', 'rejected')`;
 
+  // Coverage (TASK-042): on a manager's pending queue, who else on the team is off on
+  // overlapping dates — the same scope as the queue (their direct reports, current staff
+  // only — a leaver isn't cover) plus the manager themself. HR's queue is everyone with no
+  // manager, not a team, so it gets none.
+  const overlaps =
+    view === 'pending' && approver.role === 'manager'
+      ? sql`coalesce((
+          select json_agg(json_build_object(
+              'requestId', o.id,
+              'userId', o.user_id,
+              'name', ou.name,
+              'isYou', o.user_id = ${approver.id},
+              'status', o.status,
+              'startDate', o.start_date::text,
+              'endDate', o.end_date::text
+            ) order by o.start_date, ou.name, o.id)
+          from leave_requests o
+          join users ou on ou.id = o.user_id
+          where (ou.manager_id = ${approver.id} or o.user_id = ${approver.id})
+            and ou.deactivated_at is null
+            and o.user_id <> v."userId"
+            and o.status in ('approved', 'pending')
+            and not o.is_deleted
+            and o.start_date <= v."endDate"::date
+            and o.end_date >= v."startDate"::date
+        ), '[]'::json)`
+      : sql`'[]'::json`;
+
   // The requester's balance for the request's own leave type (US-08), so the approver
-  // sees a shortfall before approving (over-balance approvals are allowed).
-  const rows = await sql<(RequestViewRow & { balance: number | null })[]>`
-    select v.*, case when v."tracksBalance" then coalesce(b.balance, 0) end::float8 as balance
+  // sees a shortfall before approving (over-balance approvals are allowed). Waiting and
+  // starting are counted in Philippine days (TASK-038), never by the browser's clock.
+  const rows = await sql<
+    (RequestViewRow & {
+      balance: number | null;
+      overlaps: TeamOverlap[];
+      waitingDays: number;
+      startsInDays: number;
+    })[]
+  >`
+    select
+      v.*,
+      case when v."tracksBalance" then coalesce(b.balance, 0) end::float8 as balance,
+      ${overlaps} as overlaps,
+      (${today}::date - (v."createdAt" at time zone ${APP_TIME_ZONE})::date) as "waitingDays",
+      (v."startDate"::date - ${today}::date) as "startsInDays"
     from (${selectRequestViews(sql)}
       where ${scope}
         and not r.is_deleted) v
     left join leave_balances b on b.user_id = v."userId" and b.leave_type_id = v."leaveTypeId"
     order by ${view === 'pending' ? sql`v."createdAt"` : sql`v."decidedAt"`} desc, v.id`;
-  return rows.map((row) => ({ ...toRequestView(row), balance: row.balance }));
+  return rows.map((row) => ({
+    ...toRequestView(row),
+    balance: row.balance,
+    overlaps: row.overlaps,
+    waitingDays: row.waitingDays,
+    startsInDays: row.startsInDays,
+  }));
 }
 
 /** The nav badge: same scope as the pending queue, counted. */
