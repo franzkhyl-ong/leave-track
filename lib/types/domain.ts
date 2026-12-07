@@ -143,6 +143,7 @@ export interface TeamRequestView extends LeaveRequestView {
 
 /** Someone else off on overlapping dates (TASK-042). */
 export interface TeamOverlap {
+  requestId: string;
   userId: string;
   name: string;
   isYou: boolean;

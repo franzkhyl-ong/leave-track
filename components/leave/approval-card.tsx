@@ -156,7 +156,7 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
             <p className="min-w-0">
               <span className="font-medium">Also off:</span>{' '}
               {overlaps.map((other, index) => (
-                <span key={`${other.userId}-${other.startDate}`}>
+                <span key={other.requestId}>
                   {index > 0 ? '; ' : null}
                   {other.isYou ? 'You' : other.name} ·{' '}
                   {formatDateRange(other.startDate, other.endDate)} ({other.status})

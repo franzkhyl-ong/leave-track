@@ -1822,3 +1822,16 @@ request page's "Working days" label corrected to "Days" (found while checking th
   checked mid-fade (the sweep waits for animations); the hint's colours were unchanged.
 - The dialog's hint said "New rate = 15 days a year" before anything was typed; it now says
   "This rate".
+
+## TASK-042 code review (2026-12-07)
+
+Nothing critical, high or medium (the reviewer's shell worked: diff read, indexes and tests
+grepped). Confirmed: the overlap is gated to a manager's pending view (HR, even as someone's
+`manager_id`, gets none), excludes leavers, the requester, deleted, rejected and cancelled, and
+widens nothing; `today` is evaluated per call; the date difference arrives as a number; the API's
+extra fields break no test; the correlated subquery uses the user index at queue sizes.
+
+- **Fixed:** each "Also off" entry is keyed by its request id (`requestId` in the JSON), not person
+  and start date, which could repeat.
+- **Kept:** a person with two overlapping requests appears twice — accurate; the hint changing as HR
+  types is not a live region, so screen readers read it on focus only.

@@ -72,6 +72,7 @@ export async function getTeamRequests(
     view === 'pending' && approver.role === 'manager'
       ? sql`coalesce((
           select json_agg(json_build_object(
+              'requestId', o.id,
               'userId', o.user_id,
               'name', ou.name,
               'isYou', o.user_id = ${approver.id},

@@ -76,6 +76,7 @@ describe('ApprovalCard — coverage and urgency (AC1, AC2)', () => {
           startsInDays: 1,
           overlaps: [
             {
+              requestId: 'o1',
               userId: USER_IDS.daniel,
               name: 'Daniel Okafor',
               isYou: true,
@@ -84,6 +85,7 @@ describe('ApprovalCard — coverage and urgency (AC1, AC2)', () => {
               endDate: '2026-12-21',
             },
             {
+              requestId: 'o2',
               userId: USER_IDS.liam,
               name: 'Liam Chen',
               isYou: false,
@@ -125,6 +127,7 @@ describe('ApprovalCard — coverage and urgency (AC1, AC2)', () => {
           startsInDays: -2,
           overlaps: [
             {
+              requestId: 'o3',
               userId: USER_IDS.liam,
               name: 'Liam Chen',
               isYou: false,
