@@ -261,12 +261,14 @@ describe('resolveCalendarView (TASK-039 AC2)', () => {
     expect(resolveCalendarView('everyone', 'manager')).toBe('mine');
   });
 
-  it.each(['employee', 'hr_admin'] as const)(
-    'gives a %s their own calendar, even when they ask for the team',
-    (role) => {
-      expect(resolveCalendarView('team', role)).toBe('mine');
-    },
-  );
+  it('gives an employee their own calendar, even when they ask for the team', () => {
+    expect(resolveCalendarView('team', 'employee')).toBe('mine');
+  });
+
+  it('gives an HR admin the people they review when asked, and their own by default (TASK-040)', () => {
+    expect(resolveCalendarView('team', 'hr_admin')).toBe('team');
+    expect(resolveCalendarView(undefined, 'hr_admin')).toBe('mine');
+  });
 });
 
 describe('TeamCalendar views (TASK-039)', () => {
@@ -333,6 +335,46 @@ describe('TeamCalendar views (TASK-039)', () => {
     expect(
       screen.getAllByRole('link', { name: /^Manage your Vacation request/ }).length,
     ).toBeGreaterThan(0);
+  });
+
+  it('People you review (TASK-040): names, "You", Review on others’ pending — with its own words', () => {
+    const pending = { status: 'pending' as const, decidedBy: null, decidedAt: null, decider: null };
+    const priya = { id: USER_IDS.priya, name: 'Priya Raman', email: 'priya@example.com' };
+    const { unmount } = render(
+      <LeaveCalendar
+        {...props}
+        view="review"
+        selfId={USER_IDS.priya}
+        requests={[
+          leave({
+            startDate: '2026-12-15',
+            endDate: '2026-12-15',
+            userId: USER_IDS.daniel,
+            requester: daniel,
+            ...pending,
+          }),
+          leave({
+            startDate: '2026-12-16',
+            endDate: '2026-12-16',
+            userId: USER_IDS.priya,
+            requester: priya,
+            ...pending,
+          }),
+        ]}
+      />,
+    );
+    const grid = screen.getByRole('table', { name: 'People you review, December 2026' });
+    expect(within(grid).getByText('Daniel Okafor')).toBeInTheDocument();
+    expect(within(grid).getByText('You')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', { name: 'Review Daniel Okafor’s request' }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /Review Priya/ })).not.toBeInTheDocument();
+    unmount();
+    render(<LeaveCalendar {...props} view="review" requests={[]} />);
+    expect(
+      screen.getByRole('heading', { name: 'Nobody you review is off in December 2026' }),
+    ).toBeInTheDocument();
   });
 
   it('says whose leave is empty', () => {

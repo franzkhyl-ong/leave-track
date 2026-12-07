@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireSession } from '@/lib/auth/session';
 import { loadOrError } from '@/lib/data/load';
-import { getMyCalendar, getTeamCalendar } from '@/lib/data/team';
+import { getMyCalendar, getReviewCalendar, getTeamCalendar } from '@/lib/data/team';
 import { gridRange } from '@/lib/utils/calendar';
 import { formatMonth, todayISO, type ISOMonth } from '@/lib/utils/dates';
 import {
@@ -30,9 +30,10 @@ function calendarHref(view: CalendarView, month: ISOMonth): string {
 }
 
 /**
- * A month of leave (TASK-035, TASK-039). Everyone sees their own; managers also get their direct
- * reports' (and their own, marked "You") on the My team tab. Who and whose comes from the session,
- * scoped in SQL — `?view=team` from anyone but a manager is their own calendar.
+ * A month of leave (TASK-035, TASK-039, TASK-040). Everyone sees their own. The second tab
+ * (`?view=team`) is a manager's direct reports, or — for HR — the people HR reviews (everyone with
+ * no manager); either way with your own leave marked "You". Who and whose comes from the session,
+ * scoped in SQL — `?view=team` from an employee is their own calendar.
  */
 export default async function CalendarPage({ searchParams }: CalendarPageProps) {
   const { user, role } = await requireSession();
@@ -43,9 +44,20 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
   const month = resolveCalendarMonth(first(params.month), today);
   // The whole grid, so the next and previous month's days show their leave too.
   const range = gridRange(month.month);
+  // HR's second tab is the people HR reviews; a manager's is their team (TASK-040).
+  const group = view === 'team' ? (role === 'hr_admin' ? 'review' : 'team') : null;
   const requests = await loadOrError(
-    () => (view === 'team' ? getTeamCalendar(user.id, range) : getMyCalendar(user.id, range)),
-    view === 'team' ? 'your team’s leave' : 'your leave',
+    () =>
+      group === 'review'
+        ? getReviewCalendar(user.id, range)
+        : group === 'team'
+          ? getTeamCalendar(user.id, range)
+          : getMyCalendar(user.id, range),
+    group === 'review'
+      ? 'the leave of the people you review'
+      : group === 'team'
+        ? 'your team’s leave'
+        : 'your leave',
   );
   const href = (month: ISOMonth) => calendarHref(view, month);
 
@@ -54,17 +66,22 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
       <PageHeader
         title="Calendar"
         description={
-          view === 'team'
-            ? 'Your direct reports’ approved and pending leave, and yours.'
-            : 'Your approved and pending leave.'
+          group === 'review'
+            ? 'Approved and pending leave of the people you review — everyone with no manager — and yours.'
+            : group === 'team'
+              ? 'Your direct reports’ approved and pending leave, and yours.'
+              : 'Your approved and pending leave.'
         }
       />
-      {role === 'manager' ? (
+      {role === 'manager' || role === 'hr_admin' ? (
         <SegmentedNav
           label="Whose leave"
           items={[
             { href: calendarHref('mine', month.month), label: 'Mine' },
-            { href: calendarHref('team', month.month), label: 'My team' },
+            {
+              href: calendarHref('team', month.month),
+              label: role === 'hr_admin' ? 'People I review' : 'My team',
+            },
           ]}
           activeHref={calendarHref(view, month.month)}
           className="mb-4"
@@ -110,7 +127,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
         </nav>
       </div>
       <LeaveCalendar
-        view={view}
+        view={group ?? 'mine'}
         selfId={user.id}
         month={month.month}
         today={today}

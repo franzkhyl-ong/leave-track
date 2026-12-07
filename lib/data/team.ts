@@ -148,6 +148,25 @@ export async function getTeamCalendar(
   return rows.map(toRequestView);
 }
 
+/**
+ * HR's second calendar tab (TASK-040): the people HR reviews — current staff with no manager (the
+ * managers and the HR admins), the same people as HR's approval queue (pendingScope above) — and
+ * the HR admin themself. Never everyone: an org-wide calendar wouldn't scale and would expose
+ * sick leave beyond what the job needs (backlog #68).
+ */
+export async function getReviewCalendar(
+  hrId: string,
+  range: { from: ISODate; to: ISODate },
+  sql: postgres.Sql = getDb(),
+): Promise<LeaveRequestView[]> {
+  const rows = await sql<RequestViewRow[]>`
+    ${selectRequestViews(sql)}
+    where ((u.manager_id is null and u.deactivated_at is null) or r.user_id = ${hrId})
+      and ${calendarLeave(sql, range)}
+    order by r.start_date, u.name, r.id`;
+  return rows.map(toRequestView);
+}
+
 /** Your own calendar (TASK-039): your approved and pending leave — nobody else's. */
 export async function getMyCalendar(
   userId: string,

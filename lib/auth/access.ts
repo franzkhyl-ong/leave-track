@@ -37,8 +37,9 @@ const PUBLIC_PATHS = [
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[] }> = [
   // HR reviews requests from people with no manager (TASK-013).
   { prefix: '/approvals', roles: ['manager', 'hr_admin'] },
-  // No rule for /calendar: everyone has their own calendar, and the team view is scoped to the
-  // session in SQL — a non-manager asking for it gets their own (TASK-039).
+  // No rule for /calendar: everyone has their own calendar, and the second view (a manager's team,
+  // or the people HR reviews) is scoped to the session in SQL — an employee asking for it gets
+  // their own (TASK-039, TASK-040).
   { prefix: '/audit', roles: ['hr_admin'] },
   { prefix: '/policies', roles: ['hr_admin'] },
   { prefix: '/api/audit', roles: ['hr_admin'] },

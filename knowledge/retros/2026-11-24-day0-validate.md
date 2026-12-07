@@ -1666,3 +1666,48 @@ blocked for most of its run (no diff, no grep, tests unread), so the repo-wide g
   `LeaveCalendar` (was `TeamCalendar`) with `view` required, so a new caller can't fall into team
   wording. Two comments still said "team calendar" / "managers".
 - **Kept:** the dashboard's "Team calendar" link text — it opens the team tab.
+
+## TASK-040 decisions (product owner, 2026-12-07)
+
+The owner noticed Isabel's approved leave was on no manager's calendar and asked who approves whom,
+and whether HR should see everyone. Explained: employees → their manager; everyone with no manager
+(managers and HR admins) → any HR admin but themselves. Recommended and accepted: HR's Calendar keeps
+Mine as its main view and gains "People I review" — the same set as HR's approval queue — not an
+org-wide view (scale, and sick leave is sensitive personal information under the Data Privacy Act:
+#68). Reuses `?view=team` (the label follows the role); no dashboard link for HR. The owner also
+asked how hard 2FA would be: about 2–3 days, logged as #67 for after the demo.
+
+## TASK-040 apply notes
+
+- `getReviewCalendar` sits beside `pendingScope` and uses its HR rule (`manager_id is null`), plus
+  current staff only and the HR admin themself; the component's third view, `review`, is the team
+  view with its own words.
+- Three TASK-039 expectations changed with the new fixtures: Sofia's and Priya's own leave now
+  rightly appear on their own calendars.
+
+## TASK-040 VALIDATE (2026-12-07)
+
+- AC1–AC4 pass. Gates: lint, typecheck, format; unit 794, DB 271, e2e 177 (all exit 0).
+- A test gap closed in validate: HR's tab running the wrong query would have shown an empty tab
+  that every test accepted; the e2e setup now gives a manager a day off this month and the HR phone
+  test must find him on "People I review".
+- Mutation check — 7 of 7 caught: an employee given the second tab, HR denied it, the review scope
+  without its parentheses, employees with a manager leaking in, leavers leaking in, the review
+  view's words lost, and (e2e) HR's tab running the manager query.
+- Browser audit (production build): HR's review tab at 320/375/768/1024/1440, light and dark — axe,
+  no sideways scroll, 40 px targets; the screenshot shows Daniel (a manager) and no employee.
+- Backlog: #67 (2FA) and #68 (org-wide HR calendar declined) added; #65 now mentions the calendar.
+
+## TASK-040 code review (2026-12-07)
+
+Nothing critical, high or medium (the reviewer's shell worked: diff read, repo grepped). Confirmed:
+nothing beyond the people HR reviews leaks (employees with a manager, leavers, rejected, cancelled
+and deleted all excluded; #65's gap documented), the scope matches HR's queue plus "You", role and
+view resolution, Manage before Review on your own pending, the seeded e2e row valid and asserted
+nowhere else. The worry that the seeded 17th might fall on a weekend doesn't apply: the calendar
+shows every calendar day (leave counts weekends, for shift workers).
+
+- **Fixed:** the design-system `LeaveCalendar` row and four comments (the component's view prop,
+  the stranded `Viewer` comment, the access-rules note, `CALENDAR_VIEWS` — the URL's `team` is HR's
+  review tab) now include HR's view; the review empty state says "everyone with no manager" instead
+  of naming roles.
