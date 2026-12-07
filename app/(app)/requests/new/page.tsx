@@ -33,7 +33,8 @@ export default async function NewRequestPage() {
     );
   }
 
-  const balances = loaded.data;
+  // CTO can't be requested until "earn before use" (TASK-048): not offered, not listed here.
+  const balances = loaded.data.filter((balance) => !balance.leaveType.credited);
   const leaveTypes = balances.map((balance) => balance.leaveType);
 
   return (

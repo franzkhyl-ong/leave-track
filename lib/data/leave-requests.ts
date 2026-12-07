@@ -33,6 +33,7 @@ interface LeaveTypeRow {
   id: string;
   name: string;
   tracksBalance: boolean;
+  credited: boolean;
 }
 
 interface InsertedRow extends Omit<SubmittedLeaveRequest, 'createdAt'> {
@@ -72,10 +73,14 @@ export async function submitLeaveRequest(
     }
 
     const [leaveType] = await tx<LeaveTypeRow[]>`
-      select id, name, tracks_balance as "tracksBalance"
+      select id, name, tracks_balance as "tracksBalance", credited
       from leave_types
       where id = ${input.leaveTypeId}`;
     if (!leaveType) throw new AppError('VALIDATION_ERROR', 'Choose a valid leave type');
+    // CTO can't be spent until "earn before use" exists (TASK-048); the form doesn't offer it.
+    if (leaveType.credited) {
+      throw new AppError('VALIDATION_ERROR', 'CTO can’t be requested yet');
+    }
 
     // Each date has two half-day slots (morning = 0, afternoon = 1). Two requests
     // overlap when their slot ranges intersect.

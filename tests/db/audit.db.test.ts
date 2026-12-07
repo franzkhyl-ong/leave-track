@@ -370,12 +370,14 @@ describe('directory and policies', () => {
       LEAVE_TYPE_IDS.vacation,
       LEAVE_TYPE_IDS.sick,
       LEAVE_TYPE_IDS.unpaid,
+      LEAVE_TYPE_IDS.cto, // listed, never editable: the editor shows tracked types only (TASK-045)
     ]);
     const hannah = rows.find((row) => row.user.id === USER_IDS.hannah)!;
     expect(hannah.accruals).toEqual({
       [LEAVE_TYPE_IDS.vacation]: 1.25,
       [LEAVE_TYPE_IDS.sick]: null,
       [LEAVE_TYPE_IDS.unpaid]: null,
+      [LEAVE_TYPE_IDS.cto]: null,
     });
     const maya = rows.find((row) => row.user.id === USER_IDS.maya)!;
     expect(maya).toMatchObject({

@@ -87,15 +87,25 @@ test.describe('AC2 — the balance page on a phone', () => {
     await signInAs(page, 'employee');
     await open(page, '/balance');
     await expectNoHorizontalScroll(page);
-    await expect(page.locator('main table')).toHaveCount(0);
+    // Tables stack into cards on phones: the CTO credits list too (TASK-045).
+    await expect(page.locator('main table').filter({ visible: true })).toHaveCount(0);
 
     const lefts: number[] = [];
-    for (const type of ['Vacation', 'Sick', 'Unpaid']) {
+    for (const type of ['Vacation', 'Sick', 'Unpaid', 'CTO']) {
       const card = page.getByRole('heading', { name: `${type} balance` }).locator('..');
       await expect(card).toBeVisible();
       lefts.push((await card.boundingBox())!.x);
     }
     expect(new Set(lefts).size).toBe(1);
+    // CTO: earned as credits — at least one usable (the global setup credits Maya a week ago).
+    await expect(page.getByRole('heading', { name: 'CTO credits' })).toBeVisible();
+    await expect(page.getByText('Usable').filter({ visible: true }).first()).toBeVisible();
+    // …but it can't be requested until "earn before use" exists (TASK-048).
+    await open(page, '/requests/new');
+    await expect(page.getByLabel('Leave type').locator('option', { hasText: 'CTO' })).toHaveCount(
+      0,
+    );
+    await open(page, '/balance');
 
     await expectTouchTargets(page);
     await expectNoAxeViolations(page);

@@ -31,7 +31,10 @@ export interface User {
 export interface LeaveType {
   id: string;
   name: string;
+  /** Accrued monthly into leave_balances (Vacation, Sick). */
   tracksBalance: boolean;
+  /** Earned as credits (CTO, TASK-045): its balance comes from cto_credits. Never also tracked. */
+  credited?: boolean;
 }
 
 export interface LeavePolicy {
@@ -141,6 +144,30 @@ export interface TeamRequestView extends LeaveRequestView {
   startsInDays: number;
 }
 
+/** A CTO credit as its owner sees it (TASK-045). */
+export interface CtoCredit {
+  id: string;
+  days: number;
+  /** Days of it still unused, after approved CTO leave is taken from the oldest credits first. */
+  remaining: number;
+  workedOn: ISODate;
+  /** The last day it can be used: 3 months after the day worked. */
+  expiresOn: ISODate;
+  reason: string;
+  grantedBy: { id: string; name: string };
+  /** `used`: nothing left · `expired`: past its last day with days left · `active`: usable. */
+  status: 'active' | 'used' | 'expired';
+}
+
+/** Someone's CTO: what they can use today, and every credit behind it (TASK-045). */
+export interface CtoSummary {
+  /** Unexpired, unused days — what can be taken today. */
+  available: number;
+  credits: CtoCredit[];
+  /** The active credit that expires first, if any. */
+  nextExpiry: { days: number; expiresOn: ISODate } | null;
+}
+
 /** Your next approved leave, counted in Philippine days (TASK-044). */
 export interface NextLeave {
   request: LeaveRequestView;
@@ -217,6 +244,8 @@ export interface LeaveBalanceSummary {
   pending: number;
   /** When the balance last changed through accrual; `null` when untracked. */
   asOf: ISODateTime | null;
+  /** CTO (credited): the active credit that expires first, if any (TASK-045). */
+  nextExpiry?: { days: number; expiresOn: ISODate } | null;
 }
 
 export interface LeaveRequestView extends LeaveRequest {

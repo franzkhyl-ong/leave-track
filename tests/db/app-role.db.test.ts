@@ -77,6 +77,8 @@ describe('the role', () => {
       // Counters, pruned (TASK-031) — not a decision record (TASK-027).
       api_rate_limits: 'DELETE,INSERT,SELECT,UPDATE',
       audit_log: 'SELECT', // + column-level INSERT, below
+      // CTO credits are a permanent record; read only until TASK-046 grants (TASK-045).
+      cto_credits: 'SELECT',
       leave_balances: 'INSERT,SELECT,UPDATE',
       leave_policies: 'INSERT,SELECT,UPDATE',
       leave_requests: 'SELECT,UPDATE', // + column-level INSERT, below
@@ -240,7 +242,8 @@ describe('every app path works as the role', () => {
       app,
     );
     expect(outcome.status).toBe('approved');
-    expect(await getBalanceSummaries(USER_IDS.maya, app)).toHaveLength(3);
+    // Vacation, Sick, Unpaid and CTO — CTO read from cto_credits as the app role (TASK-045).
+    expect(await getBalanceSummaries(USER_IDS.maya, app)).toHaveLength(4);
   });
 
   it('runs the monthly accrual', async () => {

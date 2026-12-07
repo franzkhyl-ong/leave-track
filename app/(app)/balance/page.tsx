@@ -1,19 +1,26 @@
 import { CalendarPlus, Info } from 'lucide-react';
 import { type Metadata } from 'next';
 import { BalanceGrid } from '@/components/leave/balance-grid';
+import { CtoCredits } from '@/components/leave/cto-credits';
 import { PageHeader } from '@/components/layout/page-header';
 import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
+import { getCtoCredits } from '@/lib/data/cto';
 import { getBalanceSummaries, latestAccrualAt } from '@/lib/data/leave-balances';
 import { loadOrError } from '@/lib/data/load';
-import { formatDate } from '@/lib/utils/dates';
+import { formatDate, todayISO } from '@/lib/utils/dates';
 
 export const metadata: Metadata = { title: 'Balance' };
 
 export default async function BalancePage() {
   const { user } = await requireSession();
-  const balances = await loadOrError(() => getBalanceSummaries(user.id), 'your balance');
+  // One clock read, so the CTO card and its credit list agree on what has expired.
+  const today = todayISO();
+  const [balances, cto] = await Promise.all([
+    loadOrError(() => getBalanceSummaries(user.id, undefined, { today }), 'your balance'),
+    loadOrError(() => getCtoCredits(user.id, undefined, { today }), 'your CTO credits'),
+  ]);
   const accruedAt = balances.data ? latestAccrualAt(balances.data) : null;
 
   return (
@@ -34,6 +41,14 @@ export default async function BalancePage() {
       <h2 className="sr-only">Balance by leave type</h2>
       <BalanceGrid balances={balances.data ?? []} error={balances.error} />
 
+      {/* Compensatory time off, earned as credits (TASK-045). */}
+      <section aria-labelledby="cto-heading" className="mt-8">
+        <h2 id="cto-heading" className="mb-3 text-lg font-semibold text-fg">
+          CTO credits
+        </h2>
+        <CtoCredits credits={cto.data?.credits ?? []} error={cto.error} />
+      </section>
+
       <Card className="mt-6">
         <CardBody className="flex gap-3">
           <Info aria-hidden className="mt-0.5 size-5 shrink-0 text-info" />
@@ -45,8 +60,12 @@ export default async function BalancePage() {
               </li>
               <li>Pending requests are shown separately and only deducted once approved.</li>
               <li>
-                Vacation, Sick and Unpaid are tracked independently — using one never affects
+                Vacation, Sick, Unpaid and CTO are tracked independently — using one never affects
                 another.
+              </li>
+              <li>
+                CTO isn’t accrued: it’s credited when you work extra, and each credit can be used
+                for 3 months after the day you worked.
               </li>
             </ul>
           </div>

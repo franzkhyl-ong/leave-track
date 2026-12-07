@@ -75,6 +75,12 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 | TASK-043     | EPIC-4 (owner request): a manager's home tile says "N waiting 3+ days · N start by tomorrow" (the cards' own rules, one definition, counted in SQL); a request's history as a timeline                                                                                                   | PR #32                                     |
 | TASK-044     | EPIC-4 (owner request): "Add to calendar" on approved requests (an .ics file through the request page's own scope, 30 an hour, migration adds the action) and a "Your next leave" countdown on everyone's home                                                                           | PR (after #32) — **migration**             |
 
+**EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) is **in progress on stacked
+branches, none merged** — migrations must not reach production before the demo (merging into `main`
+pushes them). Merge order: TASK-045 → 046 → 047 → 048, after the presentation. Four tasks, about
+3 days. Owner's rules: 3-month expiry, half-day
+minimum, earn before use. Backlog #70; US-11 proposed in `docs/traceability.md` §5.
+
 **Production runbook** (`docs/runbook-production.md`):
 
 - Steps 1–10 are done and verified live: health ok, accrual cron, demo import, Sentry test error and `accrual-job` check-ins.
@@ -225,7 +231,7 @@ small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" it
 | How each epic and task traces to the BRD/PRD and standards  | `docs/traceability.md`                                                                                                                         |
 | What happened in each task (decisions, validation, reviews) | `knowledge/retros/2026-11-24-day0-validate.md`                                                                                                 |
 | Test and validation patterns learned (8a–8k)                | `knowledge/patterns/implement-and-test.md`                                                                                                     |
-| Open work, by ID (next free ID: **#70**)                    | `knowledge/backlog.md`                                                                                                                         |
+| Open work, by ID (next free ID: **#71**)                    | `knowledge/backlog.md`                                                                                                                         |
 | Production setup and troubleshooting                        | `docs/runbook-production.md`                                                                                                                   |
 | Design system                                               | `knowledge/design-system.md`                                                                                                                   |
 | Data access                                                 | `lib/data/*` (SQL plus business rules), `lib/notifications/*`, `lib/monitoring/sentry.ts`                                                      |

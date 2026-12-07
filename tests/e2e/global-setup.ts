@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
-import { todayISO } from '@/lib/utils/dates';
+import { addDays, todayISO } from '@/lib/utils/dates';
 import { mintSession } from '../support/sessions';
 import { enableAppRoleLogin, resetNamedDatabase, TEST_APP_ROLE_PASSWORD } from '../support/test-db';
 import { E2E_DATABASE, E2E_SIGN_IN } from './config';
@@ -52,6 +52,12 @@ export default async function globalSetup() {
       select id, ${USER_IDS.daniel}::uuid, 'submitted'::audit_action from request
       union all
       select id, ${USER_IDS.priya}::uuid, 'approved'::audit_action from request`;
+    // The seed's CTO credits have fixed dates and expire; give Maya one worked a week ago
+    // (Manila), so her balance page always has a usable credit, whatever day the suite runs.
+    await sql`
+      insert into cto_credits (user_id, days, worked_on, reason, granted_by)
+      values (${USER_IDS.maya}, 1, ${addDays(todayISO(), -7)}, 'Weekend release (e2e)',
+              ${USER_IDS.daniel})`;
   } finally {
     await sql.end({ timeout: 5 });
   }

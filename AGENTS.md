@@ -68,7 +68,8 @@ auditable, 3-year-retained decision record.
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the
    `guard_decision` trigger re-checks the decider and keeps decisions final. Production needs **at
    least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).
-2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
+2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log`, `policy_changes` and
+   `cto_credits` are append-only (an expired CTO credit stops counting; it is never removed).
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
    The only rows ever deleted are in `sessions`, `sign_in_attempts` and `api_rate_limits` — not
    records — by the daily prune job (`/api/jobs/prune`, `lib/data/prune.ts`, TASK-031).
@@ -85,7 +86,10 @@ auditable, 3-year-retained decision record.
    Missed months are caught up in that same transaction, each with its own ledger row — at most
    12; more fails the run (amendment 6).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
-6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
+6. **Leave types are independent** (US-08), and each is one of three kinds: **accrued** (Vacation,
+   Sick: `tracks_balance`, `leave_balances`), **credited** (CTO, TASK-045: `credited`, its balance
+   computed from `cto_credits` by `allocateCto` in `lib/utils/cto.ts` — never a `leave_balances` row)
+   and **untracked** (Unpaid). A decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies
    are allowed and ignored. Changing a type's `tracks_balance` later is not guarded (backlog #41).

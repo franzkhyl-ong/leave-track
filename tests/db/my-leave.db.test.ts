@@ -33,12 +33,13 @@ const byName = async (userId: string) =>
   );
 
 describe('AC1 — current balance per leave type, as of the last accrual', () => {
-  it('returns Vacation, Sick and Unpaid in display order with the confirmed balances', async () => {
+  it('returns Vacation, Sick, Unpaid and CTO in display order with the confirmed balances', async () => {
     const summaries = await getBalanceSummaries(USER_IDS.maya, sql);
     expect(summaries.map((summary) => summary.leaveType.name)).toEqual([
       'Vacation',
       'Sick',
       'Unpaid',
+      'CTO',
     ]);
     const { Vacation, Sick } = await byName(USER_IDS.maya);
     expect(Vacation).toMatchObject({ confirmed: 3, asOf: new Date(LAST_ACCRUAL_AT).toISOString() });

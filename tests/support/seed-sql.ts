@@ -1,6 +1,7 @@
 import {
   accrualRuns,
   auditLog,
+  ctoCredits,
   leaveBalances,
   leavePolicies,
   leaveRequests,
@@ -82,6 +83,10 @@ on conflict (id) do nothing;
 
 insert into public.audit_log (id, leave_request_id, actor_id, action, occurred_at) values
 ${rows(auditLog.map((a) => [a.id, a.leaveRequestId, a.actorId, a.action, a.occurredAt]))}
+on conflict (id) do nothing;
+
+insert into public.cto_credits (id, user_id, days, worked_on, reason, granted_by, created_at) values
+${rows(ctoCredits.map((c) => [c.id, c.userId, c.days, c.workedOn, c.reason, c.grantedBy, c.createdAt]))}
 on conflict (id) do nothing;
 `;
 }

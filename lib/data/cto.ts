@@ -1,0 +1,101 @@
+import type postgres from 'postgres';
+import { getDb } from '@/lib/db/client';
+import { type CtoCredit, type CtoSummary, type ISODate } from '@/lib/types/domain';
+import { allocateCto } from '@/lib/utils/cto';
+import { todayISO } from '@/lib/utils/dates';
+
+/**
+ * Compensatory time off (TASK-045, EPIC-5): what someone has earned as credits and can still use.
+ * CTO is never accrued and never in leave_balances (rule 5): its balance is worked out here from
+ * cto_credits, for the signed-in user only (rule 1).
+ *
+ * Approved CTO leave is matched to credits by allocateCto (lib/utils/cto.ts): in date order, each
+ * leave from credits earned before it and still valid on its last day, soonest-to-expire first —
+ * the same rule TASK-048 uses to check spending. Pending CTO leave is shown separately and never
+ * deducted (US-02 AC2), as for every type. `today` is Manila's, passed in so tests pin it.
+ */
+
+interface CreditRow {
+  id: string;
+  days: number;
+  workedOn: string;
+  expiresOn: string;
+  reason: string;
+  grantedById: string;
+  grantedByName: string;
+}
+
+interface LeaveRow {
+  id: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+}
+
+/** A person's CTO credits, soonest to expire first. */
+export function selectCredits(sql: postgres.Sql | postgres.TransactionSql, userId: string) {
+  return sql<CreditRow[]>`
+    select
+      c.id,
+      c.days::float8 as days,
+      c.worked_on::text as "workedOn",
+      c.expires_on::text as "expiresOn",
+      c.reason,
+      g.id as "grantedById",
+      g.name as "grantedByName"
+    from cto_credits c
+    join users g on g.id = c.granted_by
+    where c.user_id = ${userId}
+    order by c.expires_on, c.worked_on, c.id`;
+}
+
+/** A person's CTO leave in the given statuses, not deleted. */
+export function selectCtoLeave(
+  sql: postgres.Sql | postgres.TransactionSql,
+  userId: string,
+  statuses: readonly ('pending' | 'approved')[],
+) {
+  return sql<LeaveRow[]>`
+    select r.id, r.start_date::text as "startDate", r.end_date::text as "endDate",
+      r.days::float8 as days
+    from leave_requests r
+    join leave_types t on t.id = r.leave_type_id and t.credited
+    where r.user_id = ${userId}
+      and r.status in ${sql(statuses)}
+      and not r.is_deleted
+    order by r.start_date, r.id`;
+}
+
+export async function getCtoCredits(
+  userId: string,
+  sql: postgres.Sql = getDb(),
+  { today = todayISO() }: { today?: ISODate } = {},
+): Promise<CtoSummary> {
+  const [rows, leave] = await Promise.all([
+    selectCredits(sql, userId),
+    selectCtoLeave(sql, userId, ['approved']),
+  ]);
+  const { remaining } = allocateCto(rows, leave);
+
+  const credits: CtoCredit[] = rows.map((row) => {
+    const left = remaining.get(row.id) ?? 0;
+    return {
+      id: row.id,
+      days: row.days,
+      remaining: left,
+      workedOn: row.workedOn,
+      expiresOn: row.expiresOn,
+      reason: row.reason,
+      grantedBy: { id: row.grantedById, name: row.grantedByName },
+      // A credit counts through its last day (ISO dates compare as strings).
+      status: left === 0 ? 'used' : row.expiresOn < today ? 'expired' : 'active',
+    };
+  });
+  const active = credits.filter((credit) => credit.status === 'active');
+  const first = active[0];
+  return {
+    available: active.reduce((sum, credit) => sum + credit.remaining, 0),
+    credits,
+    nextExpiry: first ? { days: first.remaining, expiresOn: first.expiresOn } : null,
+  };
+}

@@ -1944,3 +1944,27 @@ for the order and the pill, the full e2e suite, and an audit at 320/375/768/1440
   e2e touch-target check measures it again (it was exempt as running text); a comment records that
   the tab (`aria-current`) and the list's heading convey "pending" now the pill is hidden. Kept:
   the skeleton's small height shift; the error alert stays `role=alert`.
+
+## EPIC-5 · TASK-045 — CTO leave type and the credits ledger (2026-12-08)
+
+The owner chose to build EPIC-5 unattended, task by task on stacked branches, merging nothing
+(merging pushes migrations to production; the CI `db-push` job runs only on pushes to `main`,
+checked before the first push). Decisions, all recommended: CTO is `tracks_balance = false` plus a
+new `credited` flag, so every accrual path already ignores it (1a); hidden from the request form,
+and the API refuses it, until TASK-048 (2a); a credit counts for leave up to and including its last
+day, 3 months after the day worked (3a); two demo credits for Maya in the fixtures (4a); nothing
+merged before the demo (5a).
+
+- **A second opinion before validating found a real bug.** The first balance math was a running
+  total ordered by expiry, which let an already-expired credit absorb later leave and overstated
+  what was left. It's now one shared rule, `allocateCto` (`lib/utils/cto.ts`): leave in date order,
+  each from credits earned before it and still valid on its last day, soonest-to-expire first —
+  the same function TASK-048 will use to check spending. A DB test covers exactly the failing case.
+- The new test's first expectation was wrong (a one-day leave is 1 day, not half); the code was
+  right, and the test still proves the expired credit isn't consumed.
+- e2e: the seed's credits have fixed dates that expire, so the global setup credits Maya a week
+  before Manila's today; date-specific checks stay in DB tests with a pinned `today`.
+- The balance grid became 1 → 2 → 4 columns: with four types, 2 × 2 instead of 3 + 1.
+- Gates: 862 unit, 313 DB, 199 e2e. Mutations 13/13 (one first reported as a miss was a malformed
+  mutation that renamed the update trigger instead of removing it; rerun correctly, caught). Browser
+  audit: balance page and home at 320/768/1024/1440, light and dark — axe, no sideways scroll, 40 px.

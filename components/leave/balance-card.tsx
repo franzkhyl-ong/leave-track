@@ -9,7 +9,7 @@ import { formatDays, formatNumber } from '@/lib/utils/format';
 
 /** Confirmed and pending are shown separately — pending is never deducted (US-02 AC2). */
 export function BalanceCard({ summary }: { summary: LeaveBalanceSummary }) {
-  const { leaveType, confirmed, pending, asOf } = summary;
+  const { leaveType, confirmed, pending, asOf, nextExpiry } = summary;
   const tone = leaveTypeTone(leaveType.name);
 
   return (
@@ -39,6 +39,14 @@ export function BalanceCard({ summary }: { summary: LeaveBalanceSummary }) {
           </p>
           {asOf ? (
             <p className="mt-1 text-xs text-fg-muted">As of {formatDate(asOf)} accrual</p>
+          ) : null}
+          {leaveType.credited ? (
+            // Earned, not accrued (TASK-045): when the soonest credit runs out matters more.
+            <p className="mt-1 text-xs text-fg-muted">
+              {nextExpiry
+                ? `Earned as credits · ${formatDays(nextExpiry.days)} must be used by ${formatDate(nextExpiry.expiresOn)}`
+                : 'Earned as credits when you work extra'}
+            </p>
           ) : null}
         </>
       )}

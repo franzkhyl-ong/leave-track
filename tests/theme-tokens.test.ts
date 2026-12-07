@@ -104,6 +104,7 @@ const PAIRS: [string, string, number][] = [
   ['type-vacation', 'surface', 3],
   ['type-sick', 'surface', 3],
   ['type-unpaid', 'surface', 3],
+  ['type-cto', 'surface', 3],
 ];
 
 function token(theme: Map<string, string>, name: string) {
