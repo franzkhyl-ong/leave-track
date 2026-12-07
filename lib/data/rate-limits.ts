@@ -20,6 +20,8 @@ export const API_LIMITS = {
   cancel: { limit: 20, windowMinutes: 60 },
   /** HR's audit CSV export (TASK-037): it reads every matching audit row. */
   export: { limit: 10, windowMinutes: 60 },
+  /** "Add to calendar" (TASK-044): a small read, limited so it can't be scripted. */
+  calendar: { limit: 30, windowMinutes: 60 },
 } as const;
 
 export type ApiAction = keyof typeof API_LIMITS;

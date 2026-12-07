@@ -22,7 +22,10 @@ afterAll(async () => {
   await db?.drop();
 });
 
-async function claim(userId: string, action: 'submit' | 'decide' | 'cancel' | 'export') {
+async function claim(
+  userId: string,
+  action: 'submit' | 'decide' | 'cancel' | 'export' | 'calendar',
+) {
   return claimApiRequest(userId, action, sql).then(
     () => null,
     (error: unknown) => error,
@@ -67,6 +70,15 @@ describe('per-user API limits', () => {
       expect(await claim(USER_IDS.priya, 'export')).toBeNull();
     }
     expect((await claim(USER_IDS.priya, 'export')) as AppError).toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+  });
+
+  it('limits calendar files to 30 an hour — the database accepts the action (TASK-044)', async () => {
+    for (let i = 0; i < API_LIMITS.calendar.limit; i += 1) {
+      expect(await claim(USER_IDS.liam, 'calendar')).toBeNull();
+    }
+    expect((await claim(USER_IDS.liam, 'calendar')) as AppError).toMatchObject({
       code: 'RATE_LIMITED',
     });
   });

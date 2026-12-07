@@ -797,6 +797,38 @@ test.describe('a request’s own page (TASK-041)', () => {
   });
 });
 
+test.describe('add approved leave to a calendar app (TASK-044)', () => {
+  test('an employee downloads an approved request as an .ics file on a phone', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, `/requests/${REQUEST_IDS.mayaApprovedSick}`);
+    const link = page.getByRole('link', { name: /^Add to calendar: Sick leave, / });
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), link.tap()]);
+    expect(download.suggestedFilename()).toBe('leavetrack-sick-2026-10-06.ics');
+    const text = await readFile((await download.path())!, 'utf8');
+    expect(text).toMatch(/^BEGIN:VCALENDAR\r\n/);
+    expect(text).toContain('DTSTART;VALUE=DATE:20261006\r\n');
+    expect(text).toContain('DTEND;VALUE=DATE:20261008\r\n');
+    expect(text).toContain('SUMMARY:Sick leave\r\n');
+    expect(text).not.toContain('Flu');
+  });
+
+  test('someone else’s, or a pending request, is a 404 — and no link is offered for pending', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    for (const id of [REQUEST_IDS.liamPendingVacation, REQUEST_IDS.mayaPendingVacation]) {
+      const response = await page.request.get(`/api/leave-requests/${id}/calendar`);
+      expect(response.status()).toBe(404);
+      expect((await response.json()).error.code).toBe('NOT_FOUND');
+    }
+    await open(page, `/requests/${REQUEST_IDS.mayaPendingVacation}`);
+    await expect(page.getByRole('link', { name: /^Add to calendar/ })).toHaveCount(0);
+  });
+});
+
 test.describe('audit report export (TASK-037)', () => {
   test('HR downloads the report as CSV on a phone: BOM, header, Philippine times', async ({
     page,

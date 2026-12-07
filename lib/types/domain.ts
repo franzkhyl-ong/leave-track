@@ -141,6 +141,15 @@ export interface TeamRequestView extends LeaveRequestView {
   startsInDays: number;
 }
 
+/** Your next approved leave, counted in Philippine days (TASK-044). */
+export interface NextLeave {
+  request: LeaveRequestView;
+  /** Days until it starts: 1 tomorrow, 0 or less once it has started. */
+  startsInDays: number;
+  /** Days until its last day: 0 on the last day. */
+  endsInDays: number;
+}
+
 /** Someone else off on overlapping dates (TASK-042). */
 export interface TeamOverlap {
   requestId: string;
