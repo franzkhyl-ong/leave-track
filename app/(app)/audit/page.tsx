@@ -1,7 +1,9 @@
+import { Download } from 'lucide-react';
 import { type Metadata } from 'next';
 import { AuditFilters } from '@/components/leave/audit-filters';
 import { AuditTable, formatRecordCount } from '@/components/leave/audit-table';
 import { PageHeader } from '@/components/layout/page-header';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
 import { Pager } from '@/components/ui/pager';
 import { requireRole } from '@/lib/auth/session';
@@ -34,6 +36,16 @@ function reportHref(values: Record<string, string | undefined>, cursor?: string)
   }
   const text = search.toString();
   return text ? `/audit?${text}` : '/audit';
+}
+
+/** The same filters as CSV (TASK-037) — never the page cursor: the file is the whole report. */
+function exportHref(values: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(values)) {
+    if (value) search.set(name, value);
+  }
+  const text = search.toString();
+  return text ? `/api/audit/export?${text}` : '/api/audit/export';
 }
 
 export default async function AuditPage({ searchParams }: AuditPageProps) {
@@ -73,13 +85,31 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
         </CardBody>
       </Card>
       <Card>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 md:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-6">
           <h2 className="text-sm font-semibold text-fg">Results</h2>
-          <p className="text-sm text-fg-muted" aria-live="polite">
-            {report.data
-              ? formatRecordCount(report.data.first, report.data.entries.length, report.data.total)
-              : null}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-fg-muted" aria-live="polite">
+              {report.data
+                ? formatRecordCount(
+                    report.data.first,
+                    report.data.entries.length,
+                    report.data.total,
+                  )
+                : null}
+            </p>
+            {query.success ? (
+              // A plain link, not next/link: an API download must not be prefetched or routed.
+              <a
+                href={exportHref(values)}
+                download
+                aria-label="Download CSV — these results, every page"
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                <Download aria-hidden />
+                Download CSV
+              </a>
+            ) : null}
+          </div>
         </div>
         <AuditTable
           entries={report.data?.entries ?? []}

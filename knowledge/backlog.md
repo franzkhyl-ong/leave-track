@@ -11,14 +11,13 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-07 (TASK-036). Next: #67.
+Last updated: 2026-12-07 (TASK-037). Next: #67.
 
 ## Security & hardening
 
-| ID  | Item                                                                                                                                                                                                                                                                                                                 | From            |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| #49 | **Escape formula-like cells in any future export.** Staff names come from HR's CSV and may start with `=`, `+`, `-` or `@`. Nothing exports data today; if a staff or audit export (CSV/XLSX) is added, prefix such cells with `'` so a spreadsheet doesn't run them as formulas.                                    | TASK-020 review |
-| #58 | **Nonce-only styles.** `style-src` still allows `'unsafe-inline'`: a nonce can't cover `style=""` attributes, which React and Next may set. An injected style can't run code, so the risk is low (defacement, not script). Move to nonces plus `'unsafe-hashes'` only if every page is checked clean. From TASK-029. | TASK-029        |
+| ID  | Item                                                                                                                                                                                                                                                                                                                 | From     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| #58 | **Nonce-only styles.** `style-src` still allows `'unsafe-inline'`: a nonce can't cover `style=""` attributes, which React and Next may set. An injected style can't run code, so the risk is low (defacement, not script). Move to nonces plus `'unsafe-hashes'` only if every page is checked clean. From TASK-029. | TASK-029 |
 
 ## Reliability & operations
 
@@ -74,6 +73,7 @@ None open (#64 resolved by TASK-035, #66 by TASK-036).
 
 | ID    | Item                                                                                                                                                                                                                | Closed by             |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| #49   | The audit CSV export defuses formula-like cells (= + - @ tab CR get a leading ') and quotes every field (RFC 4180); tested with HYPERLINK payloads and a strict parse of a real download                            | TASK-037              |
 | #66   | After a cancel, a "Request cancelled" status message above the list takes focus (the row's button is gone after the refresh) — said, and the keyboard keeps its place                                               | TASK-036 review       |
 | #64   | Status tabs and Sign out are 40 px at every width (`lg:h-8` dropped), so an iPad in landscape (1024 px, touch) gets full-size targets; guarded by an e2e check at 1024 px                                           | TASK-035              |
 | #37   | Real-phone check on an iPhone 15 (Safari, live site): date picker, bottom nav above the home bar, Menu → Sign out, status tabs in a 2×2 grid, the reject dialog                                                     | TASK-026              |

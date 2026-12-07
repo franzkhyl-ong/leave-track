@@ -37,7 +37,9 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 **EPIC-1** (`docs/dev-tasks/epic-1-leave-request-tasks.csv`) and **EPIC-2**
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
 (`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete and merged: TASK-026 to
-TASK-033 (PRs #13 and #15–#21). See the table below.
+TASK-033 (PRs #13 and #15–#21). **EPIC-4** (`docs/dev-tasks/epic-4-brand-and-demo-tasks.csv`, brand
+and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–036 and 038 merged
+(PRs #22–#25), TASK-037 on its branch until merged. See the table below.
 
 | Task         | What                                                                                                                                                                                                                            | Notes                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -64,7 +66,8 @@ TASK-033 (PRs #13 and #15–#21). See the table below.
 | TASK-034     | EPIC-4: the company palette (logo-blue buttons with midnight text, links `#0073A8`, midnight dark mode) and a light / dark / match-my-device toggle — a cookie the server renders, no script                                    | PR #22                                     |
 | TASK-035     | EPIC-4: a manager's team calendar — a month of direct reports' approved and pending leave (grid from 768 px, day list on phones), scoped in SQL; Philippine "today"; #64 (40 px controls at 1024 px)                            | PR #23                                     |
 | TASK-036     | EPIC-4: employees cancel their own pending requests — a `cancelled` status with its own audit row, never a delete; only the requester, only from pending (DB trigger); out of the queue and pending days                        | PR #24                                     |
-| TASK-038     | EPIC-4: Philippine time everywhere — times shown as PHT, a moment's day in Manila, the audit report's day filters and "Decided this month" in Asia/Manila; storage, cursors, cron and the accrual month stay UTC                | PR (after #24)                             |
+| TASK-038     | EPIC-4: Philippine time everywhere — times shown as PHT, a moment's day in Manila, the audit report's day filters and "Decided this month" in Asia/Manila; storage, cursors, cron and the accrual month stay UTC                | PR #25                                     |
+| TASK-037     | EPIC-4 (stretch): HR downloads the audit report as CSV — the report's own query in keyset batches, streamed; formulas defused (#49), BOM, times ISO +08:00; HR only, 10 an hour                                                 | PR (after #25)                             |
 
 **Production runbook** (`docs/runbook-production.md`):
 
@@ -145,7 +148,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-038): 754 unit, 262 DB and 163 e2e tests.
+  Last counts (TASK-037): 785 unit, 267 DB and 165 e2e tests.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.

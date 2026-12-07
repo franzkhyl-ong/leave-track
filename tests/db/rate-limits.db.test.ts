@@ -22,7 +22,7 @@ afterAll(async () => {
   await db?.drop();
 });
 
-async function claim(userId: string, action: 'submit' | 'decide' | 'cancel') {
+async function claim(userId: string, action: 'submit' | 'decide' | 'cancel' | 'export') {
   return claimApiRequest(userId, action, sql).then(
     () => null,
     (error: unknown) => error,
@@ -60,6 +60,15 @@ describe('per-user API limits', () => {
       sql`insert into api_rate_limits (user_id, action, window_start, count)
           values (${USER_IDS.aisha}, 'delete', now(), 1)`,
     ).rejects.toThrow(/api_rate_limits_action_check/);
+  });
+
+  it('limits the audit export to 10 an hour — the database accepts the action (TASK-037)', async () => {
+    for (let i = 0; i < API_LIMITS.export.limit; i += 1) {
+      expect(await claim(USER_IDS.priya, 'export')).toBeNull();
+    }
+    expect((await claim(USER_IDS.priya, 'export')) as AppError).toMatchObject({
+      code: 'RATE_LIMITED',
+    });
   });
 
   it('starts again in the next window', async () => {

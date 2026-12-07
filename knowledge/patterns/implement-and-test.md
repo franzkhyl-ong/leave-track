@@ -164,6 +164,14 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    almost every CI run either way — put the logic in a function that takes the date (a Next page
    file can't export one) and unit-test it there. Keep what must not move — calendar dates, cursors,
    the accrual month — under tests that would fail if it did (TASK-038).
+   8v. **A file download is a streamed GET that says no before its first byte.** Check the session,
+   the role, the rate limit and the filters first, so every refusal is still the normal JSON
+   envelope; once the header row is out, a failure can only abort the download (log it, report
+   it, `controller.error`) — never close it as if it were complete. Read the same SELECT as the
+   screen in keyset batches (skip the window count, or a big export turns quadratic), and link to
+   it with a plain `<a download>`: `next/link` would prefetch the API or route to it as a page.
+   Defuse formula cells (= + - @ tab CR) and prove it on a real download with a strict parser
+   (TASK-037).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

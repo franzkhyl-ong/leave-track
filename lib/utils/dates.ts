@@ -166,3 +166,26 @@ const weekdayFormatter = new Intl.DateTimeFormat('en-GB', {
 export function formatLongDate(date: ISODate): string {
   return weekdayFormatter.format(parseISODate(date));
 }
+
+const isoParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+  timeZoneName: 'longOffset',
+});
+
+/**
+ * A moment as ISO 8601 in Philippine time with its offset, "2026-11-26T07:30:00+08:00": sorts as
+ * text, and spreadsheets read it as a date-time (the CSV export, TASK-037).
+ */
+export function formatISOInAppZone(value: ISODateTime): string {
+  const parts = isoParts.formatToParts(new Date(value));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const offset = part('timeZoneName').replace('GMT', '') || '+00:00';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}${offset}`;
+}

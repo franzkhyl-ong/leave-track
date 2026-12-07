@@ -1557,3 +1557,39 @@ keeps the index; no daylight-saving assumption; docs match code.
 - **Not changed:** a browser whose ICU prints "Sep" where Node prints "Sept" could differ for
   September dates in a client component — this predates the task (calendar dates already used it)
   and current browsers agree.
+
+## TASK-037 decisions (product owner, 2026-12-07)
+
+The owner asked whether the BRD/PRD already covered auditing: yes — BR-04 and US-05 ("query the
+full decision history … so that I can produce compliance records on request"), built in TASK-015.
+Export is never named; a file is the natural way to "produce" records for Legal, so TASK-037 traces
+to US-05 rather than being a new requirement. All recommended: started after PR #25 (Philippine
+time) merged; times as ISO 8601 with +08:00; rate-limited (10 an hour, a constraint migration);
+exactly what the report shows (soft-deleted left out).
+
+## TASK-037 apply notes
+
+- One SELECT for the screen, the per-employee API and the file (`selectAuditEntries`), so they
+  can't disagree; the export reads it in keyset batches of 500 without the report's window count
+  (recounting the rest every batch would be quadratic). No server-side cursor, so nothing pins a
+  pooled connection.
+- Every refusal (401, 403, 429, 400) comes before the first byte, as an envelope; a failure
+  mid-file aborts the download and reaches Sentry.
+- The link is a plain `<a download>`: `next/link` would prefetch the API or route to it.
+- `/api/audit/export` sits before `/api/audit/:userId` in the registry (first match wins); Next's
+  router prefers the static segment anyway.
+
+## TASK-037 VALIDATE (2026-12-07)
+
+- AC1–AC5 pass. Gates: lint, typecheck, format; unit 785, DB 267, e2e 165 (all exit 0).
+- Mutation check — 13 of 13 caught: formulas not defused, tab/CR not treated as formula starts,
+  quotes not doubled, no BOM, times in UTC, anyone may export, no rate limit, a name in the log, a
+  name (id) in the filename, a row repeated at each batch edge, stopping after one batch, the
+  filters ignored, and the database refusing `export`.
+- Scale: 40,000 audit rows exported through the real batches and CSV rows in 0.5 s — 81 batches,
+  8.4 MB, in order; one batch held at a time.
+- A real download from the production build, parsed with Python's strict CSV reader: BOM, CRLF,
+  13 columns on every row, all 25 entries, every time ending +08:00, no cell starting a live
+  formula, cancellations included.
+- Graph: the export forms its own community, joined to `data/audit` and the proxy through the
+  registry, as planned. Backlog: #49 resolved.

@@ -206,6 +206,6 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 | `/balance`               | all      | Balance cards + how accrual works                                         |
 | `/approvals`             | manager  | Pending / Decided tabs + approval cards                                   |
 | `/calendar`              | manager  | A month of direct reports' leave; `?month=YYYY-MM`, ±12 months (TASK-035) |
-| `/audit`                 | hr_admin | Filters + audit table                                                     |
+| `/audit`                 | hr_admin | Filters + audit table; "Download CSV" (a plain link, TASK-037)            |
 | `/policies`              | hr_admin | Policy table                                                              |
 | `/forbidden`, 404, error | —        | Empty-state pattern with recovery action                                  |
