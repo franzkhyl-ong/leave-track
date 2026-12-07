@@ -1538,3 +1538,22 @@ cursors, cron and the accrual month.
   pass. Screenshots checked by eye.
 - Graph: the new symbols stay in the dates, audit and dashboard communities. Backlog: none added or
   closed.
+
+## TASK-038 code review (2026-12-07)
+
+Nothing critical, high or medium. Confirmed: every timestamp people see goes through the Manila
+formatters and no calendar date is shifted (no length-10 timestamps, no bare date through the Manila
+formatter); no UTC day or month logic is left in user-facing code (cron, cursors and the accrual
+period are UTC on purpose); the zone as a bind parameter resolves to `timezone(text, timestamp)` and
+keeps the index; no daylight-saving assumption; docs match code.
+
+- **Fixed:** the HR tile's count and its link read the clock once (`now` passed to both), so at the
+  moment a Manila month turns they can't name different months; the e2e link check reads Manila's
+  today before and after the page loads, so a run across midnight passes; `lib/data/accrual.ts` says
+  why the UTC accrual month and the staff's month always agree (the job runs at 08:05 Manila).
+- **A contract change, on purpose:** `GET /api/audit/:userId`'s `from` / `to` are now Manila days —
+  a moment at 20:00 UTC on the 10th belongs to the 11th. The app is its only caller; the route and
+  schema comments say so.
+- **Not changed:** a browser whose ICU prints "Sep" where Node prints "Sept" could differ for
+  September dates in a client component — this predates the task (calendar dates already used it)
+  and current browsers agree.

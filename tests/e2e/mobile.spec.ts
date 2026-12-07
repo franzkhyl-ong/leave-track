@@ -479,11 +479,14 @@ test.describe('UI polish (TASK-026)', () => {
 
   test('HR: “Decided this month” opens this month’s audit report', async ({ page }) => {
     await signInAs(page, 'hr_admin');
+    const before = todayISO();
     await open(page, '/dashboard');
     const tile = page.getByRole('link', { name: /Decided this month/ });
-    // Manila's month and today, as the count uses (TASK-038 AC3).
-    const today = todayISO();
-    await expect(tile).toHaveAttribute('href', `/audit?from=${today.slice(0, 8)}01&to=${today}`);
+    // Manila's month and today, as the count uses (TASK-038 AC3). Read before and after the page
+    // loads, so a run across Manila midnight accepts either day (code review).
+    const href = (today: string) => `/audit?from=${today.slice(0, 8)}01&to=${today}`;
+    const actual = await tile.getAttribute('href');
+    expect([href(before), href(todayISO())]).toContain(actual);
   });
 });
 
