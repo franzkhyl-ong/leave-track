@@ -56,9 +56,10 @@ export const CALENDAR_VIEWS = ['mine', 'team'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
 
 /**
- * `?view=team` only for a manager; anything else — missing, unknown, or a non-manager asking for
- * the team — is your own calendar. Never an error, and never a wider scope than your role allows.
+ * `?view=team` only for a manager (their direct reports) or an HR admin (the people they review:
+ * everyone with no manager, TASK-040); anything else — missing, unknown, or an employee asking —
+ * is your own calendar. Never an error, and never a wider scope than your role allows.
  */
 export function resolveCalendarView(value: string | undefined, role: Role): CalendarView {
-  return value === 'team' && role === 'manager' ? 'team' : 'mine';
+  return value === 'team' && (role === 'manager' || role === 'hr_admin') ? 'team' : 'mine';
 }

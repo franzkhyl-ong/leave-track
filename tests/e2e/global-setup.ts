@@ -38,6 +38,20 @@ export default async function globalSetup() {
       select id, ${USER_IDS.liam}::uuid, 'submitted'::audit_action from request
       union all
       select id, ${USER_IDS.daniel}::uuid, 'approved'::audit_action from request`;
+    // And a manager's own day off, approved by HR: HR's "People I review" tab shows it (TASK-040).
+    await sql`
+      with request as (
+        insert into leave_requests
+          (user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at)
+        values
+          (${USER_IDS.daniel}, ${LEAVE_TYPE_IDS.unpaid}, ${`${month}-17`}, ${`${month}-17`},
+           'HR calendar e2e', 'approved', ${USER_IDS.priya}, now())
+        returning id
+      )
+      insert into audit_log (leave_request_id, actor_id, action)
+      select id, ${USER_IDS.daniel}::uuid, 'submitted'::audit_action from request
+      union all
+      select id, ${USER_IDS.priya}::uuid, 'approved'::audit_action from request`;
   } finally {
     await sql.end({ timeout: 5 });
   }

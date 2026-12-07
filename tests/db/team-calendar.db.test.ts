@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getMyCalendar, getTeamCalendar } from '@/lib/data/team';
+import { getMyCalendar, getReviewCalendar, getTeamCalendar } from '@/lib/data/team';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveStatus } from '@/lib/types/domain';
 import { monthRange } from '@/lib/utils/dates';
@@ -16,6 +16,7 @@ let db: TestDatabase;
 let sql: postgres.Sql;
 const ids: Record<string, string> = {};
 const LEAVER = '00000000-0000-4000-8000-000000000099';
+const FORMER_MANAGER = '00000000-0000-4000-8000-000000000098';
 
 async function leave(
   key: string,
@@ -64,6 +65,17 @@ beforeAll(async () => {
   await leave('danielOwnRejected', USER_IDS.daniel, '2027-03-23', '2027-03-23', 'rejected', {
     decider: USER_IDS.priya,
   });
+  // TASK-040: people HR reviews (no manager) — Sofia (a manager), HR's own, and a manager who left.
+  await leave('sofiaOwn', USER_IDS.sofia, '2027-03-24', '2027-03-25', 'approved', {
+    decider: USER_IDS.priya,
+  });
+  await leave('priyaOwn', USER_IDS.priya, '2027-03-26', '2027-03-26', 'pending');
+  await sql`
+    insert into users (id, name, email, role, manager_id, deactivated_at)
+    values (${FORMER_MANAGER}, 'Fiona Former', 'fiona.former@example.com', 'manager', null, now())`;
+  await leave('formerManager', FORMER_MANAGER, '2027-03-29', '2027-03-29', 'approved', {
+    decider: USER_IDS.priya,
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -87,7 +99,7 @@ describe('getTeamCalendar (TASK-035)', () => {
   it('never shows another team’s leave (rule 1)', async () => {
     const daniels = await calendar(USER_IDS.daniel, '2027-03');
     expect(daniels).not.toContain(ids.noahSofia);
-    expect(await calendar(USER_IDS.sofia, '2027-03')).toEqual([ids.noahSofia]);
+    expect(await calendar(USER_IDS.sofia, '2027-03')).toEqual([ids.noahSofia, ids.sofiaOwn]);
   });
 
   it('leaves out rejected, soft-deleted and leavers’ requests', async () => {
@@ -107,7 +119,7 @@ describe('getTeamCalendar (TASK-035)', () => {
 
   it('for someone with no reports, the team query is only their own leave — never anyone else’s', async () => {
     expect(await calendar(USER_IDS.maya, '2027-03')).toEqual([ids.mayaApproved]);
-    expect(await calendar(USER_IDS.priya, '2027-03')).toEqual([]);
+    expect(await calendar(USER_IDS.priya, '2027-03')).toEqual([ids.priyaOwn]);
   });
 
   it('carries what the calendar shows: the person, status, type and half days', async () => {
@@ -130,7 +142,7 @@ describe('getMyCalendar (TASK-039)', () => {
     expect(await mine(USER_IDS.maya, '2027-03')).toEqual([ids.mayaApproved]);
     expect(await mine(USER_IDS.daniel, '2027-03')).toEqual([ids.danielOwn]); // not his reports
     expect(await mine(USER_IDS.liam, '2027-03')).toEqual([ids.liamPending]);
-    expect(await mine(USER_IDS.priya, '2027-03')).toEqual([]);
+    expect(await mine(USER_IDS.priya, '2027-03')).toEqual([ids.priyaOwn]); // not the people she reviews
   });
 
   it('leaves out rejected and soft-deleted leave, and keeps the month edges', async () => {
@@ -141,5 +153,27 @@ describe('getMyCalendar (TASK-039)', () => {
       ids.hannahOutOfMarch,
     ]);
     expect(await mine(USER_IDS.maya, '2027-02')).toEqual([ids.mayaFebruary]);
+  });
+});
+
+describe('getReviewCalendar (TASK-040)', () => {
+  const review = async (hrId: string, month: string) =>
+    (await getReviewCalendar(hrId, monthRange(month), sql)).map((request) => request.id);
+
+  it('shows the people HR reviews — current staff with no manager — and HR’s own, by start date', async () => {
+    expect(await review(USER_IDS.priya, '2027-03')).toEqual([
+      ids.danielOwn,
+      ids.sofiaOwn,
+      ids.priyaOwn,
+    ]);
+  });
+
+  it('never shows anyone who has a manager, a leaver, or rejected leave', async () => {
+    const all = await review(USER_IDS.priya, '2027-03');
+    for (const key of ['mayaApproved', 'liamPending', 'hannahIntoMarch', 'noahSofia']) {
+      expect(all).not.toContain(ids[key]); // employees: their manager's calendar, not HR's
+    }
+    expect(all).not.toContain(ids.formerManager);
+    expect(all).not.toContain(ids.danielOwnRejected);
   });
 });

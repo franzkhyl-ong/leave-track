@@ -197,15 +197,15 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 
 ## Pages
 
-| Route                    | Roles    | Content                                                                                                                            |
-| ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`                 | public   | Email + role radio cards (mock)                                                                                                    |
-| `/dashboard`             | all      | Greeting, manager/HR summary, balances, recent requests                                                                            |
-| `/requests`              | all      | Status tabs + request list                                                                                                         |
-| `/requests/new`          | all      | Request form + available balance                                                                                                   |
-| `/balance`               | all      | Balance cards + how accrual works                                                                                                  |
-| `/approvals`             | manager  | Pending / Decided tabs + approval cards                                                                                            |
-| `/calendar`              | all      | Your own leave; managers also get a My team tab (`?view=team`, reports + "You"), `?month=YYYY-MM`, ±12 months (TASK-035, TASK-039) |
-| `/audit`                 | hr_admin | Filters + audit table; "Download CSV" (a plain link, TASK-037)                                                                     |
-| `/policies`              | hr_admin | Policy table                                                                                                                       |
-| `/forbidden`, 404, error | —        | Empty-state pattern with recovery action                                                                                           |
+| Route                    | Roles    | Content                                                                                                                                                                                             |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`                 | public   | Email + role radio cards (mock)                                                                                                                                                                     |
+| `/dashboard`             | all      | Greeting, manager/HR summary, balances, recent requests                                                                                                                                             |
+| `/requests`              | all      | Status tabs + request list                                                                                                                                                                          |
+| `/requests/new`          | all      | Request form + available balance                                                                                                                                                                    |
+| `/balance`               | all      | Balance cards + how accrual works                                                                                                                                                                   |
+| `/approvals`             | manager  | Pending / Decided tabs + approval cards                                                                                                                                                             |
+| `/calendar`              | all      | Your own leave; a second tab (`?view=team`): a manager's team (reports + "You") or, for HR, "People I review" (everyone with no manager + "You"); `?month=YYYY-MM`, ±12 months (TASK-035, 039, 040) |
+| `/audit`                 | hr_admin | Filters + audit table; "Download CSV" (a plain link, TASK-037)                                                                                                                                      |
+| `/policies`              | hr_admin | Policy table                                                                                                                                                                                        |
+| `/forbidden`, 404, error | —        | Empty-state pattern with recovery action                                                                                                                                                            |

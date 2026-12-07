@@ -591,6 +591,25 @@ test.describe('calendar (TASK-035, TASK-039)', () => {
     await expect(page.getByRole('link', { name: 'This month' })).toBeVisible();
   });
 
+  test('HR switches to the people they review, keeping the month (TASK-040)', async ({ page }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/calendar');
+    const tabs = page.getByRole('navigation', { name: 'Whose leave' });
+    await expect(tabs.getByRole('link', { name: 'Mine' })).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('link', { name: 'People I review' }).tap();
+    await expect(page).toHaveURL(/\/calendar\?view=team&month=\d{4}-\d{2}$/);
+    await expect(page.getByText(/the people you review — everyone with no manager/)).toBeVisible();
+    // The global setup gives Daniel (a manager, so HR reviews him) a day off this month.
+    await expect(page.locator('main ol').getByText('Daniel Okafor').first()).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'People I review' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
   test('an employee asking for the team calendar gets their own, with no team tab (AC2)', async ({
     page,
   }) => {

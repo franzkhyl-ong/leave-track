@@ -66,6 +66,7 @@ const VIEWS: View[] = [
   { name: 'calendar — my team (manager)', role: 'manager', path: '/calendar?view=team' },
   { name: 'calendar — mine (employee)', role: 'employee', path: '/calendar' },
   { name: 'calendar — HR’s own', role: 'hr_admin', path: '/calendar' },
+  { name: 'calendar — people I review (HR)', role: 'hr_admin', path: '/calendar?view=team' },
   {
     name: 'the reject dialog',
     role: 'manager',

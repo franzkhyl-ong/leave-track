@@ -16,7 +16,6 @@ import {
 } from '@/lib/utils/calendar';
 import { cn } from '@/lib/utils/cn';
 import { formatDateRange, formatLongDate, formatMonth, type ISOMonth } from '@/lib/utils/dates';
-import { type CalendarView } from '@/lib/validation/calendar';
 
 /**
  * The leave calendar (TASK-035, TASK-039): a month grid from 768px, a day-by-day list on phones.
@@ -41,15 +40,36 @@ const PART_WORDS: Record<DayPart, string | null> = {
 };
 
 /** Whose calendar, and who is looking: shared by the grid and the lists. */
+/**
+ * Whose leave: your own; a manager's team (their reports and themself); or, for HR, the people
+ * they review (everyone with no manager, and themself — TASK-040). `team` and `review` behave the
+ * same; only the words differ.
+ */
+export type LeaveCalendarView = 'mine' | 'team' | 'review';
+
+/** The second view's words, by whose it is. */
+const GROUP_WORDS = {
+  team: {
+    caption: 'Team leave',
+    empty: 'Nobody on your team is off in',
+    who: 'Approved and pending leave of your direct reports, and yours, shows here.',
+  },
+  review: {
+    caption: 'People you review',
+    empty: 'Nobody you review is off in',
+    who: 'Approved and pending leave of the managers and HR admins, and yours, shows here.',
+  },
+} as const;
+
 interface Viewer {
-  view: CalendarView;
+  view: LeaveCalendarView;
   /** The signed-in user: their own entries say "You" and never offer Review. */
   selfId?: string;
 }
 
 interface LeaveCalendarProps {
   /** Whose leave: your own, or a manager's team (and themself). Required, so a caller can't fall into the wrong wording. */
-  view: CalendarView;
+  view: LeaveCalendarView;
   /** The signed-in user (their own entries say "You" and never offer Review). */
   selfId?: string;
   month: ISOMonth;
@@ -95,12 +115,10 @@ export function LeaveCalendar({
         title={
           view === 'mine'
             ? `You have no leave in ${formatMonth(month)}`
-            : `Nobody on your team is off in ${formatMonth(month)}`
+            : `${GROUP_WORDS[view].empty} ${formatMonth(month)}`
         }
         description={
-          view === 'mine'
-            ? 'Your approved and pending leave shows here.'
-            : 'Approved and pending leave of your direct reports, and yours, shows here.'
+          view === 'mine' ? 'Your approved and pending leave shows here.' : GROUP_WORDS[view].who
         }
       />
     );
@@ -158,7 +176,8 @@ function MonthGrid({
   return (
     <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-border bg-surface">
       <caption className="sr-only">
-        {viewer.view === 'mine' ? 'Your leave' : 'Team leave'}, {formatMonth(month)}
+        {viewer.view === 'mine' ? 'Your leave' : GROUP_WORDS[viewer.view].caption},{' '}
+        {formatMonth(month)}
       </caption>
       <thead className="bg-surface-muted">
         <tr>
