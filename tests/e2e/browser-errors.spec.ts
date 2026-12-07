@@ -101,9 +101,10 @@ test.describe('browser errors reach our endpoint (TASK-032)', () => {
 });
 
 test.describe('page weight (TASK-032 AC2)', () => {
-  for (const path of ['/login', '/dashboard'] as const) {
+  for (const path of ['/login', '/dashboard', '/calendar'] as const) {
     test(`${path} stays within its script budget`, async ({ page }) => {
-      if (path !== '/login') await signInAs(page, 'employee');
+      if (path === '/dashboard') await signInAs(page, 'employee');
+      if (path === '/calendar') await signInAs(page, 'manager');
       await page.goto(path);
       await page.waitForLoadState('networkidle');
       const bytes = await scriptBytes(page);

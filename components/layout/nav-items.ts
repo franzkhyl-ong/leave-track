@@ -1,5 +1,6 @@
 import {
   CalendarCheck,
+  CalendarDays,
   ClipboardCheck,
   FileClock,
   House,
@@ -37,6 +38,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: 'team',
     roles: ['manager', 'hr_admin'],
     tab: true,
+  },
+  // Managers only; not a bottom tab — a manager's five tabs are full (reached from the drawer).
+  {
+    href: '/calendar',
+    label: 'Team calendar',
+    icon: CalendarDays,
+    group: 'team',
+    roles: ['manager'],
   },
   { href: '/audit', label: 'Audit report', icon: FileClock, group: 'admin', roles: ['hr_admin'] },
   {

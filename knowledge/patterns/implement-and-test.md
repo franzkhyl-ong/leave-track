@@ -143,6 +143,13 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    get a source scan, and token contrast gets computed in a unit test, so a colour change fails
    without a browser. In jsdom, React 19 renders a component's `<html>` attributes onto
    `document.documentElement` — assert there, after clearing it (TASK-034).
+   8s. **Ask what a passing test would have done if the code were wrong.** `canAccess('/calendar?month=…')`
+   passed — because no rule matched it, and unlisted paths are open to every role; the proxy
+   only ever passes a pathname. A grid that would need type colours in a 100 px cell to meet "never
+   colour alone" is better leaving the type out and naming it in a list beside it. And a test that
+   depends on "this month" depends on the day CI runs: pinning a seeded month only moves the failure
+   a year on (the page accepts ±12 months) — create the data for the current month in the e2e
+   global setup instead (TASK-035 code review).
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

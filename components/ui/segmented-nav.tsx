@@ -43,7 +43,7 @@ export function SegmentedNav({ label, items, activeHref, className }: SegmentedN
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors sm:inline-flex lg:h-8',
+                  'flex h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors sm:inline-flex',
                   active
                     ? 'bg-surface text-fg shadow-xs'
                     : 'text-fg-muted hover:bg-surface/60 hover:text-fg',

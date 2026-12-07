@@ -334,7 +334,7 @@ test.describe('Content-Security-Policy (TASK-029)', () => {
       'employee',
       ['/dashboard', '/requests', '/requests/new', '/balance', '/audit', '/no-such-page'],
     ],
-    ['manager', ['/approvals']],
+    ['manager', ['/approvals', '/calendar']],
     ['hr_admin', ['/audit', '/policies', '/staff']],
   ];
 
@@ -537,4 +537,57 @@ test.describe('bottom nav (#5)', () => {
     await expect(nav.getByRole('button', { name: 'Menu' })).toHaveCount(0);
     expect(await newTabOffset(page)).toBeLessThanOrEqual(2);
   });
+});
+
+test.describe('team calendar (TASK-035)', () => {
+  test('a manager reaches it from the menu and reads a day-by-day list (AC2, AC5)', async ({
+    page,
+  }) => {
+    await signInAs(page, 'manager');
+    await open(page, '/dashboard');
+    await page.getByRole('button', { name: 'Open navigation' }).tap();
+    await page
+      .getByRole('dialog', { name: 'Navigation' })
+      .getByRole('link', { name: 'Team calendar' })
+      .tap();
+    await expect(page).toHaveURL(/\/calendar$/);
+    await expect(page.locator('main h1')).toHaveText('Team calendar');
+
+    // The global setup gives Daniel's team leave this month, whatever day the suite runs. Phones
+    // get the list, not the grid.
+    await expect(page.getByRole('table')).toBeHidden();
+    await expect(page.locator('main ol > li').first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+
+    // Next month, by link — the month is in the address.
+    await page.getByRole('link', { name: /^Next/ }).tap();
+    await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}$/);
+    await expect(page.getByRole('link', { name: 'This month' })).toBeVisible();
+  });
+
+  test('a bad month in the address shows this month and says so (AC3)', async ({ page }) => {
+    await signInAs(page, 'manager');
+    // Two months in the address: the first is the one checked (code review).
+    await open(page, '/calendar?month=1999-01&month=2026-12');
+    await expect(page.getByRole('status').filter({ hasText: '12 months' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'This month' })).toHaveCount(0);
+  });
+});
+
+test.describe('an iPad in landscape (#64)', () => {
+  // 1024px is the desktop layout, but on a touch screen: controls stay 40px there too.
+  for (const [role, path] of [
+    ['employee', '/requests'],
+    ['manager', '/approvals'],
+    ['manager', '/calendar'],
+  ] as const) {
+    test(`${path}: every control, Sign out included, is 40px at 1024px`, async ({ page }) => {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await signInAs(page, role);
+      await open(page, path);
+      await expectTouchTargets(page);
+    });
+  }
 });

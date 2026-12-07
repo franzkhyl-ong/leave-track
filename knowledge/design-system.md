@@ -181,28 +181,30 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 
 ### Domain — `components/leave/`
 
-| Component                        | Purpose                                                                                       | States                                                                               |
-| -------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `StatusBadge`                    | pending / approved / rejected with icon                                                       | —                                                                                    |
-| `LeaveTypeTag`                   | colored dot + type name                                                                       | —                                                                                    |
-| `BalanceCard` / `BalanceGrid`    | confirmed vs pending (separate), as-of date; Unpaid = "Not tracked"                           | default, loading, empty, error                                                       |
-| `RequestList`                    | own requests (table/cards)                                                                    | default, loading, empty, error                                                       |
-| `LeaveRequestForm`               | type, dates, reason; inline end<start error; over-balance warning (non-blocking); `onSubmit?` | idle, invalid (focuses the first invalid field), warning, submitting, success, error |
-| `ApprovalCard` / `ApprovalQueue` | approve / reject-with-reason dialog; `onApprove?`, `onReject?`                                | pending, decided, approving, rejecting, error, not-connected, loading, empty         |
-| `AuditFilters` / `AuditTable`    | GET-form filters; audit trail                                                                 | default, loading, empty, error                                                       |
-| `PolicyTable`                    | accrual per employee × type                                                                   | default, loading, empty, error                                                       |
-| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week                                                         | default, empty                                                                       |
+| Component                        | Purpose                                                                                                                                                             | States                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `StatusBadge`                    | pending / approved / rejected with icon                                                                                                                             | —                                                                                    |
+| `LeaveTypeTag`                   | colored dot + type name                                                                                                                                             | —                                                                                    |
+| `BalanceCard` / `BalanceGrid`    | confirmed vs pending (separate), as-of date; Unpaid = "Not tracked"                                                                                                 | default, loading, empty, error                                                       |
+| `RequestList`                    | own requests (table/cards)                                                                                                                                          | default, loading, empty, error                                                       |
+| `LeaveRequestForm`               | type, dates, reason; inline end<start error; over-balance warning (non-blocking); `onSubmit?`                                                                       | idle, invalid (focuses the first invalid field), warning, submitting, success, error |
+| `ApprovalCard` / `ApprovalQueue` | approve / reject-with-reason dialog; `onApprove?`, `onReject?`                                                                                                      | pending, decided, approving, rejecting, error, not-connected, loading, empty         |
+| `AuditFilters` / `AuditTable`    | GET-form filters; audit trail                                                                                                                                       | default, loading, empty, error                                                       |
+| `TeamCalendar`                   | month grid ≥768px (status icon + name, AM/PM, "+N more") with a full list under it; a day-by-day list on phones; status in words and icons, type named in the lists | default, loading, empty, error                                                       |
+| `PolicyTable`                    | accrual per employee × type                                                                                                                                         | default, loading, empty, error                                                       |
+| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week                                                                                                                               | default, empty                                                                       |
 
 ## Pages
 
-| Route                    | Roles    | Content                                                 |
-| ------------------------ | -------- | ------------------------------------------------------- |
-| `/login`                 | public   | Email + role radio cards (mock)                         |
-| `/dashboard`             | all      | Greeting, manager/HR summary, balances, recent requests |
-| `/requests`              | all      | Status tabs + request list                              |
-| `/requests/new`          | all      | Request form + available balance                        |
-| `/balance`               | all      | Balance cards + how accrual works                       |
-| `/approvals`             | manager  | Pending / Decided tabs + approval cards                 |
-| `/audit`                 | hr_admin | Filters + audit table                                   |
-| `/policies`              | hr_admin | Policy table                                            |
-| `/forbidden`, 404, error | —        | Empty-state pattern with recovery action                |
+| Route                    | Roles    | Content                                                                   |
+| ------------------------ | -------- | ------------------------------------------------------------------------- |
+| `/login`                 | public   | Email + role radio cards (mock)                                           |
+| `/dashboard`             | all      | Greeting, manager/HR summary, balances, recent requests                   |
+| `/requests`              | all      | Status tabs + request list                                                |
+| `/requests/new`          | all      | Request form + available balance                                          |
+| `/balance`               | all      | Balance cards + how accrual works                                         |
+| `/approvals`             | manager  | Pending / Decided tabs + approval cards                                   |
+| `/calendar`              | manager  | A month of direct reports' leave; `?month=YYYY-MM`, ±12 months (TASK-035) |
+| `/audit`                 | hr_admin | Filters + audit table                                                     |
+| `/policies`              | hr_admin | Policy table                                                              |
+| `/forbidden`, 404, error | —        | Empty-state pattern with recovery action                                  |
