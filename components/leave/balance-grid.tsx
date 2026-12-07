@@ -22,7 +22,8 @@ export function BalanceGrid({ balances, isLoading = false, error = null }: Balan
   if (isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4" aria-busy="true">
-        {Array.from({ length: 3 }, (_, index) => (
+        {/* One per leave type: Vacation, Sick, Unpaid, CTO (TASK-045). */}
+        {Array.from({ length: 4 }, (_, index) => (
           <BalanceCardSkeleton key={index} />
         ))}
       </div>

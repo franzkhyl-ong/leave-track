@@ -77,8 +77,10 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 
 **EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) is **in progress on stacked
 branches, none merged** — migrations must not reach production before the demo (merging into `main`
-pushes them). Merge order: TASK-045 → 046 → 047 → 048, after the presentation. Four tasks, about
-3 days. Owner's rules: 3-month expiry, half-day
+pushes them). Merge order: TASK-045 → 046 → 047 → 048, after the presentation, **together**:
+merging TASK-045 alone shows everyone a CTO card they can't earn or use (the reference row can't be
+cheaply un-inserted — migrations are forward-only). Before demoing CTO, re-date the seed's credits
+(one expires 20 Dec 2026). Four tasks, about 3 days. Owner's rules: 3-month expiry, half-day
 minimum, earn before use. Backlog #70; US-11 proposed in `docs/traceability.md` §5.
 
 **Production runbook** (`docs/runbook-production.md`):

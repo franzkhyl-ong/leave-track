@@ -26,16 +26,23 @@ const credit = (userId: string, days: number, workedOn: string, reason = 'Worked
       values (${userId}, ${days}, ${workedOn}, ${reason}, ${USER_IDS.daniel})
       returning id, expires_on::text as "expiresOn"`;
 
-/** A CTO leave request inserted directly — CTO can't be submitted until TASK-048. */
+/**
+ * A CTO leave request, standing in for TASK-048's spending: the database refuses CTO requests until
+ * then (leave_requests_no_credited), so the helper lifts that one guard for its own insert only.
+ */
 async function ctoLeave(userId: string, day: string, status: 'pending' | 'approved') {
-  const [row] = await sql<[{ id: string }]>`
-    insert into leave_requests
-      (user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at)
-    values (${userId}, ${LEAVE_TYPE_IDS.cto}, ${day}, ${day}, 'CTO day', ${status},
-            ${status === 'approved' ? USER_IDS.daniel : null},
-            ${status === 'approved' ? sql`now()` : null})
-    returning id`;
-  return row.id;
+  return sql.begin(async (tx) => {
+    await tx`alter table leave_requests disable trigger leave_requests_no_credited`;
+    const [row] = await tx<[{ id: string }]>`
+      insert into leave_requests
+        (user_id, leave_type_id, start_date, end_date, reason, status, decided_by, decided_at)
+      values (${userId}, ${LEAVE_TYPE_IDS.cto}, ${day}, ${day}, 'CTO day', ${status},
+              ${status === 'approved' ? USER_IDS.daniel : null},
+              ${status === 'approved' ? tx`now()` : null})
+      returning id`;
+    await tx`alter table leave_requests enable trigger leave_requests_no_credited`;
+    return row.id;
+  });
 }
 
 beforeAll(async () => {
@@ -188,6 +195,28 @@ describe('CTO in balances — credited, never accrued (AC2, AC4)', () => {
 });
 
 describe('CTO can’t be requested yet (TASK-048 adds earn-before-use)', () => {
+  it('the database refuses a CTO request, whatever path inserts it (code review)', async () => {
+    await expect(
+      sql`insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+          values (${USER_IDS.liam}, ${LEAVE_TYPE_IDS.cto}, '2027-01-11', '2027-01-11', 'Sneaky')`,
+    ).rejects.toThrow(/CTO can't be requested yet/);
+    const [vacation] = await sql<[{ id: string }]>`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${USER_IDS.liam}, ${LEAVE_TYPE_IDS.vacation}, '2027-01-12', '2027-01-12', 'Fine')
+      returning id`;
+    await expect(
+      sql`update leave_requests set leave_type_id = ${LEAVE_TYPE_IDS.cto} where id = ${vacation.id}`,
+    ).rejects.toThrow(/CTO can't be requested yet/);
+  });
+
+  it('a credit for a day still to come isn’t usable yet (code review)', async () => {
+    await credit(USER_IDS.tomas, 1, '2027-02-01');
+    const before = await getCtoCredits(USER_IDS.tomas, sql, { today: '2027-01-20' });
+    expect(before.available).toBe(0);
+    expect(before.nextExpiry).toBeNull();
+    expect((await getCtoCredits(USER_IDS.tomas, sql, { today: '2027-02-01' })).available).toBe(1);
+  });
+
   it('submitting CTO is refused, and nothing is written', async () => {
     const before = await sql`select count(*)::int as n from leave_requests`;
     const error = await submitLeaveRequest(

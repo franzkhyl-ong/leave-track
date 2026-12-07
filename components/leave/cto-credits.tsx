@@ -40,7 +40,16 @@ const columns: Column<CtoCredit>[] = [
     key: 'left',
     header: 'Left',
     align: 'right',
-    cell: (credit) => <span className="tabular-nums">{formatDays(credit.remaining)}</span>,
+    // An expired credit has nothing left to use, whatever went unused (code review).
+    cell: (credit) =>
+      credit.status === 'expired' ? (
+        <span className="text-fg-muted">
+          <span aria-hidden>—</span>
+          <span className="sr-only">None, expired</span>
+        </span>
+      ) : (
+        <span className="tabular-nums">{formatDays(credit.remaining)}</span>
+      ),
   },
   { key: 'expires', header: 'Use by', cell: (credit) => formatDate(credit.expiresOn) },
   {
@@ -86,7 +95,8 @@ export function CtoCredits({ credits, isLoading = false, error = null }: CtoCred
   }
   if (isLoading) {
     return (
-      <div aria-busy="true" aria-label="Loading your CTO credits" className="flex flex-col gap-2">
+      <div role="status" aria-busy="true" className="flex flex-col gap-2">
+        <span className="sr-only">Loading your CTO credits…</span>
         {Array.from({ length: 2 }, (_, index) => (
           <Skeleton key={index} className="h-12 w-full" />
         ))}

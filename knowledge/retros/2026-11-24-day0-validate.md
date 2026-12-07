@@ -1968,3 +1968,22 @@ merged before the demo (5a).
 - Gates: 862 unit, 313 DB, 199 e2e. Mutations 13/13 (one first reported as a miss was a malformed
   mutation that renamed the update trigger instead of removing it; rerun correctly, caught). Browser
   audit: balance page and home at 320/768/1024/1440, light and dark — axe, no sideways scroll, 40 px.
+
+## EPIC-5 · TASK-045 code review (2026-12-08)
+
+Nothing critical or high. Confirmed: the allocation (half days, a leave spanning an expiry, ties,
+greedy soonest-expiry is sound), the generated expiry is immutable on Postgres 17, the triggers and
+grants, rules 1, 2, 5, 6 and 7, and every caller of `getBalanceSummaries`.
+
+- **Fixed (medium): the database didn't refuse CTO leave requests** — only `submitLeaveRequest`
+  did, and the app role can insert `leave_requests`. A new trigger, `leave_requests_no_credited`,
+  refuses insert or a type change to CTO; TASK-048 drops it in the migration that adds its own
+  checks. Negative DB test added; tests that stand in for TASK-048 lift it for their own insert.
+- **Recorded (medium): merging TASK-045 alone is user-visible** (a CTO card nobody can earn or use).
+  EPIC-5 merges as a whole after the demo — HANDOFF says so, with re-dating the seed's credits.
+- **Fixed:** a credit for a day still to come no longer counts as available (TASK-046 also refuses
+  future dates); an expired credit's "Left" shows "—" ("None, expired"), not unusable days; the
+  credits skeleton is a `role="status"` region; the balance skeleton has 4 cards.
+- **For TASK-048 (noted):** the spend check must read credits and CTO leave in one transaction with
+  a lock — the display's two parallel reads are fine for display only. The balance page reads the
+  ledger twice (once inside the summaries): cheap, left.

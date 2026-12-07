@@ -91,7 +91,9 @@ export async function getCtoCredits(
       status: left === 0 ? 'used' : row.expiresOn < today ? 'expired' : 'active',
     };
   });
-  const active = credits.filter((credit) => credit.status === 'active');
+  // Usable today: active, and earned already — a credit for a day still to come doesn't count
+  // yet (code review; TASK-046 refuses future dates when granting).
+  const active = credits.filter((credit) => credit.status === 'active' && credit.workedOn <= today);
   const first = active[0];
   return {
     available: active.reduce((sum, credit) => sum + credit.remaining, 0),

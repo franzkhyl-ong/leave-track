@@ -71,7 +71,10 @@ describe('CtoCredits (AC3)', () => {
     );
     const table = screen.getByRole('table', { name: 'Your CTO credits, soonest to expire first' });
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent(/20 Sept 2026.*0\.5 days.*0\.5 days.*20 Dec 2026.*Expired/);
+    // An expired credit has nothing left to use, so "Left" says so instead of a number.
+    expect(rows[0]).toHaveTextContent(
+      /20 Sept 2026.*0\.5 days.*None, expired.*20 Dec 2026.*Expired/,
+    );
     expect(rows[1]).toHaveTextContent(/30 Nov 2026.*1 day.*1 day.*28 Feb 2027.*Usable/);
     expect(within(table).getAllByText('Daniel Okafor')).toHaveLength(2);
   });
@@ -84,7 +87,7 @@ describe('CtoCredits (AC3)', () => {
 
   it('loading and error states', () => {
     const { unmount } = render(<CtoCredits credits={[]} isLoading />);
-    expect(screen.getByLabelText('Loading your CTO credits')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading your CTO credits…');
     unmount();
     render(<CtoCredits credits={[]} error="We couldn’t load your CTO credits." />);
     expect(screen.getByRole('alert')).toHaveTextContent('We couldn’t load your CTO credits.');
