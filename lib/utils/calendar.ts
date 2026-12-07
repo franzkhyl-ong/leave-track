@@ -2,7 +2,7 @@ import { type ISODate, type LeaveRequestView } from '@/lib/types/domain';
 import { addDays, monthRange, weekOf, type ISOMonth } from '@/lib/utils/dates';
 
 /**
- * The team calendar's month as weeks of days (TASK-035), Monday first. Pure: the page passes in
+ * A calendar month as weeks of days (TASK-035, TASK-039), Monday first. Pure: the page passes in
  * the requests (already scoped in SQL, for the whole grid — gridRange) and Manila's "today".
  */
 

@@ -1617,3 +1617,52 @@ connection held between batches, logs without names.
   of an `aria-label`.
 
 After the fixes: unit, DB and e2e all pass (counts in HANDOFF); 3 more mutations caught.
+
+## TASK-039 decisions (product owner, 2026-12-07)
+
+The owner asked for employees to see their own leave on a calendar, then asked how that fits
+managers, who already had "Team calendar". Recommended and accepted: one Calendar page under My leave
+for everyone; managers get Mine / My team tabs, and the team view includes the manager, marked "You"
+— the question it answers is whether the team is covered. Also: the Mine grid names the leave type;
+your own pending leave links to Manage (My requests, to cancel); /calendar opens on Mine; the
+dashboard's "Out this week" opens the team tab. Not in the BRD/PRD; traced to BR-03 / US-02.
+
+## TASK-039 apply notes
+
+- One shared "calendar leave" condition (approved or pending, not deleted, overlapping) for both
+  queries. The team scope is `((reports and current) or me)` — the parentheses keep leavers out.
+- TASK-035's manager-only `/calendar` route rule is gone: every role has a calendar, and whose
+  leave is decided in SQL from the session (`?view=team` from a non-manager is their own). Its
+  tests were rewritten, not deleted: HR sees only their own instead of "forbidden".
+- The team legend says "awaiting a decision" (it can include your own leave, which isn't yours to
+  decide); Mine says "awaiting your manager".
+
+## TASK-039 VALIDATE (2026-12-07)
+
+- AC1–AC4 pass. Gates: lint, typecheck, format; unit 793, DB 269, e2e 171 (all exit 0).
+- Mutation check — 10 of 10 caught: the team scope without its parentheses, the team view without
+  the manager, my calendar unscoped, a non-manager given the team view, the calendar locked to
+  managers again, Review on your own leave, the Mine grid naming you, own entries not marked "You",
+  Manage pointing at all requests, and (e2e, added in validate) the dashboard link losing
+  `view=team`.
+- Browser audit (production build): an employee's, a manager's (both tabs) and HR's calendar at
+  320/375/768/1024/1440, light and dark — axe, no sideways scroll, 40 px targets (80 checks);
+  screenshots show "You" in the team view with no Review, and the employee's own view naming the
+  leave type with Manage.
+- Graph: the new symbols stay in the calendar, team and nav communities; the proxy is reached only
+  through ROUTE_ROLES (one rule removed, as planned). Backlog: none added or closed (#65 unchanged).
+
+## TASK-039 code review (2026-12-07)
+
+Nothing critical, high or medium. Confirmed: no way to see someone else's leave (both scopes in SQL
+from the session, the `or` parenthesised, the role from `users` on every request, a leaver can't hold
+a session), the route rule's removal consistent with the nav, URL arrays and bad months handled,
+"You" / Manage / Review right, accessibility of the tabs and headings. The reviewer's shell was
+blocked for most of its run (no diff, no grep, tests unread), so the repo-wide grep for stale
+"manager-only" wording was done after: only the comments below.
+
+- **Fixed:** the Mine legend said "awaiting your manager" — wrong for HR and managers with no
+  manager, whose leave HR decides; both views now say "awaiting a decision". The component is
+  `LeaveCalendar` (was `TeamCalendar`) with `view` required, so a new caller can't fall into team
+  wording. Two comments still said "team calendar" / "managers".
+- **Kept:** the dashboard's "Team calendar" link text — it opens the team tab.
