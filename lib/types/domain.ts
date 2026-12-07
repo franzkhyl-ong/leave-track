@@ -52,7 +52,7 @@ export interface LeaveBalance {
 
 /** One completed monthly accrual (TASK-017, ADR-LeaveTrack-E002). */
 export interface AccrualRun {
-  /** First day of the accrued month (UTC). */
+  /** First day of the accrued month — a calendar date (the accrual job's month is UTC's, TASK-017). */
   period: ISODate;
   ranAt: ISODateTime;
   balancesUpdated: number;
@@ -215,7 +215,7 @@ export interface OrgStats {
   headcount: number;
   /** Pending requests across every team — not only HR's own queue. */
   pending: number;
-  /** Requests decided in the current UTC month. */
+  /** Requests decided in the current month, in Manila (TASK-038). */
   decidedThisMonth: number;
   auditEntries: number;
 }

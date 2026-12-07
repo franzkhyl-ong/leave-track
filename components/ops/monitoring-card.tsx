@@ -30,6 +30,7 @@ const SENT =
   'scrubbed. Sentry emails you the first time an issue appears.';
 const NETWORK_ERROR = 'We couldn’t reach LeaveTrack. Check your connection and try again.';
 
+/** The accrual period is a calendar date (the 1st): shown as it is, through UTC — never shifted. */
 const monthFormatter = new Intl.DateTimeFormat('en-GB', {
   month: 'long',
   year: 'numeric',

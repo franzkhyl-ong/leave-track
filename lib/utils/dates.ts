@@ -1,13 +1,20 @@
 import { type ISODate, type ISODateTime } from '@/lib/types/domain';
 
 /**
- * Date helpers. Calendar dates (ISODate) are handled in UTC so server and client render
- * identical strings (no hydration drift across time zones). "Today" is the staff's own day:
- * they are in the Philippines (TASK-035), so it comes from APP_TIME_ZONE.
+ * Date helpers. The staff are in the Philippines, so what people see is Philippine time
+ * (TASK-035, TASK-038): "today", the day a moment falls on, and clock times (labelled PHT).
+ * - Calendar dates (ISODate: leave dates, accrual periods) have no clock time: they are shown as
+ *   they are, through UTC, so they never shift.
+ * - Moments (ISODateTime) are stored in UTC and shown in APP_TIME_ZONE.
+ * - Storage, page cursors, cron schedules and the accrual period stay UTC.
+ * A fixed IANA zone renders the same string on the server and in the browser (no hydration drift).
  */
 
 /** The staff's time zone: UTC+8 all year (the Philippines has no daylight saving). */
 export const APP_TIME_ZONE = 'Asia/Manila';
+
+/** Said after every clock time, so nobody has to guess the zone. */
+export const TIME_ZONE_LABEL = 'PHT';
 
 /** A calendar month, `YYYY-MM`. */
 export type ISOMonth = string;
@@ -31,6 +38,14 @@ const shortDateFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
+/** The day a moment falls on in Manila. */
+const momentDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: APP_TIME_ZONE,
+});
+
 const dateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   month: 'short',
@@ -38,15 +53,19 @@ const dateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
-  timeZone: 'UTC',
+  timeZone: APP_TIME_ZONE,
 });
 
+/** "25 Nov 2026". A calendar date as it is; a moment as its day in Manila. */
 export function formatDate(value: ISODate | ISODateTime): string {
-  return dateFormatter.format(value.length === 10 ? parseISODate(value) : new Date(value));
+  return value.length === 10
+    ? dateFormatter.format(parseISODate(value))
+    : momentDateFormatter.format(new Date(value));
 }
 
+/** "26 Nov 2026, 07:30 PHT" — a moment in Philippine time. */
 export function formatDateTime(value: ISODateTime): string {
-  return `${dateTimeFormatter.format(new Date(value))} UTC`;
+  return `${dateTimeFormatter.format(new Date(value))} ${TIME_ZONE_LABEL}`;
 }
 
 export function formatDateRange(start: ISODate, end: ISODate): string {
@@ -100,6 +119,11 @@ export function addDays(date: ISODate, days: number): ISODate {
   const next = parseISODate(date);
   next.setUTCDate(next.getUTCDate() + days);
   return next.toISOString().slice(0, 10);
+}
+
+/** The month so far: its 1st to `today` (HR's "Decided this month" link, TASK-038). */
+export function monthSoFar(today: ISODate): { from: ISODate; to: ISODate } {
+  return { from: `${today.slice(0, 8)}01`, to: today };
 }
 
 /** Monday–Sunday of the week containing `date`. */

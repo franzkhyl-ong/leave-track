@@ -18,7 +18,10 @@ const log = logger.child({ module: 'accrual' });
 export const MAX_CATCH_UP_MONTHS = 12;
 
 export interface AccrualResult {
-  /** First day of the month this run is for (UTC). */
+  /**
+   * First day of the month this run is for (UTC). The job runs at 00:05 UTC — 08:05 in Manila —
+   * so the UTC month and the staff's month always agree (TASK-038).
+   */
   period: ISODate;
   /** `false` when the month was already accrued — the run changed nothing (AC2). */
   accrued: boolean;

@@ -3,7 +3,8 @@ import { isoDate } from '@/lib/validation/iso-date';
 
 /**
  * Audit report filters (TASK-015, US-05) — shared by /audit (URL search params) and
- * GET /api/audit/:userId. `from` / `to` are UTC calendar days, both ends included.
+ * GET /api/audit/:userId. `from` / `to` are Philippine calendar days (Asia/Manila, TASK-038), both
+ * ends included.
  */
 export const auditQuerySchema = z
   .object({

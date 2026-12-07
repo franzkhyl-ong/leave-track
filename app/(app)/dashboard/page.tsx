@@ -19,7 +19,7 @@ import { loadOrError } from '@/lib/data/load';
 import { getTeamSummary, type TeamSummary } from '@/lib/data/team';
 import { isMonitoringOn } from '@/lib/monitoring/sentry';
 import { type OrgStats } from '@/lib/types/domain';
-import { todayISO, weekOf } from '@/lib/utils/dates';
+import { monthSoFar, todayISO, weekOf } from '@/lib/utils/dates';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -144,8 +144,10 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
 }
 
 async function HrSummary() {
+  // One clock read for the count and the link it opens, so both name the same Manila month.
+  const now = new Date();
   const [stats, lastRun] = await Promise.all([
-    loadOrError(() => getOrgStats(), 'the organisation summary'),
+    loadOrError(() => getOrgStats(now), 'the organisation summary'),
     loadOrError(() => getLastAccrualRun(), 'the accrual status'),
   ]);
   return (
@@ -153,7 +155,7 @@ async function HrSummary() {
       <h2 id="org-heading" className="sr-only">
         Organisation
       </h2>
-      {stats.data ? <OrgTiles stats={stats.data} /> : null}
+      {stats.data ? <OrgTiles stats={stats.data} now={now} /> : null}
       {stats.error ? (
         <Alert variant="error" title="Couldn’t load the organisation summary">
           {stats.error}
@@ -171,13 +173,13 @@ async function HrSummary() {
   );
 }
 
-/** The audit report for this calendar month so far (UTC) — what "Decided this month" counts. */
-function thisMonthAuditHref(now = new Date()): string {
-  const today = now.toISOString().slice(0, 10);
-  return `/audit?from=${today.slice(0, 8)}01&to=${today}`;
+/** The audit report for this month so far (Manila's) — what "Decided this month" counts. */
+function thisMonthAuditHref(now: Date): string {
+  const { from, to } = monthSoFar(todayISO(now));
+  return `/audit?from=${from}&to=${to}`;
 }
 
-function OrgTiles({ stats }: { stats: OrgStats }) {
+function OrgTiles({ stats, now }: { stats: OrgStats; now: Date }) {
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       <StatTile label="Headcount" value={stats.headcount} icon={Users} />
@@ -194,7 +196,7 @@ function OrgTiles({ stats }: { stats: OrgStats }) {
         label="Decided this month"
         value={stats.decidedThisMonth}
         hint="See them in the audit report"
-        href={thisMonthAuditHref()}
+        href={thisMonthAuditHref(now)}
         icon={ClipboardCheck}
       />
     </div>

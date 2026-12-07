@@ -22,7 +22,8 @@ describe('MonitoringCard', () => {
     render(<MonitoringCard reportingOn lastRun={LAST_RUN} />);
     expect(screen.getByRole('region', { name: 'Monitoring' })).toBeInTheDocument();
     expect(screen.getByText('On')).toBeInTheDocument();
-    expect(screen.getByText(/December 2026, ran/)).toHaveTextContent('UTC');
+    // The period is a calendar date; the run time is Philippine time (TASK-038): 00:07 UTC is 08:07.
+    expect(screen.getByText(/December 2026, ran/)).toHaveTextContent('01 Dec 2026, 08:07 PHT');
     expect(screen.getByRole('button', { name: 'Send a test error' })).toBeEnabled();
   });
 

@@ -8,6 +8,7 @@ import {
   type OrgStats,
   type Role,
 } from '@/lib/types/domain';
+import { APP_TIME_ZONE } from '@/lib/utils/dates';
 import { type AuditQuery } from '@/lib/validation/audit';
 import {
   AUDIT_PAGE_SIZE,
@@ -24,7 +25,8 @@ import {
  *   report counts them separately so HR can see they are retained (US-05 AC2).
  * - No time cutoff: records go back as far as they exist (3+ years, BR-04), 100 a page, newest
  *   first, every one reachable (keyset pages since TASK-024; it was capped at the newest 500).
- * - `from` / `to` are UTC calendar days, both ends included.
+ * - `from` / `to` are Philippine calendar days (APP_TIME_ZONE), both ends included (TASK-038): a
+ *   decision at 07:00 on the 1st in Manila is on the 1st, though it is the 31st in UTC.
  */
 
 interface AuditRow {
@@ -55,8 +57,8 @@ interface AuditRow {
 function filters(sql: postgres.Sql, query: AuditQuery) {
   return sql`
     ${query.userId ? sql`and r.user_id = ${query.userId}` : sql``}
-    ${query.from ? sql`and a.occurred_at >= (${query.from}::date)::timestamp at time zone 'UTC'` : sql``}
-    ${query.to ? sql`and a.occurred_at < (${query.to}::date + 1)::timestamp at time zone 'UTC'` : sql``}`;
+    ${query.from ? sql`and a.occurred_at >= (${query.from}::date)::timestamp at time zone ${APP_TIME_ZONE}` : sql``}
+    ${query.to ? sql`and a.occurred_at < (${query.to}::date + 1)::timestamp at time zone ${APP_TIME_ZONE}` : sql``}`;
 }
 
 export async function getAuditReport(
@@ -154,14 +156,15 @@ function toAuditEntry(row: AuditRow): AuditEntryView {
   };
 }
 
-/** The HR dashboard's organisation panel (#27). "This month" is the UTC month of `now`. */
+/** The HR dashboard's organisation panel (#27). "This month" is the Manila month of `now`. */
 export async function getOrgStats(
   now: Date = new Date(),
   sql: postgres.Sql = getDb(),
 ): Promise<OrgStats> {
   const [stats] = await sql<[OrgStats]>`
     with month as (
-      select date_trunc('month', ${now}::timestamptz at time zone 'UTC') as start
+      -- A local month start (timestamp without zone), turned back into a moment below.
+      select date_trunc('month', ${now}::timestamptz at time zone ${APP_TIME_ZONE}) as start
     )
     select
       (select count(*) from users where deactivated_at is null)::int as headcount,
@@ -170,8 +173,8 @@ export async function getOrgStats(
       (select count(*) from leave_requests, month
         where status in ('approved', 'rejected')
           and not is_deleted
-          and decided_at >= month.start at time zone 'UTC'
-          and decided_at < (month.start + interval '1 month') at time zone 'UTC')::int
+          and decided_at >= month.start at time zone ${APP_TIME_ZONE}
+          and decided_at < (month.start + interval '1 month') at time zone ${APP_TIME_ZONE})::int
         as "decidedThisMonth",
       (select count(*) from audit_log a
         join leave_requests r on r.id = a.leave_request_id

@@ -115,6 +115,9 @@ auditable, 3-year-retained decision record.
 - Lists that grow are paged in SQL with a keyset cursor (`lib/validation/pagination.ts`, TASK-024),
   with an index matching the order; counts come from SQL too. Never load a whole list to slice,
   filter or count it in JS.
+- **Times people see are Philippine time** (TASK-038): `formatDateTime` (labelled PHT) and
+  `formatDate` in `lib/utils/dates.ts`; day and month boundaries use `APP_TIME_ZONE` in SQL (a
+  parameter). Storage (`timestamptz`), page cursors, cron and the accrual period stay UTC.
 - Log with `logger` from `lib/logger.ts` (pino). **`console.*` is a lint error.** Never log
   cookies, tokens, passwords, or email addresses (redaction is configured, don't rely on it).
 - **A database outage is a 503, not a 500** (TASK-030, `lib/db/availability.ts`): `withErrorHandling`,
