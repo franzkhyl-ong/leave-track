@@ -1593,3 +1593,27 @@ exactly what the report shows (soft-deleted left out).
   formula, cancellations included.
 - Graph: the export forms its own community, joined to `data/audit` and the proxy through the
   registry, as planned. Backlog: #49 resolved.
+
+## TASK-037 code review (2026-12-07)
+
+Nothing critical or high. Confirmed: CSV injection covered (DDE `=cmd|`, tab and CR; leading spaces
+and full-width signs aren't formulas to Excel or Sheets; nothing we emit legitimately starts with
+"-"), RFC 4180, the filename built only from validated dates, HR checked in the handler and by the
+proxy prefix, the keyset with microsecond-exact cursors, the refactor's SQL unchanged, no
+connection held between batches, logs without names.
+
+- **Fixed — a cancelled download reported as a failure (medium):** a tab closed mid-export made
+  the in-flight read enqueue on a closed stream and land in the error path, so every abandoned
+  export would have been a Sentry event. A `cancelled` flag stops it; it's logged at info
+  (`audit.export_cancelled`). The generator's shutdown isn't awaited — the new test found that
+  awaiting it while a batch was in flight deadlocked.
+- **Fixed — the first batch before the first byte:** it's read before the response starts, so a
+  database outage there is a 503 with Retry-After, not a 200 with an empty file. The doc comment is
+  now true.
+- **Fixed — filters checked before the rate limit:** a mistyped link is a 400 that doesn't spend
+  one of the 10 exports an hour (the AGENTS.md "right after the session" rule is about writes).
+- **Fixed:** the CSV comment and backlog #49 say the apostrophe is visible — a deliberate trade for
+  a compliance file; the link's extra words are screen-reader text after the visible label instead
+  of an `aria-label`.
+
+After the fixes: unit, DB and e2e all pass (counts in HANDOFF); 3 more mutations caught.

@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/lib/api/errors';
+import { DatabaseUnavailableError } from '@/lib/db/availability';
 import { logger } from '@/lib/logger';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type AuditEntryView } from '@/lib/types/domain';
@@ -113,6 +114,8 @@ describe('GET /api/audit/export', () => {
     expect(response.status).toBe(400);
     expect((await response.json()).success).toBe(false);
     expect(auditEntriesInBatches).not.toHaveBeenCalled();
+    // A mistyped link doesn't spend one of the 10 exports an hour (code review).
+    expect(claimApiRequest).not.toHaveBeenCalled();
   });
 
   it('streams a CSV attachment: BOM, header, then every batch’s rows (AC1, AC3, AC4)', async () => {
@@ -160,5 +163,41 @@ describe('GET /api/audit/export', () => {
       'audit.exported',
     );
     expect(JSON.stringify(info.mock.calls)).not.toMatch(/Maya|Liam|@/);
+  });
+
+  it('a database outage on the first batch is a 503 envelope, not a 200 with an empty file', async () => {
+    auditEntriesInBatches.mockImplementationOnce(async function* () {
+      throw new DatabaseUnavailableError();
+    });
+    const response = await get();
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBeTruthy();
+    expect((await response.json()).error.code).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('a download the browser cancels mid-file is logged, not reported as a failure', async () => {
+    const error = vi.spyOn(logger, 'error');
+    const info = vi.spyOn(logger, 'info');
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    auditEntriesInBatches.mockImplementationOnce(async function* () {
+      yield [entry('Maya Santos', 1)];
+      await held; // the second batch is still being read when the browser gives up
+      yield [entry('Liam Chen', 2)];
+    });
+    const response = await get();
+    const reader = response.body!.getReader();
+    await reader.read(); // BOM + header
+    await reader.read(); // the first batch
+    const pending = reader.read(); // asks for the second batch
+    await reader.cancel();
+    release();
+    await pending.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(error).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(
+      { userId: USER_IDS.priya, rows: 1 },
+      'audit.export_cancelled',
+    );
   });
 });

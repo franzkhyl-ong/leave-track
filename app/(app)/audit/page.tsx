@@ -102,11 +102,11 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
               <a
                 href={exportHref(values)}
                 download
-                aria-label="Download CSV — these results, every page"
                 className={buttonVariants({ variant: 'secondary' })}
               >
                 <Download aria-hidden />
                 Download CSV
+                <span className="sr-only"> of these results, every page</span>
               </a>
             ) : null}
           </div>

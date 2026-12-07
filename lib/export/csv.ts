@@ -3,7 +3,8 @@
  * names like "Peña" correctly, CRLF line ends — and no formulas. A cell that starts with = + - @
  * or a tab or carriage return is something Excel or Sheets may run as a formula (CSV injection,
  * OWASP), and staff names come from HR's import, so such a cell gets a leading apostrophe
- * (backlog #49): it then shows as text.
+ * (backlog #49). The apostrophe is visible in the spreadsheet — a deliberate trade: a name that
+ * really starts with "-" or "=" reads "'-…" rather than running as a formula.
  */
 
 /** Makes Excel read the file as UTF-8. */
