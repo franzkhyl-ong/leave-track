@@ -1,5 +1,4 @@
-import { ArrowRight, UserX } from 'lucide-react';
-import { ACTION_VARIANT } from '@/components/leave/audit-table';
+import { ArrowRight, Ban, Check, Send, UserX, X, type LucideIcon } from 'lucide-react';
 import { CancelRequest } from '@/components/leave/cancel-request';
 import { StatusBadge } from '@/components/leave/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -8,10 +7,12 @@ import { Card } from '@/components/ui/card';
 import {
   AUDIT_ACTION_LABELS,
   ROLE_LABELS,
+  type AuditAction,
   type LeaveRequestView,
   type RequestDetails as Details,
 } from '@/lib/types/domain';
 import { formatDateRange, formatDateTime } from '@/lib/utils/dates';
+import { cn } from '@/lib/utils/cn';
 import { formatDays } from '@/lib/utils/format';
 
 /**
@@ -19,6 +20,14 @@ import { formatDays } from '@/lib/utils/format';
  * the audit log in Philippine time, and the one thing the viewer may do — cancel their own pending
  * request (TASK-036) or review it in Approvals. Data arrives via props, scoped in SQL by the page.
  */
+
+/** Each history step's icon and colour pair (verified token pairs; words carry the meaning). */
+const STEP: Record<AuditAction, { icon: LucideIcon; tone: string }> = {
+  submitted: { icon: Send, tone: 'bg-primary-subtle text-primary' },
+  approved: { icon: Check, tone: 'bg-approved-subtle text-approved' },
+  rejected: { icon: X, tone: 'bg-rejected-subtle text-rejected' },
+  cancelled: { icon: Ban, tone: 'bg-surface-muted text-fg-muted' },
+};
 
 interface RequestDetailsProps {
   details: Details;
@@ -131,24 +140,45 @@ export function RequestDetails({ details, viewerId }: RequestDetailsProps) {
         {history.length === 0 ? (
           <p className="text-sm text-fg-muted">No history recorded for this request.</p>
         ) : (
-          <ol className="divide-y divide-border rounded-lg border border-border bg-surface">
-            {history.map((entry) => (
-              <li
-                key={entry.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm"
-              >
-                <Badge variant={ACTION_VARIANT[entry.action]}>
-                  {AUDIT_ACTION_LABELS[entry.action]}
-                </Badge>
-                <span className="text-fg">
-                  by {entry.actor.id === viewerId ? 'you' : entry.actor.name}
-                  <span className="ml-1 text-fg-muted">({ROLE_LABELS[entry.actor.role]})</span>
-                </span>
-                <time dateTime={entry.occurredAt} className="text-fg-muted tabular-nums sm:ml-auto">
-                  {formatDateTime(entry.occurredAt)}
-                </time>
-              </li>
-            ))}
+          // A timeline (TASK-043): oldest first, one step per audit row. The rule and the round
+          // icons are decoration; each step says its action in words.
+          <ol className="rounded-lg border border-border bg-surface px-4 py-2">
+            {history.map((entry, index) => {
+              const { icon: Icon, tone } = STEP[entry.action];
+              const last = index === history.length - 1;
+              return (
+                <li key={entry.id} className="relative flex gap-3 py-3 text-sm">
+                  {last ? null : (
+                    <span
+                      aria-hidden
+                      className="absolute top-11 bottom-0 left-4 w-px -translate-x-1/2 bg-border"
+                    />
+                  )}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'relative flex size-8 shrink-0 items-center justify-center rounded-full',
+                      tone,
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 pt-1.5">
+                    <p className="text-fg">
+                      <span className="font-medium">{AUDIT_ACTION_LABELS[entry.action]}</span> by{' '}
+                      {entry.actor.id === viewerId ? 'you' : entry.actor.name}{' '}
+                      <span className="text-fg-muted">({ROLE_LABELS[entry.actor.role]})</span>
+                    </p>
+                    <time
+                      dateTime={entry.occurredAt}
+                      className="text-fg-muted tabular-nums sm:ml-auto"
+                    >
+                      {formatDateTime(entry.occurredAt)}
+                    </time>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         )}
       </section>

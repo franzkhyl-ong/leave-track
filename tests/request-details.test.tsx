@@ -138,6 +138,41 @@ describe('RequestDetails (AC1, AC3)', () => {
     expect(screen.getByText('Left')).toBeInTheDocument();
   });
 
+  it('the history is a timeline: each step in words, oldest first, icons hidden (TASK-043)', () => {
+    render(
+      <RequestDetails
+        details={details({
+          request: request({
+            status: 'approved',
+            decidedBy: daniel.id,
+            decider: daniel,
+            decidedAt: '2026-11-19T02:00:00.000Z',
+          }),
+          history: [
+            {
+              id: 'h1',
+              action: 'submitted',
+              occurredAt: '2026-11-18T09:12:00.000Z',
+              actor: { id: USER_IDS.maya, name: 'Maya Santos', role: 'employee' },
+            },
+            {
+              id: 'h2',
+              action: 'approved',
+              occurredAt: '2026-11-19T02:00:00.000Z',
+              actor: { id: daniel.id, name: 'Daniel Okafor', role: 'manager' },
+            },
+          ],
+        })}
+        viewerId={USER_IDS.maya}
+      />,
+    );
+    const steps = within(screen.getByRole('list')).getAllByRole('listitem');
+    expect(steps.map((step) => step.textContent)).toEqual([
+      'Submitted by you (Employee)18 Nov 2026, 17:12 PHT',
+      'Approved by Daniel Okafor (Manager)19 Nov 2026, 10:00 PHT',
+    ]);
+  });
+
   it('half days are said in words', () => {
     render(
       <RequestDetails

@@ -149,6 +149,9 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
   link to every request (TASK-041).
 - A request is opened by its own name: the calendar entry, My requests' type, the audit report's
   request cell (`text-primary`, underline on hover), or an approval card's "Details" (TASK-041).
+- A request's history is a timeline (TASK-043): a round icon per step on a vertical rule
+  (`primary` / `approved` / `rejected` / neutral `-subtle` pairs, `aria-hidden`), the action and
+  who in words, the PHT time — still an `<ol>`, oldest first.
 - Grids: balance cards 1 → 2 (`sm`) → 3 (`lg`); HR stat tiles 2 → 4 (`lg`).
 
 ## Iconography
@@ -197,7 +200,7 @@ required). Center icons with flex/`mx-auto` — never `text-align`.
 | `AuditFilters` / `AuditTable`    | GET-form filters; audit trail                                                                                                                                                                                                                                                                        | default, loading, empty, error                                                       |
 | `LeaveCalendar`                  | your own leave (`view="mine"`: the grid names the type, Manage on your pending); a manager's team (`view="team"`) or the people HR reviews (`view="review"`): names, "You", Review on others' pending; month grid ≥768px with a full list under it, a day list on phones; status in words and icons  | default, loading, empty, error                                                       |
 | `PolicyTable`                    | accrual per employee × type                                                                                                                                                                                                                                                                          | default, loading, empty, error                                                       |
-| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week                                                                                                                                                                                                                                                                | default, empty                                                                       |
+| `StatTile`, `OnLeaveList`        | dashboard figures, team out this week; optional `details` lines (a manager's "N waiting 3+ days · N start soon", icon in `text-pending`, words in `text-fg`, TASK-043)                                                                                                                               | default, empty                                                                       |
 
 ## Pages
 

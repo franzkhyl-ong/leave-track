@@ -1,6 +1,12 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getTeamRequests, type ApproverIdentity } from '@/lib/data/team';
+import {
+  countAttention,
+  getTeamRequests,
+  getTeamSummary,
+  type ApproverIdentity,
+} from '@/lib/data/team';
+import { urgencyLabels } from '@/lib/utils/urgency';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveStatus } from '@/lib/types/domain';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
@@ -133,5 +139,59 @@ describe('urgency in Philippine days (AC2)', () => {
     expect((await on('maya', '2028-03-09'))?.startsInDays).toBe(1);
     expect((await on('maya', '2028-03-10'))?.startsInDays).toBe(0);
     expect((await on('maya', '2028-03-12'))?.startsInDays).toBe(-2);
+  });
+});
+
+describe('what needs attention, counted (TASK-043 AC1–AC2)', () => {
+  const TODAY = '2028-03-09';
+  const sofia: ApproverIdentity = { id: USER_IDS.sofia, role: 'manager' };
+
+  it('counts exactly the cards whose badges show — one definition, the queue’s own scope', async () => {
+    // On the threshold: submitted noon on the 6th (exactly 3 Manila days), and 00:30 on the 7th
+    // in Manila — still the 6th in UTC, so a UTC count would wrongly call it 3 days.
+    await leave('exactlyThree', USER_IDS.aisha, '2028-05-01', '2028-05-01', 'pending', {
+      createdAt: '2028-03-06T04:00:00Z',
+    });
+    await leave('justAfterMidnight', USER_IDS.tomas, '2028-05-02', '2028-05-02', 'pending', {
+      createdAt: '2028-03-06T16:30:00Z',
+    });
+    const cards = await getTeamRequests(daniel, 'pending', sql, { today: TODAY });
+    expect(cards.find((c) => c.id === ids.exactlyThree)?.waitingDays).toBe(3);
+    expect(cards.find((c) => c.id === ids.justAfterMidnight)?.waitingDays).toBe(2);
+    for (const approver of [daniel, sofia, priya]) {
+      const cards = await getTeamRequests(approver, 'pending', sql, { today: TODAY });
+      const counts = await countAttention(approver, sql, { today: TODAY });
+      expect(counts.pendingCount).toBe(cards.length);
+      expect(counts.waitingCount).toBe(cards.filter((c) => urgencyLabels(c).waiting).length);
+      expect(counts.soonCount).toBe(cards.filter((c) => urgencyLabels(c).starts).length);
+    }
+  });
+
+  it('counts on the pinned day, and never another team’s or deleted requests', async () => {
+    // On 9 March 2028, Maya's 10–12 March starts tomorrow; seeded requests have waited for months.
+    const before = await countAttention(daniel, sql, { today: TODAY });
+    expect(before.soonCount).toBeGreaterThanOrEqual(1);
+    expect(before.waitingCount).toBeGreaterThanOrEqual(1);
+    // Sofia's report, and a deleted one on Daniel's team — both starting tomorrow, both old.
+    await leave('noahSoon', USER_IDS.noah, '2028-03-10', '2028-03-10', 'pending', {
+      createdAt: '2028-01-01T00:00:00Z',
+    });
+    await leave('liamSoonDeleted', USER_IDS.liam, '2028-03-10', '2028-03-10', 'pending', {
+      deleted: true,
+      createdAt: '2028-01-01T00:00:00Z',
+    });
+    expect(await countAttention(daniel, sql, { today: TODAY })).toEqual(before);
+    const sofias = await countAttention(sofia, sql, { today: TODAY });
+    expect(sofias.soonCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the manager dashboard summary carries the counts', async () => {
+    const summary = await getTeamSummary(
+      USER_IDS.daniel,
+      { from: '2028-03-06', to: '2028-03-12' },
+      sql,
+      { today: TODAY },
+    );
+    expect(summary).toMatchObject(await countAttention(daniel, sql, { today: TODAY }));
   });
 });

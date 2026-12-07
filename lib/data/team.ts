@@ -13,6 +13,7 @@ import {
   type TeamRequestView,
 } from '@/lib/types/domain';
 import { APP_TIME_ZONE, todayISO } from '@/lib/utils/dates';
+import { SOON_START_DAYS, WAITING_FLAG_DAYS } from '@/lib/utils/urgency';
 import { type DecisionInput } from '@/lib/validation/decision';
 
 /**
@@ -141,9 +142,39 @@ export async function countPendingApprovals(
 
 export interface TeamSummary {
   pendingCount: number;
+  /** Of those, waiting 3+ Philippine days / starting soon — the cards' badges (TASK-043). */
+  waitingCount: number;
+  soonCount: number;
   reportCount: number;
   /** Direct reports' approved leave overlapping the given week. */
   onLeave: LeaveRequestView[];
+}
+
+/**
+ * The open approvals and how many need attention (TASK-043): the pending queue's own scope, and
+ * the thresholds the cards' badges use (lib/utils/urgency), in Philippine days.
+ */
+export async function countAttention(
+  approver: ApproverIdentity,
+  sql: postgres.Sql = getDb(),
+  { today = todayISO() }: { today?: ISODate } = {},
+): Promise<{ pendingCount: number; waitingCount: number; soonCount: number }> {
+  assertApprover(approver);
+  const [row] = await sql<[{ pendingCount: number; waitingCount: number; soonCount: number }]>`
+    select
+      count(*)::int as "pendingCount",
+      count(*) filter (
+        where ${today}::date - (r.created_at at time zone ${APP_TIME_ZONE})::date
+          >= ${WAITING_FLAG_DAYS}
+      )::int as "waitingCount",
+      count(*) filter (where r.start_date - ${today}::date <= ${SOON_START_DAYS})::int
+        as "soonCount"
+    from leave_requests r
+    join users u on u.id = r.user_id
+    where ${pendingScope(sql, approver)}
+      and r.status = 'pending'
+      and not r.is_deleted`;
+  return row;
 }
 
 /** The manager dashboard tiles. Every part is scoped to `managerId`'s direct reports. */
@@ -151,10 +182,11 @@ export async function getTeamSummary(
   managerId: string,
   week: { from: ISODate; to: ISODate },
   sql: postgres.Sql = getDb(),
+  { today = todayISO() }: { today?: ISODate } = {},
 ): Promise<TeamSummary> {
   const manager: ApproverIdentity = { id: managerId, role: 'manager' };
-  const [pendingCount, [reports], onLeave] = await Promise.all([
-    countPendingApprovals(manager, sql),
+  const [attention, [reports], onLeave] = await Promise.all([
+    countAttention(manager, sql, { today }),
     sql<[{ count: number }]>`
       select count(*)::int as count from users
       where manager_id = ${managerId} and deactivated_at is null`,
@@ -167,7 +199,7 @@ export async function getTeamSummary(
         and r.end_date >= ${week.from}
       order by r.start_date, r.id`,
   ]);
-  return { pendingCount, reportCount: reports.count, onLeave: onLeave.map(toRequestView) };
+  return { ...attention, reportCount: reports.count, onLeave: onLeave.map(toRequestView) };
 }
 
 /** What any calendar shows: approved and pending leave, not deleted, overlapping `range`. */

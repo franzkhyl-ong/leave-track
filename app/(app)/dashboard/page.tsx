@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { BalanceGrid } from '@/components/leave/balance-grid';
 import { OnLeaveList } from '@/components/leave/on-leave-list';
 import { RequestList } from '@/components/leave/request-list';
+import { AttentionLines } from '@/components/leave/attention-lines';
 import { StatTile } from '@/components/leave/stat-tile';
 import { MonitoringCard } from '@/components/ops/monitoring-card';
 import { PageHeader } from '@/components/layout/page-header';
@@ -115,6 +116,7 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
         hint="Open approvals"
         href="/approvals"
         icon={ClipboardCheck}
+        details={<AttentionLines summary={summary} />}
       />
       <StatTile
         label="Direct reports"
