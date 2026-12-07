@@ -34,6 +34,9 @@ const request = (fields: Partial<TeamRequestView> = {}): TeamRequestView => ({
   days: 4,
   decider: null,
   balance: 6,
+  overlaps: [],
+  waitingDays: 0,
+  startsInDays: 30,
   ...fields,
 });
 

@@ -1793,3 +1793,32 @@ found" reveals nothing.
   sends a former one to "Your decisions" (`/approvals?view=decided`).
 - **Kept:** a multi-day request has one small link per grid day plus the list's — the grid is a
   calendar, and the list is the full-size equivalent.
+
+## TASK-042 decisions (product owner, 2026-12-07)
+
+Ideas from another AI assistant, checked against the code before choosing. Two already existed (a
+manager's "Out this week" card; the submit form's live day count, balance and warning; the balance
+page's confirmed and pending). Declined: counting working days only (it changes what leave costs —
+the rule is calendar days for shift workers), a year-end projection (needs answers on caps and
+pending), filter pills (Approvals has Pending and Decided), quick date chips (native pickers are one
+tap). Kept, all recommended: overlap on a manager's pending cards, including the manager's own leave
+and pending leave, each labelled (1a, 2a); "Waiting 3+ days" and "Starts today / tomorrow / Started
+N days ago" only (3a); the yearly equivalent in the table and live in the dialog (4a); and the
+request page's "Working days" label corrected to "Days" (found while checking the ideas).
+
+## TASK-042 apply and VALIDATE (2026-12-07)
+
+- The overlap is a subquery in the queue's own SELECT with the queue's own scope, current staff
+  only; HR's queue and decided cards get `[]`. The bulk rate field has no yearly hint: one hint in
+  that row of controls would misalign it, the bug just fixed on the audit page.
+- **Mutation checks: 21 of 21 caught, after two misses.** HR getting overlaps slipped through
+  because HR had no leave of their own on the test dates (now seeded); and "starts in" counted from
+  the server clock instead of Manila's today passed the test, because UTC and Manila dates differ
+  only from 00:00 to 08:00 PHT. Manila's today is now passed into `getTeamRequests` (the page and
+  API use `todayISO()`), so the tests pin it — pattern 8u.
+- Gates: 814 unit, 290 DB, 195 e2e. Browser audit (production build) with a real overlap seeded:
+  Approvals at 320/375/768/1440 light and dark — axe, no sideways scroll, 40 px targets; Policies
+  and the Edit dialog at 375/1440 light and dark. The scratch run's one axe failure was the dialog
+  checked mid-fade (the sweep waits for animations); the hint's colours were unchanged.
+- The dialog's hint said "New rate = 15 days a year" before anything was typed; it now says
+  "This rate".
