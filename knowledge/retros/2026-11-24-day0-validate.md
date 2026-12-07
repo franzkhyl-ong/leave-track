@@ -2004,3 +2004,14 @@ hour (5a); **reversing a mistaken credit is deferred** (backlog #71), so AC3 is 
   tests used 0.25, which the half-day minimum already refuses; 1.25 now tests the half-step rule.
 - Gates: 879 unit, 324 DB, 203 e2e (a manager credits Maya on a phone, axe on the open dialog, and
   Maya sees the credit; an employee's POST is refused by the route rule).
+- **Code review** (nothing critical or high):
+  - **Fixed (medium):** submitting again (Enter) while a credit was being sent could record it twice,
+    permanently, since reversal is deferred; `submit` now returns while busy (tested; the mutation
+    is caught). A lost response says to check the credits before retrying, because it may have saved.
+  - **Fixed (medium):** the success message sat in the page header's actions and could widen it; it
+    is capped at `max-w-sm`.
+  - **Fixed:** the grant locks the person (`for share of u`) so a reassignment or a leaver committing
+    meanwhile is re-checked (rule 1); a failed grantee list says "Crediting CTO is unavailable right
+    now" instead of hiding the button; an empty day count asks for one instead of "at least half a
+    day"; Cancel clears the form like Escape.
+  - Gates after the fixes: 883 unit, 324 DB, 203 e2e (as the app role, so `for share` is allowed).

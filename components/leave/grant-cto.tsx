@@ -13,7 +13,9 @@ import { formatDate } from '@/lib/utils/dates';
 import { formatDays } from '@/lib/utils/format';
 import { CTO_MAX_DAYS, ctoGrantSchema } from '@/lib/validation/cto';
 
-const NETWORK_ERROR = 'We couldn’t reach LeaveTrack. Check your connection and try again.';
+// A lost response may still have credited: say to check before retrying (code review).
+const NETWORK_ERROR =
+  'We couldn’t reach LeaveTrack, so we can’t tell whether the credit was saved. Check their CTO credits before trying again.';
 const UNREADABLE_RESPONSE = 'Something went wrong. Please try again.';
 
 export type GrantResponse = { ok: true; outcome: CtoGrantOutcome } | { ok: false; error: string };
@@ -50,6 +52,8 @@ interface GrantCtoProps {
   grantees: CtoGrantee[];
   /** Manila's today, from the server: the latest day that can be credited. */
   today: ISODate;
+  /** The list of people couldn't be loaded: say so, instead of hiding the action. */
+  error?: string | null;
 }
 
 /**
@@ -57,7 +61,7 @@ interface GrantCtoProps {
  * day, a holiday — and HR does the same for people with no manager. Hours stay in the company
  * timesheet; this records the days owed. The server re-checks everything, including who.
  */
-export function GrantCto({ grantees, today }: GrantCtoProps) {
+export function GrantCto({ grantees, today, error: loadError = null }: GrantCtoProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState({ userId: '', days: '1', workedOn: '', reason: '' });
@@ -71,8 +75,19 @@ export function GrantCto({ grantees, today }: GrantCtoProps) {
     setError(null);
   }
 
+  /** Cancel, Escape and the backdrop all close the same way — never while sending. */
+  function close() {
+    if (busy) return;
+    setOpen(false);
+    reset();
+  }
+
   async function submit() {
-    const parsed = ctoGrantSchema.safeParse({ ...values, days: Number(values.days) });
+    // Enter in a field while a credit is being sent would send a second, permanent one.
+    if (busy) return;
+    // An empty or unreadable number field ("1,5") is no number, not 0 (code review).
+    const typedDays = values.days.trim() === '' ? Number.NaN : Number(values.days);
+    const parsed = ctoGrantSchema.safeParse({ ...values, days: typedDays });
     if (!parsed.success) {
       const next: Partial<Record<Field, string>> = {};
       for (const issue of parsed.error.issues) {
@@ -99,6 +114,9 @@ export function GrantCto({ grantees, today }: GrantCtoProps) {
     reset();
   }
 
+  if (loadError) {
+    return <p className="text-sm text-fg-muted">Crediting CTO is unavailable right now.</p>;
+  }
   if (grantees.length === 0) return null;
   return (
     <>
@@ -113,7 +131,8 @@ export function GrantCto({ grantees, today }: GrantCtoProps) {
         Credit CTO
       </Button>
       {/* Outside the dialog, so the result is read after it closes. */}
-      <div aria-live="polite" className="basis-full empty:hidden">
+      {/* Capped width: a long sentence mustn't widen the page header and squeeze the title. */}
+      <div aria-live="polite" className="w-full max-w-sm basis-full empty:hidden">
         {done ? (
           <Alert live={false} variant="success" className="mt-3">
             {done}
@@ -122,17 +141,12 @@ export function GrantCto({ grantees, today }: GrantCtoProps) {
       </div>
       <Dialog
         open={open}
-        onClose={() => {
-          if (!busy) {
-            setOpen(false);
-            reset();
-          }
-        }}
+        onClose={close}
         title="Credit CTO"
         description="For extra work — overtime, a rest day or a holiday. Each credit can be used for 3 months after the day worked."
         footer={
           <>
-            <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>
+            <Button variant="secondary" disabled={busy} onClick={close}>
               Cancel
             </Button>
             <Button isLoading={busy} onClick={submit}>

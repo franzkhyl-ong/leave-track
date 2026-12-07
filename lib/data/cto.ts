@@ -178,6 +178,9 @@ export async function grantCtoCredit(
     with target as (
       select u.id, u.name from users u
       where u.id = ${input.userId} and ${granteeScope(sql, granter)}
+      -- Lock the person while crediting, so a reassignment or a leaver committing meanwhile waits
+      -- and the scope is re-checked (code review; rule 1).
+      for share of u
     ),
     credit as (
       insert into cto_credits (user_id, days, worked_on, reason, granted_by)

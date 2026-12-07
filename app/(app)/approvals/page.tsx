@@ -40,7 +40,9 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
       <PageHeader
         title="Approvals"
         description={role === 'hr_admin' ? DESCRIPTIONS.hr_admin : DESCRIPTIONS.manager}
-        actions={<GrantCto grantees={grantees.data ?? []} today={todayISO()} />}
+        actions={
+          <GrantCto grantees={grantees.data ?? []} today={todayISO()} error={grantees.error} />
+        }
       />
       <SegmentedNav
         label="Approval views"

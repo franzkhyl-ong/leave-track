@@ -114,3 +114,62 @@ describe('GrantCto', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/already have expired/);
   });
 });
+
+describe('GrantCto — review fixes', () => {
+  it('sends once, even if the form is submitted again while sending', async () => {
+    let resolve!: (response: Response) => void;
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (resolve = r)));
+    const { user, dialog } = await openDialog();
+    await user.selectOptions(within(dialog).getByLabelText(/Who worked extra/), 'Liam Chen');
+    await user.type(within(dialog).getByLabelText(/Day worked/), '2026-12-05');
+    const reason = within(dialog).getByLabelText(/What was the extra work/);
+    await user.type(reason, 'Cutover');
+    await user.click(within(dialog).getByRole('button', { name: 'Credit' }));
+    // Enter in a field while the first is in flight.
+    await user.type(within(dialog).getByLabelText(/Day worked/), '{Enter}');
+    resolve(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            creditId: 'c',
+            userId: USER_IDS.liam,
+            name: 'Liam Chen',
+            days: 1,
+            workedOn: '2026-12-05',
+            expiresOn: '2027-03-05',
+          },
+        }),
+        { status: 201 },
+      ),
+    );
+    await screen.findByText(/^Credited 1 day of CTO to Liam Chen/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('an empty day count asks for one, rather than saying "at least half a day"', async () => {
+    const { user, dialog } = await openDialog();
+    await user.clear(within(dialog).getByLabelText(/Days to credit/));
+    await user.click(within(dialog).getByRole('button', { name: 'Credit' }));
+    expect(within(dialog).getByText('Choose how many days to credit')).toBeInTheDocument();
+  });
+
+  it('Cancel clears what was typed, like Escape', async () => {
+    const { user, dialog } = await openDialog();
+    await user.type(within(dialog).getByLabelText(/What was the extra work/), 'Draft');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Credit CTO' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Credit CTO' })).getByLabelText(
+        /What was the extra work/,
+      ),
+    ).toHaveValue('');
+  });
+
+  it('if the people couldn’t be loaded, says crediting is unavailable instead of hiding it', () => {
+    render(
+      <GrantCto grantees={[]} today="2026-12-08" error="We couldn’t load the people you review." />,
+    );
+    expect(screen.getByText('Crediting CTO is unavailable right now.')).toBeInTheDocument();
+  });
+});
