@@ -54,25 +54,30 @@ a light surface: filled controls are `bg-action text-action-fg`; links and blue 
 ### Verified contrast (WCAG 2.2 AA)
 
 Computed from the exact values in `app/globals.css` (text ≥ 4.5:1, non-text UI ≥ 3:1), and
-re-checked on every test run by `tests/theme-tokens.test.ts` — a change that fails AA fails CI.
+re-checked on every test run by `tests/theme-tokens.test.ts` — every row except `brand` (an
+accent, never text), so a change that fails AA fails CI. A new text pairing goes in both.
 
-| Pair                                                    | Light                 | Dark                  |
-| ------------------------------------------------------- | --------------------- | --------------------- |
-| `fg` on `surface` / `canvas` / `surface-muted`          | 17.22 / 16.50 / 15.81 | 15.88 / 17.35 / 14.22 |
-| `fg-muted` on `surface` / `canvas` / `surface-muted`    | 6.64 / 6.36 / 6.10    | 8.86 / 9.69 / 7.94    |
-| `primary` on `surface` / `canvas`                       | 5.22 / 5.00           | 7.45 / 8.14           |
-| `primary-fg` on `primary` / `primary-hover`             | 5.22 / 7.85           | 8.14 / 10.32          |
-| `action-fg` on `action` / `action-hover`                | 6.64 / 5.12           | 8.14 / 10.32          |
-| `primary` on `primary-subtle`                           | 4.75                  | 5.73                  |
-| `border-strong` on `surface` (UI)                       | 3.50                  | 3.78                  |
-| `ring` on `surface` / `canvas` (UI)                     | 4.52 / 4.33           | 7.45 / 8.14           |
-| `pending` on `pending-subtle`                           | 6.14                  | 8.57                  |
-| `approved` on `approved-subtle`                         | 6.30                  | 7.32                  |
-| `rejected` on `rejected-subtle`                         | 5.96                  | 6.23                  |
-| `info` on `info-subtle`                                 | 6.55                  | 8.18                  |
-| `danger-fg` on `danger` / `danger-hover`                | 6.52 / 8.04           | 5.38 / 6.55           |
-| `type-vacation` / `-sick` / `-unpaid` on `surface` (UI) | 5.54 / 6.57 / 4.89    | 8.90 / 6.44 / 6.45    |
-| `brand` on `surface` (logo only, not text)              | 2.91                  | 6.07                  |
+| Pair                                                      | Light                     | Dark                        |
+| --------------------------------------------------------- | ------------------------- | --------------------------- |
+| `fg` on `surface` / `canvas` / `surface-muted`            | 17.22 / 16.50 / 15.81     | 15.88 / 17.35 / 14.22       |
+| `fg-muted` on `surface` / `canvas` / `surface-muted`      | 6.64 / 6.36 / 6.10        | 8.86 / 9.69 / 7.94          |
+| `primary` on `surface` / `canvas`                         | 5.22 / 5.00               | 7.45 / 8.14                 |
+| `primary-fg` on `primary` / `primary-hover`               | 5.22 / 7.85               | 8.14 / 10.32                |
+| `action-fg` on `action` / `action-hover`                  | 6.64 / 5.12               | 8.14 / 10.32                |
+| `primary` on `primary-subtle`                             | 4.75                      | 5.73                        |
+| `border-strong` on `surface` (UI)                         | 3.50                      | 3.78                        |
+| `ring` on `surface` / `canvas` (UI)                       | 4.52 / 4.33               | 7.45 / 8.14                 |
+| `pending` on `pending-subtle`                             | 6.14                      | 8.57                        |
+| `approved` on `approved-subtle`                           | 6.30                      | 7.32                        |
+| `rejected` on `rejected-subtle`                           | 5.96                      | 6.23                        |
+| `info` on `info-subtle`                                   | 6.55                      | 8.18                        |
+| `info` / `pending` / `approved` / `rejected` on `surface` | 7.23 / 6.76 / 7.20 / 7.01 | 9.78 / 10.64 / 8.90 / 6.71  |
+| `info` / `pending` / `approved` / `rejected` on `canvas`  | 6.93 / 6.48 / 6.89 / 6.71 | 10.69 / 11.63 / 9.73 / 7.33 |
+| `primary-hover` on `surface` / `canvas` (link hover)      | 7.85 / 7.53               | 9.44 / 10.32                |
+| `fg-muted` on `primary-subtle`                            | 6.03                      | 6.83                        |
+| `danger-fg` on `danger` / `danger-hover`                  | 6.52 / 8.04               | 5.38 / 6.55                 |
+| `type-vacation` / `-sick` / `-unpaid` on `surface` (UI)   | 5.54 / 6.57 / 4.89        | 8.90 / 6.44 / 6.45          |
+| `brand` on `surface` (logo only, not text)                | 2.91                      | 6.07                        |
 
 `primary` on `primary-subtle` (4.75) is the tightest text pair: recheck it if either shade moves.
 

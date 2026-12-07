@@ -81,6 +81,18 @@ const PAIRS: [string, string, number][] = [
   ['action-fg', 'action', 4.5],
   ['action-fg', 'action-hover', 4.5],
   ['info', 'info-subtle', 4.5],
+  // Status colours are also text straight on cards and the page (form errors, balance notes).
+  ['info', 'surface', 4.5],
+  ['info', 'canvas', 4.5],
+  ['pending', 'surface', 4.5],
+  ['pending', 'canvas', 4.5],
+  ['approved', 'surface', 4.5],
+  ['approved', 'canvas', 4.5],
+  ['rejected', 'surface', 4.5],
+  ['rejected', 'canvas', 4.5],
+  ['primary-hover', 'surface', 4.5],
+  ['primary-hover', 'canvas', 4.5],
+  ['fg-muted', 'primary-subtle', 4.5],
   ['pending', 'pending-subtle', 4.5],
   ['approved', 'approved-subtle', 4.5],
   ['rejected', 'rejected-subtle', 4.5],
@@ -151,17 +163,21 @@ describe('the blue rules (knowledge/design-system.md)', () => {
   });
 
   it('never uses the logo blue as text — it is 2.9:1 on white', () => {
-    expect(files.filter(({ text }) => /\btext-brand\b/.test(text)).map(({ file }) => file)).toEqual(
-      [],
-    );
+    expect(
+      files
+        .filter(({ text }) => /(?<![\w-])text-brand(?![\w-])/.test(text))
+        .map(({ file }) => file),
+    ).toEqual([]);
   });
 
   it('puts midnight text on every filled logo-blue control, never white', () => {
     const offenders = files.flatMap(({ file, text }) =>
-      [...text.matchAll(/['"`][^'"`]*\bbg-action\b[^'"`]*['"`]/g)]
+      [...text.matchAll(/['"`][^'"`]*(?<![\w-])bg-action(?![\w-])[^'"`]*['"`]/g)]
         .map(([classes]) => classes)
         .filter(
-          (classes) => !/\btext-action-fg\b/.test(classes) || /\btext-primary-fg\b/.test(classes),
+          (classes) =>
+            !/(?<![\w-])text-action-fg(?![\w-])/.test(classes) ||
+            /(?<![\w-])text-primary-fg(?![\w-])/.test(classes),
         )
         .map((classes) => `${file}: ${classes}`),
     );

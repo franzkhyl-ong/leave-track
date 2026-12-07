@@ -1341,3 +1341,32 @@ tab icon move to the logo blue; the notification emails' one teal link becomes `
   Screenshots checked by eye (both themes, desktop and phone, drawer open).
 - Graph: the new symbols sit in the layout community (`ThemeToggle`, `Sidebar`, `AppShell`) and
   the root layout's; no crossing outside the plan. Backlog: #64 added; none closed.
+
+## TASK-034 code review (2026-12-07)
+
+Nothing critical, high or medium. Confirmed clean: the Server Action re-render updates
+`<html data-theme>` with no hydration mismatch; /login, not-found and the outage page all render
+under the root layout; the dark blocks in `@layer base` beat `@theme`; no CSP impact; no
+server-only import from client code; cookie flags match the session cookie's.
+
+- **Fixed — focus:** while saving, the focused choice was disabled, which can drop keyboard focus
+  to the page. It now stays enabled (`aria-disabled`, a second click ignored); the other two are
+  disabled. Two new mutations (focus lost, double submit) are caught.
+- **Fixed — AC5 coverage:** e2e now asserts not-found and the outage page follow a saved theme.
+- **Fixed — the nonce check:** it could pass with no scripts and matched `data-nonce`; it now
+  requires scripts and compares each one's nonce with the response's CSP header (a substring
+  match: a base64 nonce can hold `+`).
+- **Fixed — the source scan:** `\bbg-action\b` also matched `bg-action-hover` (`-` is a word
+  boundary); exact class names now. Validation's own scan had the same flaw — `text-danger`
+  matched `text-danger-fg` and looked like a failing pair.
+- **Fixed — contrast coverage:** status colours as text on cards and the page, link hover, and
+  muted text on `primary-subtle` are now tested (all pass) and in the design-system table, whose
+  claim now matches the test.
+- **Documented:** the Server Action's cross-site protection is Next's own Origin check (the
+  proxy's covers /api/ only); the worst a forged post does is change a theme.
+- **Not changed (nits):** `NODE_ENV` read directly, as the session cookie does (Next inlines it);
+  no optimistic theme switch (one round trip; the saving choice is busy); a `<p>` plus
+  `role="group"` instead of `<fieldset>` (equivalent, and a fieldset's legend styling fights the
+  sidebar row).
+
+After the fixes: unit 710 passed, e2e 137 passed (both exit 0); mutation check 13 of 13 caught.

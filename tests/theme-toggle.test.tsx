@@ -69,17 +69,25 @@ describe('ThemeToggle', () => {
     expect(data?.get('theme')).toBe('dark');
   });
 
-  it('disables every choice while one saves, and marks that one busy', async () => {
+  it('while one choice saves: the others are disabled, it stays focused and ignores clicks', async () => {
+    setTheme.mockClear();
     setTheme.mockImplementationOnce(() => new Promise<void>(() => {})); // never settles
     render(<ThemeToggle current="light" id="t" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-busy', 'true'),
-    );
-    for (const name of ['Light', 'Dark', 'Match my device']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled();
-    }
+    const dark = screen.getByRole('button', { name: 'Dark' });
+    dark.focus();
+    fireEvent.click(dark);
+    await waitFor(() => expect(dark).toHaveAttribute('aria-busy', 'true'));
+
+    expect(screen.getByRole('button', { name: 'Light' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Match my device' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Light' })).not.toHaveAttribute('aria-busy');
+    // Disabling the focused button would drop keyboard focus to the page (code review).
+    expect(dark).toBeEnabled();
+    expect(dark).toHaveAttribute('aria-disabled', 'true');
+    expect(dark).toHaveFocus();
+
+    fireEvent.click(dark);
+    expect(setTheme).toHaveBeenCalledTimes(1);
   });
 
   it('gives the sidebar and drawer copies their own label ids', () => {

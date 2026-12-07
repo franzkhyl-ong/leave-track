@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { E2E_OUTAGE_URL } from './config';
 import {
   expectHydrated,
   expectNoAxeViolations,
@@ -49,9 +50,18 @@ test.describe('a saved theme wins over the device setting (AC3, AC5)', () => {
       await setThemeCookie(page, cookie);
 
       // No flash: the HTML the server sends already carries the theme — no script sets it.
-      const html = await (await page.request.get('/login')).text();
+      const response = await page.request.get('/login');
+      const html = await response.text();
       expect(html).toMatch(new RegExp(`<html[^>]* data-theme="${cookie}"`));
-      expect(html).not.toMatch(/<script(?![^>]*\bnonce=)[^>]*>/); // every script is Next's, nonced
+      // Every script carries this response's CSP nonce — none was added to set the theme.
+      const nonce = /'nonce-([^']+)'/.exec(
+        response.headers()['content-security-policy'] ?? '',
+      )?.[1];
+      expect(nonce).toBeTruthy();
+      const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag);
+      expect(scripts.length).toBeGreaterThan(0);
+      // A plain string match: a base64 nonce can hold `+`, which a RegExp would misread.
+      for (const tag of scripts) expect(tag).toContain(` nonce="${nonce}"`);
 
       const violations = await watchViolations(page);
       await page.goto('/login');
@@ -66,6 +76,25 @@ test.describe('a saved theme wins over the device setting (AC3, AC5)', () => {
       expect(await violations()).toEqual([]);
     });
   }
+
+  test('not-found and the outage page follow it too (AC5)', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await setThemeCookie(page, 'dark');
+    await page.goto('/no-such-page');
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await rendered(page)).toEqual({ theme: 'dark', colorScheme: 'dark', canvas: MIDNIGHT });
+
+    // The outage page lives on the server whose database is down; it needs a session cookie so
+    // the proxy asks the database (as in pages.spec.ts).
+    await page.context().addCookies([
+      { name: 'lt_session', value: 'a'.repeat(43), url: E2E_OUTAGE_URL, httpOnly: true },
+      { name: 'lt_theme', value: 'dark', url: E2E_OUTAGE_URL, httpOnly: true },
+    ]);
+    await page.goto(`${E2E_OUTAGE_URL}/dashboard`);
+    await expect(page.locator('main h1')).toHaveText(/temporarily unavailable/i);
+    expect(await rendered(page)).toEqual({ theme: 'dark', colorScheme: 'dark', canvas: MIDNIGHT });
+    await expectNoAxeViolations(page);
+  });
 
   test('an unknown cookie value follows the device (AC4)', async ({ page }) => {
     await setThemeCookie(page, 'neon');
