@@ -119,11 +119,21 @@ export async function getTeamSummary(
   return { pendingCount, reportCount: reports.count, onLeave: onLeave.map(toRequestView) };
 }
 
+/** What any calendar shows: approved and pending leave, not deleted, overlapping `range`. */
+function calendarLeave(sql: postgres.Sql, range: { from: ISODate; to: ISODate }) {
+  return sql`
+    r.status in ('approved', 'pending')
+    and not r.is_deleted
+    and r.start_date <= ${range.to}
+    and r.end_date >= ${range.from}`;
+}
+
 /**
- * The team calendar (TASK-035): a manager's current direct reports' approved and pending leave
- * overlapping `range` (a month). Scope, leavers and status are all in the query (rule 1, rule 7:
- * a calendar is about current staff, unlike the queue, which keeps a leaver's requests). Bounded
- * by one team and one month, so not paged — like "Out this week" above.
+ * The team calendar (TASK-035, TASK-039): a manager's current direct reports' leave and their own
+ * (marked "You" on screen — whether the team is covered includes the manager), overlapping
+ * `range` (a month's grid). Scope, leavers and status are all in the query (rule 1; rule 7: a
+ * calendar is about current staff, unlike the queue, which keeps a leaver's requests). Bounded by
+ * one team and one month, so not paged — like "Out this week" above.
  */
 export async function getTeamCalendar(
   managerId: string,
@@ -132,13 +142,23 @@ export async function getTeamCalendar(
 ): Promise<LeaveRequestView[]> {
   const rows = await sql<RequestViewRow[]>`
     ${selectRequestViews(sql)}
-    where u.manager_id = ${managerId}
-      and u.deactivated_at is null
-      and r.status in ('approved', 'pending')
-      and not r.is_deleted
-      and r.start_date <= ${range.to}
-      and r.end_date >= ${range.from}
+    where ((u.manager_id = ${managerId} and u.deactivated_at is null) or r.user_id = ${managerId})
+      and ${calendarLeave(sql, range)}
     order by r.start_date, u.name, r.id`;
+  return rows.map(toRequestView);
+}
+
+/** Your own calendar (TASK-039): your approved and pending leave — nobody else's. */
+export async function getMyCalendar(
+  userId: string,
+  range: { from: ISODate; to: ISODate },
+  sql: postgres.Sql = getDb(),
+): Promise<LeaveRequestView[]> {
+  const rows = await sql<RequestViewRow[]>`
+    ${selectRequestViews(sql)}
+    where r.user_id = ${userId}
+      and ${calendarLeave(sql, range)}
+    order by r.start_date, r.id`;
   return rows.map(toRequestView);
 }
 

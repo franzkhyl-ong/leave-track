@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getTeamCalendar } from '@/lib/data/team';
+import { getMyCalendar, getTeamCalendar } from '@/lib/data/team';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveStatus } from '@/lib/types/domain';
 import { monthRange } from '@/lib/utils/dates';
@@ -59,6 +59,11 @@ beforeAll(async () => {
   await leave('noahSofia', USER_IDS.noah, '2027-03-10', '2027-03-11', 'approved', {
     decider: USER_IDS.sofia,
   });
+  // TASK-039: the manager's own leave (Daniel has no manager: HR decides it).
+  await leave('danielOwn', USER_IDS.daniel, '2027-03-22', '2027-03-22', 'pending');
+  await leave('danielOwnRejected', USER_IDS.daniel, '2027-03-23', '2027-03-23', 'rejected', {
+    decider: USER_IDS.priya,
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -69,11 +74,12 @@ const calendar = async (managerId: string, month: string) =>
   (await getTeamCalendar(managerId, monthRange(month), sql)).map((request) => request.id);
 
 describe('getTeamCalendar (TASK-035)', () => {
-  it('shows the manager’s current reports’ approved and pending leave in the month, by start date', async () => {
+  it('shows the manager’s current reports’ approved and pending leave in the month, and their own, by start date', async () => {
     expect(await calendar(USER_IDS.daniel, '2027-03')).toEqual([
       ids.hannahIntoMarch,
       ids.mayaApproved,
       ids.liamPending,
+      ids.danielOwn, // TASK-039: whether the team is covered includes the manager
       ids.hannahOutOfMarch,
     ]);
   });
@@ -99,8 +105,8 @@ describe('getTeamCalendar (TASK-035)', () => {
     expect(await calendar(USER_IDS.daniel, '2027-04')).toEqual([ids.hannahOutOfMarch]);
   });
 
-  it('is empty for anyone with no reports — an employee, or HR', async () => {
-    expect(await calendar(USER_IDS.maya, '2027-03')).toEqual([]);
+  it('for someone with no reports, the team query is only their own leave — never anyone else’s', async () => {
+    expect(await calendar(USER_IDS.maya, '2027-03')).toEqual([ids.mayaApproved]);
     expect(await calendar(USER_IDS.priya, '2027-03')).toEqual([]);
   });
 
@@ -113,5 +119,27 @@ describe('getTeamCalendar (TASK-035)', () => {
       startHalfDay: false,
       endHalfDay: false,
     });
+  });
+});
+
+describe('getMyCalendar (TASK-039)', () => {
+  const mine = async (userId: string, month: string) =>
+    (await getMyCalendar(userId, monthRange(month), sql)).map((request) => request.id);
+
+  it('shows only your own approved and pending leave — not your team’s, not your manager’s', async () => {
+    expect(await mine(USER_IDS.maya, '2027-03')).toEqual([ids.mayaApproved]);
+    expect(await mine(USER_IDS.daniel, '2027-03')).toEqual([ids.danielOwn]); // not his reports
+    expect(await mine(USER_IDS.liam, '2027-03')).toEqual([ids.liamPending]);
+    expect(await mine(USER_IDS.priya, '2027-03')).toEqual([]);
+  });
+
+  it('leaves out rejected and soft-deleted leave, and keeps the month edges', async () => {
+    expect(await mine(USER_IDS.aisha, '2027-03')).toEqual([]); // her one is rejected
+    expect(await mine(USER_IDS.tomas, '2027-03')).toEqual([]); // his one is soft-deleted
+    expect(await mine(USER_IDS.hannah, '2027-03')).toEqual([
+      ids.hannahIntoMarch,
+      ids.hannahOutOfMarch,
+    ]);
+    expect(await mine(USER_IDS.maya, '2027-02')).toEqual([ids.mayaFebruary]);
   });
 });

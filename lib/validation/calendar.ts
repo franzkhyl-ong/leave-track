@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type ISODate } from '@/lib/types/domain';
+import { type ISODate, type Role } from '@/lib/types/domain';
 import { addMonths, formatMonth, type ISOMonth } from '@/lib/utils/dates';
 
 /**
@@ -49,4 +49,16 @@ export function resolveCalendarMonth(value: string | undefined, today: ISODate):
     next: month < latest ? addMonths(month, 1) : null,
     notice,
   };
+}
+
+/** Whose leave the calendar shows (TASK-039): your own, or — managers — your team's and yours. */
+export const CALENDAR_VIEWS = ['mine', 'team'] as const;
+export type CalendarView = (typeof CALENDAR_VIEWS)[number];
+
+/**
+ * `?view=team` only for a manager; anything else — missing, unknown, or a non-manager asking for
+ * the team — is your own calendar. Never an error, and never a wider scope than your role allows.
+ */
+export function resolveCalendarView(value: string | undefined, role: Role): CalendarView {
+  return value === 'team' && role === 'manager' ? 'team' : 'mine';
 }

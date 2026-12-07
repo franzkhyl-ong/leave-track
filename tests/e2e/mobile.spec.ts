@@ -553,19 +553,29 @@ test.describe('bottom nav (#5)', () => {
   });
 });
 
-test.describe('team calendar (TASK-035)', () => {
-  test('a manager reaches it from the menu and reads a day-by-day list (AC2, AC5)', async ({
+test.describe('calendar (TASK-035, TASK-039)', () => {
+  test('a manager opens Calendar from the menu, switches to My team, and reads a day-by-day list', async ({
     page,
   }) => {
     await signInAs(page, 'manager');
     await open(page, '/dashboard');
+    // "Out this week" goes straight to the team tab (TASK-039 AC3).
+    await expect(page.getByRole('link', { name: 'Team calendar' })).toHaveAttribute(
+      'href',
+      '/calendar?view=team',
+    );
     await page.getByRole('button', { name: 'Open navigation' }).tap();
     await page
       .getByRole('dialog', { name: 'Navigation' })
-      .getByRole('link', { name: 'Team calendar' })
+      .getByRole('link', { name: 'Calendar' })
       .tap();
     await expect(page).toHaveURL(/\/calendar$/);
-    await expect(page.locator('main h1')).toHaveText('Team calendar');
+    await expect(page.locator('main h1')).toHaveText('Calendar');
+    // A manager lands on their own calendar (decision 4a), with the team one a tab away.
+    const tabs = page.getByRole('navigation', { name: 'Whose leave' });
+    await expect(tabs.getByRole('link', { name: 'Mine' })).toHaveAttribute('aria-current', 'page');
+    await tabs.getByRole('link', { name: 'My team' }).tap();
+    await expect(page).toHaveURL(/\/calendar\?view=team&month=\d{4}-\d{2}$/);
 
     // The global setup gives Daniel's team leave this month, whatever day the suite runs. Phones
     // get the list, not the grid.
@@ -575,10 +585,22 @@ test.describe('team calendar (TASK-035)', () => {
     await expectTouchTargets(page);
     await expectNoAxeViolations(page);
 
-    // Next month, by link — the month is in the address.
+    // Next month keeps the tab — both are in the address.
     await page.getByRole('link', { name: /^Next/ }).tap();
-    await expect(page).toHaveURL(/\/calendar\?month=\d{4}-\d{2}$/);
+    await expect(page).toHaveURL(/\/calendar\?view=team&month=\d{4}-\d{2}$/);
     await expect(page.getByRole('link', { name: 'This month' })).toBeVisible();
+  });
+
+  test('an employee asking for the team calendar gets their own, with no team tab (AC2)', async ({
+    page,
+  }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/calendar?view=team');
+    await expect(page.locator('main h1')).toHaveText('Calendar');
+    await expect(page.getByText('Your approved and pending leave.')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Whose leave' })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
   });
 
   test('a bad month in the address shows this month and says so (AC3)', async ({ page }) => {

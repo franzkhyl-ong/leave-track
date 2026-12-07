@@ -16,12 +16,14 @@ import {
 } from '@/lib/utils/calendar';
 import { cn } from '@/lib/utils/cn';
 import { formatDateRange, formatLongDate, formatMonth, type ISOMonth } from '@/lib/utils/dates';
+import { type CalendarView } from '@/lib/validation/calendar';
 
 /**
- * The team calendar (TASK-035): a month grid from 768px, a day-by-day list on phones. Status is
- * an icon plus words (the legend, the list, and screen-reader text in each grid entry), never
- * colour alone; the leave type is named in the lists, so the grid carries no type colour at all.
- * Data arrives via props — the page loads it, scoped to the manager's team in SQL.
+ * The leave calendar (TASK-035, TASK-039): a month grid from 768px, a day-by-day list on phones.
+ * Status is an icon plus words (the legend, the list, and screen-reader text in each grid entry),
+ * never colour alone; the leave type is named in words, so the grid carries no type colour at all.
+ * Two views: "mine" (your own leave — the grid names the type) and "team" (a manager's direct
+ * reports and themself, marked "You"). Data arrives via props — the page loads it, scoped in SQL.
  */
 
 /** Entries a grid day shows before "+N more" (the list below names everyone). */
@@ -38,7 +40,14 @@ const PART_WORDS: Record<DayPart, string | null> = {
   afternoon: 'afternoon only',
 };
 
-interface TeamCalendarProps {
+/** Whose calendar, and who is looking: shared by the grid and the lists. */
+interface Viewer {
+  view: CalendarView;
+  /** The signed-in user: their own entries say "You" and never offer Review. */
+  selfId?: string;
+}
+
+interface TeamCalendarProps extends Partial<Viewer> {
   month: ISOMonth;
   /** Manila's today (lib/utils/dates.ts todayISO). */
   today: ISODate;
@@ -49,12 +58,15 @@ interface TeamCalendarProps {
 }
 
 export function TeamCalendar({
+  view = 'team',
+  selfId,
   month,
   today,
   requests,
   isLoading = false,
   error = null,
 }: TeamCalendarProps) {
+  const viewer: Viewer = { view, selfId };
   if (error) {
     return (
       <Alert variant="error" title="Couldn’t load the calendar">
@@ -76,8 +88,16 @@ export function TeamCalendar({
     return (
       <EmptyState
         icon={CalendarDays}
-        title={`Nobody on your team is off in ${formatMonth(month)}`}
-        description="Approved and pending leave of your direct reports shows here."
+        title={
+          view === 'mine'
+            ? `You have no leave in ${formatMonth(month)}`
+            : `Nobody on your team is off in ${formatMonth(month)}`
+        }
+        description={
+          view === 'mine'
+            ? 'Your approved and pending leave shows here.'
+            : 'Approved and pending leave of your direct reports, and yours, shows here.'
+        }
       />
     );
   }
@@ -85,44 +105,56 @@ export function TeamCalendar({
   const weeks = buildMonth(month, today, requests);
   return (
     <>
-      <Legend />
+      <Legend view={view} />
       <div className="hidden md:block">
-        <MonthGrid month={month} weeks={weeks} />
+        <MonthGrid month={month} weeks={weeks} viewer={viewer} />
         <h3 className="mt-8 mb-3 text-base font-semibold text-fg">Leave this month</h3>
         <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
           {inMonth.map((request) => (
             <li key={request.id} className="px-4 py-3">
               <EntryDetails
                 request={request}
+                viewer={viewer}
                 dates={formatDateRange(request.startDate, request.endDate)}
               />
             </li>
           ))}
         </ul>
       </div>
-      <DayList weeks={weeks} />
+      <DayList weeks={weeks} viewer={viewer} />
     </>
   );
 }
 
-function Legend() {
+function Legend({ view }: { view: CalendarView }) {
   return (
     <p className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
       <span className="inline-flex items-center gap-1.5">
         <Check aria-hidden className="size-4 text-approved" /> Approved
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <Clock aria-hidden className="size-4 text-pending" /> Pending — awaiting your decision
+        <Clock aria-hidden className="size-4 text-pending" />
+        {view === 'mine' ? 'Pending — awaiting your manager' : 'Pending — awaiting a decision'}
       </span>
       <span>AM / PM: a half day</span>
     </p>
   );
 }
 
-function MonthGrid({ month, weeks }: { month: ISOMonth; weeks: ReturnType<typeof buildMonth> }) {
+function MonthGrid({
+  month,
+  weeks,
+  viewer,
+}: {
+  month: ISOMonth;
+  weeks: ReturnType<typeof buildMonth>;
+  viewer: Viewer;
+}) {
   return (
     <table className="w-full table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-border bg-surface">
-      <caption className="sr-only">Team leave, {formatMonth(month)}</caption>
+      <caption className="sr-only">
+        {viewer.view === 'mine' ? 'Your leave' : 'Team leave'}, {formatMonth(month)}
+      </caption>
       <thead className="bg-surface-muted">
         <tr>
           {WEEKDAYS.map((day) => (
@@ -163,7 +195,7 @@ function MonthGrid({ month, weeks }: { month: ISOMonth; weeks: ReturnType<typeof
                 {day.entries.length > 0 ? (
                   <ul className="mt-1 flex flex-col gap-1">
                     {day.entries.slice(0, ENTRIES_PER_DAY).map((entry) => (
-                      <GridEntry key={entry.request.id} entry={entry} />
+                      <GridEntry key={entry.request.id} entry={entry} viewer={viewer} />
                     ))}
                     {day.entries.length > ENTRIES_PER_DAY ? (
                       <li className="px-1 text-xs text-fg-muted">
@@ -181,10 +213,18 @@ function MonthGrid({ month, weeks }: { month: ISOMonth; weeks: ReturnType<typeof
   );
 }
 
-function GridEntry({ entry }: { entry: CalendarEntry }) {
+/** Who the entry is, in words: your own calendar names the type; the team's names the person. */
+function entryLabel(request: LeaveRequestView, { view, selfId }: Viewer): string {
+  if (view === 'mine') return request.leaveType.name;
+  return request.requester.id === selfId ? 'You' : request.requester.name;
+}
+
+function GridEntry({ entry, viewer }: { entry: CalendarEntry; viewer: Viewer }) {
   const { request, part } = entry;
   const Icon = STATUS_ICON[request.status] ?? Check;
   const pending = request.status === 'pending';
+  // The visible label already says the type in your own view; screen readers get the rest.
+  const type = viewer.view === 'mine' ? '' : `, ${request.leaveType.name}`;
   return (
     <li
       className={cn(
@@ -195,9 +235,9 @@ function GridEntry({ entry }: { entry: CalendarEntry }) {
       )}
     >
       <Icon aria-hidden className="size-3 shrink-0" />
-      <span className="truncate font-medium">{request.requester.name}</span>
+      <span className="truncate font-medium">{entryLabel(request, viewer)}</span>
       <span className="sr-only">
-        {`, ${request.leaveType.name}, ${pending ? 'pending' : 'approved'}${
+        {`${type}, ${pending ? 'pending' : 'approved'}${
           PART_WORDS[part] ? `, ${PART_WORDS[part]}` : ''
         }`}
       </span>
@@ -211,7 +251,7 @@ function GridEntry({ entry }: { entry: CalendarEntry }) {
 }
 
 /** Phones: only the days someone is off, each with everyone's full details. */
-function DayList({ weeks }: { weeks: ReturnType<typeof buildMonth> }) {
+function DayList({ weeks, viewer }: { weeks: ReturnType<typeof buildMonth>; viewer: Viewer }) {
   const days = weeks.flat().filter((day) => day.inMonth && day.entries.length > 0);
   return (
     <ol className="flex flex-col gap-4 md:hidden">
@@ -233,6 +273,7 @@ function DayList({ weeks }: { weeks: ReturnType<typeof buildMonth> }) {
               <li key={request.id} className="px-4 py-3">
                 <EntryDetails
                   request={request}
+                  viewer={viewer}
                   dates={
                     request.startDate === request.endDate
                       ? null
@@ -251,10 +292,12 @@ function DayList({ weeks }: { weeks: ReturnType<typeof buildMonth> }) {
 
 function EntryDetails({
   request,
+  viewer,
   dates,
   part = 'full',
 }: {
   request: LeaveRequestView;
+  viewer: Viewer;
   dates: string | null;
   part?: DayPart;
 }) {
@@ -262,20 +305,49 @@ function EntryDetails({
     request.startHalfDay ? 'starts at midday' : null,
     request.endHalfDay ? 'ends at midday' : null,
   ].filter(Boolean);
+  const mine = viewer.view === 'mine';
+  const own = request.requester.id === viewer.selfId;
+  const span = formatDateRange(request.startDate, request.endDate);
+  const details = (
+    <>
+      {dates ? <span>{dates}</span> : null}
+      {PART_WORDS[part] ? <span>{PART_WORDS[part]}</span> : null}
+      {part === 'full' && halfDays.length > 0 ? <span>{halfDays.join(', ')}</span> : null}
+    </>
+  );
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Avatar name={request.requester.name} size="sm" />
+      {mine ? null : <Avatar name={request.requester.name} size="sm" />}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-fg">{request.requester.name}</p>
-        <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
-          <LeaveTypeTag name={request.leaveType.name} className="text-xs text-fg-muted" />
-          {dates ? <span>{dates}</span> : null}
-          {PART_WORDS[part] ? <span>{PART_WORDS[part]}</span> : null}
-          {part === 'full' && halfDays.length > 0 ? <span>{halfDays.join(', ')}</span> : null}
-        </p>
+        {mine ? (
+          // Your own calendar: the type is the headline; the name would only repeat yours.
+          <>
+            <LeaveTypeTag name={request.leaveType.name} className="font-medium" />
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">{details}</p>
+          </>
+        ) : (
+          <>
+            <p className="truncate text-sm font-medium text-fg">
+              {own ? 'You' : request.requester.name}
+            </p>
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
+              <LeaveTypeTag name={request.leaveType.name} className="text-xs text-fg-muted" />
+              {details}
+            </p>
+          </>
+        )}
       </div>
       <StatusBadge status={request.status} />
-      {request.status === 'pending' ? (
+      {request.status === 'pending' && own ? (
+        // Your own pending leave is decided by your manager; you can cancel it (TASK-036).
+        <Link
+          href="/requests?status=pending"
+          aria-label={`Manage your ${request.leaveType.name} request, ${span}`}
+          className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
+        >
+          Manage
+        </Link>
+      ) : request.status === 'pending' ? (
         <Link
           href="/approvals"
           aria-label={`Review ${request.requester.name}’s request`}

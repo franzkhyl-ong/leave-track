@@ -5,7 +5,7 @@ import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveRequestView } from '@/lib/types/domain';
 import { buildMonth, dayPart, gridRange } from '@/lib/utils/calendar';
 import { addMonths, monthRange, todayISO, weekOf } from '@/lib/utils/dates';
-import { resolveCalendarMonth } from '@/lib/validation/calendar';
+import { resolveCalendarMonth, resolveCalendarView } from '@/lib/validation/calendar';
 
 /** TASK-035 — the team calendar's dates, month, layout and states (the query is tests/db). */
 
@@ -178,7 +178,7 @@ describe('TeamCalendar', () => {
     expect(today).toHaveTextContent('Maya Santos, Vacation, approved');
     expect(today).toHaveTextContent('Liam Chen, Sick, pending');
     // The legend says what each icon means, in words.
-    expect(screen.getByText(/Pending — awaiting your decision/)).toBeInTheDocument();
+    expect(screen.getByText(/Pending — awaiting a decision/)).toBeInTheDocument();
     // Pending leave links to the approval queue (decision 5a).
     expect(screen.getAllByRole('link', { name: 'Review Liam Chen’s request' })[0]).toHaveAttribute(
       'href',
@@ -250,5 +250,100 @@ describe('TeamCalendar', () => {
     );
     const days = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(days).toEqual(['Leave this month', 'Monday 21 December', 'Tuesday 22 December']);
+  });
+});
+
+describe('resolveCalendarView (TASK-039 AC2)', () => {
+  it('gives a manager the team view only when asked', () => {
+    expect(resolveCalendarView('team', 'manager')).toBe('team');
+    expect(resolveCalendarView(undefined, 'manager')).toBe('mine'); // decision 4a
+    expect(resolveCalendarView('mine', 'manager')).toBe('mine');
+    expect(resolveCalendarView('everyone', 'manager')).toBe('mine');
+  });
+
+  it.each(['employee', 'hr_admin'] as const)(
+    'gives a %s their own calendar, even when they ask for the team',
+    (role) => {
+      expect(resolveCalendarView('team', role)).toBe('mine');
+    },
+  );
+});
+
+describe('TeamCalendar views (TASK-039)', () => {
+  const props = { month: '2026-12', today: '2026-12-07' } as const;
+  const daniel = { id: USER_IDS.daniel, name: 'Daniel Okafor', email: 'daniel@example.com' };
+
+  it('Mine: the grid names the leave type, not you, and your pending leave links to Manage', () => {
+    render(
+      <TeamCalendar
+        {...props}
+        view="mine"
+        selfId={USER_IDS.maya}
+        requests={[
+          leave({ startDate: '2026-12-15', endDate: '2026-12-15' }),
+          leave({
+            startDate: '2026-12-16',
+            endDate: '2026-12-16',
+            status: 'pending',
+            decidedBy: null,
+            decidedAt: null,
+            decider: null,
+            leaveType: { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracksBalance: true },
+          }),
+        ]}
+      />,
+    );
+    const grid = screen.getByRole('table', { name: 'Your leave, December 2026' });
+    expect(within(grid).getByText('Vacation')).toBeInTheDocument();
+    expect(within(grid).getByText('Sick')).toBeInTheDocument();
+    expect(within(grid).queryByText('Maya Santos')).not.toBeInTheDocument();
+    expect(screen.getByText(/Pending — awaiting your manager/)).toBeInTheDocument();
+    const manage = screen.getAllByRole('link', { name: 'Manage your Sick request, 16 Dec 2026' });
+    expect(manage[0]).toHaveAttribute('href', '/requests?status=pending');
+    expect(screen.queryByRole('link', { name: /^Review/ })).not.toBeInTheDocument();
+  });
+
+  it('Team: the manager’s own leave says "You" and never offers Review; a report’s pending does', () => {
+    const pending = { status: 'pending' as const, decidedBy: null, decidedAt: null, decider: null };
+    render(
+      <TeamCalendar
+        {...props}
+        view="team"
+        selfId={USER_IDS.daniel}
+        requests={[
+          leave({ startDate: '2026-12-15', endDate: '2026-12-15', ...pending }),
+          leave({
+            startDate: '2026-12-15',
+            endDate: '2026-12-15',
+            userId: USER_IDS.daniel,
+            requester: daniel,
+            ...pending,
+          }),
+        ]}
+      />,
+    );
+    const grid = screen.getByRole('table', { name: 'Team leave, December 2026' });
+    expect(within(grid).getByText('You')).toBeInTheDocument();
+    expect(within(grid).getByText('Maya Santos')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', { name: 'Review Maya Santos’s request' }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /Review Daniel/ })).not.toBeInTheDocument();
+    // His own pending leave is decided by his manager; he can cancel it from My requests.
+    expect(
+      screen.getAllByRole('link', { name: /^Manage your Vacation request/ }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('says whose leave is empty', () => {
+    const { unmount } = render(<TeamCalendar {...props} view="mine" requests={[]} />);
+    expect(
+      screen.getByRole('heading', { name: 'You have no leave in December 2026' }),
+    ).toBeInTheDocument();
+    unmount();
+    render(<TeamCalendar {...props} view="team" requests={[]} />);
+    expect(
+      screen.getByRole('heading', { name: 'Nobody on your team is off in December 2026' }),
+    ).toBeInTheDocument();
   });
 });

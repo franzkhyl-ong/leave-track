@@ -31,6 +31,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/requests', label: 'My requests', icon: ListChecks, group: 'me', roles: ALL, tab: true },
   { href: '/requests/new', label: 'Request leave', icon: Plus, group: 'me', roles: ALL, tab: true },
   { href: '/balance', label: 'Balance', icon: Wallet, group: 'me', roles: ALL, tab: true },
+  // Everyone's own leave; managers also get their team's tab (TASK-039). Not a bottom tab — a
+  // manager's five are full — so it's in the sidebar and the menu.
+  { href: '/calendar', label: 'Calendar', icon: CalendarDays, group: 'me', roles: ALL },
   {
     href: '/approvals',
     label: 'Approvals',
@@ -38,14 +41,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: 'team',
     roles: ['manager', 'hr_admin'],
     tab: true,
-  },
-  // Managers only; not a bottom tab — a manager's five tabs are full (reached from the drawer).
-  {
-    href: '/calendar',
-    label: 'Team calendar',
-    icon: CalendarDays,
-    group: 'team',
-    roles: ['manager'],
   },
   { href: '/audit', label: 'Audit report', icon: FileClock, group: 'admin', roles: ['hr_admin'] },
   {

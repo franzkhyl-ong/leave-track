@@ -128,7 +128,7 @@ function TeamTiles({ summary }: { summary: TeamSummary }) {
           title="Out this week"
           action={
             <Link
-              href="/calendar"
+              href="/calendar?view=team"
               className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
             >
               Team calendar
