@@ -260,7 +260,14 @@ export function LeaveRequestForm({
         </p>
       ) : null}
 
-      {exceedsBalance ? (
+      {exceedsBalance && selectedBalance?.leaveType.credited ? (
+        // CTO is refused, not warned (TASK-048 code review): say so before they try.
+        <Alert variant="warning" title="This is more CTO than you’ve earned">
+          You have {formatDays(Math.max(remaining ?? 0, 0))} of CTO left after pending requests. CTO
+          must be earned before it’s taken, so a request for more is refused — and only credits
+          still valid on these dates count.
+        </Alert>
+      ) : exceedsBalance ? (
         <Alert variant="warning" title="This is more than your remaining balance">
           You have {formatDays(Math.max(remaining ?? 0, 0))} of {selectedBalance?.leaveType.name}{' '}
           left after pending requests. You can still submit — your approver will see the shortfall.

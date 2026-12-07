@@ -133,6 +133,28 @@ describe('earn before use at approval (AC1, AC2)', () => {
     ).resolves.toMatchObject({ status: 'rejected' });
   });
 
+  it('an earlier-dated request can’t take a credit a later one counts on (code review)', async () => {
+    const PAT = '00000000-0000-4000-8000-000000000097';
+    await sql`
+      insert into users (id, name, email, role, manager_id)
+      values (${PAT}, 'Pat Two', 'pat.two@example.com', 'employee', ${USER_IDS.daniel})`;
+    await credit(PAT, 1, '2027-01-04'); // one day of credit, usable to 4 Apr
+    const { request: later } = await requestCto(PAT, '2027-03-10');
+    // Earlier-dated, so allocation hands it the credit — and the later one would lose it.
+    await expect(requestCto(PAT, '2027-03-05')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    // The same at approval: an earlier one that slipped in (written directly) can't be approved
+    // once the later one has been.
+    const [earlier] = await sql<[{ id: string }]>`
+      insert into leave_requests (user_id, leave_type_id, start_date, end_date, reason)
+      values (${PAT}, ${LEAVE_TYPE_IDS.cto}, '2027-03-05', '2027-03-05', 'Earlier')
+      returning id`;
+    await decideLeaveRequest(daniel, later.id, { decision: 'approve' }, sql);
+    await expect(
+      decideLeaveRequest(daniel, earlier.id, { decision: 'approve' }, sql),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
   it('the TASK-045 stop-gap is gone: the database accepts CTO requests', async () => {
     const [{ exists }] = await sql<[{ exists: boolean }]>`
       select exists (select 1 from pg_trigger where tgname = 'leave_requests_no_credited') as exists`;

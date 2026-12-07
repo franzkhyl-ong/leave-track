@@ -165,7 +165,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests; on the TASK-048 branch: 905 unit, 352 DB, 211 e2e.
+  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests; on the TASK-048 branch: 906 unit, 353 DB, 211 e2e.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.

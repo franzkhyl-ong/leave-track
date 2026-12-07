@@ -153,12 +153,14 @@ export async function assertCtoCovers(
     selectCredits(tx, userId),
     selectCtoLeave(tx, userId, others),
   ]);
-  const { uncovered } = allocateCto(credits, [
-    ...taken.filter((row) => row.id !== leave.id),
-    leave,
-  ]);
-  const short = uncovered.get(leave.id) ?? leave.days;
-  if (short > 0) throw failure(Math.round((leave.days - short) * 2) / 2);
+  // Credits go to leave in date order, so an earlier leave can take a credit a later one was
+  // counting on. Compare what nothing covers across ALL of their CTO leave, with and without this
+  // one: if adding it leaves any day uncovered — its own or another's — it doesn't fit (code review).
+  const rest = taken.filter((row) => row.id !== leave.id);
+  const totalUncovered = (leaves: typeof rest) =>
+    [...allocateCto(credits, leaves).uncovered.values()].reduce((sum, days) => sum + days, 0);
+  const added = totalUncovered([...rest, leave]) - totalUncovered(rest);
+  if (added > 0) throw failure(Math.max(0, Math.round((leave.days - added) * 2) / 2));
 }
 
 /** The day already has a credit, or a live claim (TASK-047): one per person per day worked. */

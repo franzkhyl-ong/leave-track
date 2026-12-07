@@ -2070,3 +2070,13 @@ own streamed CSV (3a). CTO leave itself is already in the decisions report.
 - **EPIC-5 is complete on four stacked branches, unmerged.** Merge 045 → 046 → 047 → 048 together
   after the presentation: merging pushes six migrations to production. Re-date the seed's credits
   before demoing CTO.
+- **Code review — one high, fixed.** Earn-before-use only asked whether the _new_ request was
+  covered. Because credits go to leave in date order, an earlier-dated request could take a credit
+  that a later one, already counted, relied on — two requests approved against one day of credit,
+  with the balance never going negative to show it. `assertCtoCovers` now compares the days nothing
+  covers across all of the person's CTO leave, with and without the new one, and refuses if any
+  leave loses cover. A DB test runs the reviewer's exact sequence (submit and approval), and putting
+  back the old check fails it. **Fixed (medium):** the request form said "You can still submit" for
+  CTO over the balance; CTO now says more than earned is refused. Confirmed: CTO leave decisions stay
+  in the decisions report (it doesn't filter by type); `/audit/cto` is HR-only through the `/audit`
+  rule. Gates after the fixes: 906 unit, 353 DB, 211 e2e.
