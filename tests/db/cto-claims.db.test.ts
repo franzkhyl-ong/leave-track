@@ -201,12 +201,48 @@ describe('deciding (AC2)', () => {
     const old = await claim(USER_IDS.liam, { workedOn: '2026-10-25' });
     await expect(
       decideCtoClaim(daniel, old.id, { decision: 'approve' }, sql, { today: '2027-01-26' }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/reject it instead/),
+    });
     await expect(
       decideCtoClaim(daniel, old.id, { decision: 'reject', reason: 'Too late' }, sql, {
         today: '2027-01-26',
       }),
     ).resolves.toMatchObject({ status: 'rejected' });
+  });
+});
+
+describe('one CTO credit per person per day worked (code review)', () => {
+  it('a day already credited can’t be claimed; two live claims for a day can’t exist', async () => {
+    await sql`
+      insert into cto_credits (user_id, days, worked_on, reason, granted_by)
+      values (${USER_IDS.liam}, 1, '2027-01-05', 'Granted', ${USER_IDS.daniel})`;
+    await expect(claim(USER_IDS.liam, { workedOn: '2027-01-05' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await claim(USER_IDS.liam, { workedOn: '2027-01-06' });
+    await expect(claim(USER_IDS.liam, { workedOn: '2027-01-06' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+  });
+
+  it('a cancelled or rejected claim frees the day', async () => {
+    const first = await claim(USER_IDS.hannah, { workedOn: '2027-01-07' });
+    await cancelCtoClaim(USER_IDS.hannah, first.id, sql);
+    await expect(claim(USER_IDS.hannah, { workedOn: '2027-01-07' })).resolves.toMatchObject({
+      status: 'pending',
+    });
+  });
+
+  it('approving is refused (409) if the day was granted meanwhile — nothing is credited twice', async () => {
+    const pending = await claim(USER_IDS.aisha, { workedOn: '2027-01-08' });
+    await sql`
+      insert into cto_credits (user_id, days, worked_on, reason, granted_by)
+      values (${USER_IDS.aisha}, 1, '2027-01-08', 'Granted meanwhile', ${USER_IDS.daniel})`;
+    await expect(decide(daniel, pending.id)).rejects.toMatchObject({ code: 'CONFLICT' });
+    const [row] = await sql`select status from cto_claims where id = ${pending.id}`;
+    expect(row?.status).toBe('pending');
   });
 });
 

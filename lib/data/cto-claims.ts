@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import { AppError } from '@/lib/api/errors';
-import { assertCreditableDay } from '@/lib/data/cto';
+import { assertCreditableDay, isSameDayCtoConflict, SAME_DAY_MESSAGE } from '@/lib/data/cto';
 import { assertApprover, type ApproverIdentity } from '@/lib/data/team';
 import { getDb } from '@/lib/db/client';
 import {
@@ -91,11 +91,18 @@ export async function submitCtoClaim(
 ): Promise<CtoClaim> {
   await assertCreditableDay(sql, input.workedOn, today);
   // Insert, then read back: a statement can't see rows its own WITH … INSERT added.
+  // A day already credited can't be claimed again (one credit per person per day worked).
+  const [credited] = await sql`
+    select 1 from cto_credits where user_id = ${userId} and worked_on = ${input.workedOn}`;
+  if (credited) throw new AppError('CONFLICT', SAME_DAY_MESSAGE);
   const [inserted] = await sql<{ id: string }[]>`
     insert into cto_claims (user_id, days, worked_on, reason)
     select u.id, ${input.days}, ${input.workedOn}, ${input.reason}
     from users u where u.id = ${userId} and u.deactivated_at is null
-    returning id`;
+    returning id`.catch((error: unknown) => {
+    if (isSameDayCtoConflict(error)) throw new AppError('CONFLICT', SAME_DAY_MESSAGE);
+    throw error;
+  });
   if (!inserted) {
     throw new AppError('FORBIDDEN', 'Your account isn’t set up in LeaveTrack yet. Contact HR.');
   }
@@ -208,7 +215,16 @@ export async function decideCtoClaim(
         where id = ${claim.id}`;
       return { claimId: claim.id, status: 'rejected', creditId: null };
     }
-    await assertCreditableDay(tx, claim.workedOn, today);
+    // Waited too long: its credit would already have expired. 409, so the approver rejects it.
+    await assertCreditableDay(tx, claim.workedOn, today).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === 'VALIDATION_ERROR') {
+        throw new AppError(
+          'CONFLICT',
+          'This claim’s day is now more than 3 months ago, so its credit would already have expired — reject it instead',
+        );
+      }
+      throw error;
+    });
     await tx`
       update cto_claims
       set status = 'approved', decided_by = ${approver.id}, decided_at = now()
@@ -217,7 +233,11 @@ export async function decideCtoClaim(
       insert into cto_credits (user_id, days, worked_on, reason, granted_by, claim_id)
       values (${claim.userId}, ${claim.days}, ${claim.workedOn}, ${claim.reason}, ${approver.id},
               ${claim.id})
-      returning id`;
+      returning id`.catch((error: unknown) => {
+      // The day was granted meanwhile: approving would credit the same work twice.
+      if (isSameDayCtoConflict(error)) throw new AppError('CONFLICT', SAME_DAY_MESSAGE);
+      throw error;
+    });
     return { claimId: claim.id, status: 'approved', creditId: credit.id };
   });
 }

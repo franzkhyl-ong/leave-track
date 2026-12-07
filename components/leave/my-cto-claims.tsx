@@ -91,7 +91,8 @@ export function MyCtoClaims({ claims, today, error = null }: MyCtoClaimsProps) {
     const result = await postCto<CtoClaimOutcome>(`/api/cto-claims/${claim.id}/cancel`, {});
     setCancelling(null);
     setNotice(result.ok ? `Claim for ${formatDate(claim.workedOn)} cancelled.` : result.error);
-    if (result.ok) router.refresh();
+    // Also on a refusal (it was decided meanwhile): show its real status (code review).
+    router.refresh();
   }
 
   return (

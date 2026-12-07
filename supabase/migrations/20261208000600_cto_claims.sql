@@ -98,3 +98,9 @@ alter table public.cto_credits
     references public.cto_claims (id) on delete restrict;
 create unique index cto_credits_claim_idx on public.cto_credits (claim_id) where claim_id is not null;
 grant insert (claim_id) on public.cto_credits to leavetrack_app;
+
+-- One CTO credit per person per day worked, whether granted or claimed (TASK-047 code review), and
+-- at most one live claim for a day — a second would mint a second credit for the same work.
+create unique index cto_credits_user_day_idx on public.cto_credits (user_id, worked_on);
+create unique index cto_claims_user_day_idx on public.cto_claims (user_id, worked_on)
+  where status in ('pending', 'approved');

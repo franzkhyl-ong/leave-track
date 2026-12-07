@@ -148,4 +148,27 @@ describe('CtoClaimQueue (the reviewer)', () => {
     expect(within(dialog).getByText('Add a reason so they know why')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('a failed reject keeps the dialog open, with the reason and the error (code review)', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: false,
+          error: { code: 'RATE_LIMITED', message: 'Too many — try again soon.' },
+        }),
+        { status: 429 },
+      ),
+    );
+    const user = userEvent.setup();
+    render(<CtoClaimQueue claims={[claim({ id: 'z' })]} />);
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reject Maya Santos’s CTO claim?' });
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Normal shift');
+    await user.click(within(dialog).getByRole('button', { name: 'Reject claim' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Too many — try again soon.',
+    );
+    expect(within(dialog).getByLabelText(/Reason/)).toHaveValue('Normal shift');
+    expect(refresh).toHaveBeenCalled();
+  });
 });

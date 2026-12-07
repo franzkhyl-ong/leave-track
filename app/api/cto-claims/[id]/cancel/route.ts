@@ -6,7 +6,7 @@ import { cancelCtoClaim } from '@/lib/data/cto-claims';
 import { claimApiRequest } from '@/lib/data/rate-limits';
 import { type CtoClaimOutcome } from '@/lib/types/domain';
 import { cancelSchema } from '@/lib/validation/cancel';
-import { requestIdSchema } from '@/lib/validation/decision';
+import { claimIdSchema } from '@/lib/validation/cto';
 
 /**
  * POST /api/cto-claims/:id/cancel — the claimant withdraws a pending CTO claim (TASK-047). Body:
@@ -16,7 +16,7 @@ import { requestIdSchema } from '@/lib/validation/decision';
 export const POST = withErrorHandling<{ id: string }>(async (request, { params }) => {
   const session = await requireApiSession();
   await claimApiRequest(session.user.id, 'cancel');
-  const claimId = requestIdSchema.parse((await params).id);
+  const claimId = claimIdSchema.parse((await params).id);
   cancelSchema.parse(await readJson(request, BODY_LIMITS.small));
   return ok<CtoClaimOutcome>(await cancelCtoClaim(session.user.id, claimId));
 });

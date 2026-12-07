@@ -35,13 +35,15 @@ export function CtoClaimQueue({
   const [rejecting, setRejecting] = useState<CtoClaim | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>();
+  const [sendError, setSendError] = useState<string | null>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
 
+  /** Sends a decision; resolves to whether it went through. */
   async function decide(
     claim: CtoClaim,
     body: { decision: 'approve' } | { decision: 'reject'; reason: string },
-  ) {
-    if (busy) return;
+  ): Promise<string | null> {
+    if (busy) return null;
     setBusy(claim.id);
     const result = await postCto<CtoClaimOutcome>(`/api/cto-claims/${claim.id}/decision`, body);
     setBusy(null);
@@ -53,7 +55,10 @@ export function CtoClaimQueue({
           : `Rejected ${who}.`
         : result.error,
     );
-    if (result.ok) router.refresh();
+    // Also on a refusal: the claim may have been decided, cancelled or moved meanwhile, and a
+    // stale card would keep offering the same buttons (code review).
+    router.refresh();
+    return result.ok ? null : result.error;
   }
 
   if (error) {
@@ -121,6 +126,7 @@ export function CtoClaimQueue({
                       onClick={() => {
                         setReason('');
                         setReasonError(undefined);
+                        setSendError(null);
                         setRejecting(claim);
                       }}
                     >
@@ -151,17 +157,21 @@ export function CtoClaimQueue({
         description="No CTO is credited. Your reason is shown to them."
         footer={
           <>
-            <Button variant="secondary" onClick={() => setRejecting(null)}>
+            <Button variant="secondary" disabled={busy !== null} onClick={() => setRejecting(null)}>
               Keep it
             </Button>
             <Button
               variant="danger"
+              isLoading={rejecting !== null && busy === rejecting.id}
               onClick={() => {
                 const text = reason.trim();
                 if (!text) return setReasonError('Add a reason so they know why');
                 const claim = rejecting!;
-                setRejecting(null);
-                void decide(claim, { decision: 'reject', reason: text });
+                // Close only once it went through, so a failed send keeps the typed reason.
+                void decide(claim, { decision: 'reject', reason: text }).then((failure) => {
+                  if (failure) setSendError(failure);
+                  else setRejecting(null);
+                });
               }}
             >
               Reject claim
@@ -169,6 +179,11 @@ export function CtoClaimQueue({
           </>
         }
       >
+        {sendError ? (
+          <Alert variant="error" className="mb-3">
+            {sendError}
+          </Alert>
+        ) : null}
         <FormField id="claim-reject-reason" label="Reason" required error={reasonError}>
           {(control) => (
             <Textarea

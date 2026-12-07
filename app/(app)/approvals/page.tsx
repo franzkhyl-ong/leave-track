@@ -74,7 +74,7 @@ export default async function ApprovalsPage({ searchParams }: ApprovalsPageProps
       {view === 'pending' &&
       !current.error &&
       (current.data ?? []).length === 0 &&
-      (claims.data ?? []).length > 0 ? null : (
+      ((claims.data ?? []).length > 0 || claims.error) ? null : (
         <ApprovalDecisions
           variant={view}
           requests={current.data ?? []}

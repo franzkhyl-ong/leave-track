@@ -133,6 +133,19 @@ export async function assertCreditableDay(
   }
 }
 
+/** The day already has a credit, or a live claim (TASK-047): one per person per day worked. */
+export function isSameDayCtoConflict(error: unknown): boolean {
+  const e = error as { code?: string; constraint_name?: string };
+  return (
+    e?.code === '23505' &&
+    (e.constraint_name === 'cto_credits_user_day_idx' ||
+      e.constraint_name === 'cto_claims_user_day_idx')
+  );
+}
+
+export const SAME_DAY_MESSAGE =
+  'That day already has CTO credited or claimed — one per person per day worked';
+
 /** Who is granting — always built from the session, never from request input. */
 export interface Granter {
   id: string;
@@ -184,7 +197,7 @@ export async function grantCtoCredit(
   assertGranter(granter);
   await assertCreditableDay(sql, input.workedOn, today);
 
-  const [row] = await sql<
+  const rows = await sql<
     { creditId: string; userId: string; name: string; workedOn: string; expiresOn: string }[]
   >`
     with target as (
@@ -202,7 +215,11 @@ export async function grantCtoCredit(
     )
     select credit.id as "creditId", credit.user_id as "userId", target.name,
       credit.worked_on::text as "workedOn", credit.expires_on::text as "expiresOn"
-    from credit join target on target.id = credit.user_id`;
+    from credit join target on target.id = credit.user_id`.catch((error: unknown) => {
+    if (isSameDayCtoConflict(error)) throw new AppError('CONFLICT', SAME_DAY_MESSAGE);
+    throw error;
+  });
+  const [row] = rows;
   if (!row) throw new AppError('FORBIDDEN', 'You can only credit CTO to people you review');
   return { ...row, days: input.days };
 }

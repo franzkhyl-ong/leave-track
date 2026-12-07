@@ -844,7 +844,9 @@ test.describe('crediting CTO (TASK-046)', () => {
     page,
   }) => {
     const reason = `Phone e2e cutover (${test.info().project.name}, try ${test.info().retry})`;
-    const worked = addDays(todayISO(), -2);
+    // One credit per person per day: each phone project and retry credits its own day.
+    const { project, retry } = test.info();
+    const worked = addDays(todayISO(), -(10 + (project.name === 'mobile-320' ? 20 : 0) + retry));
     await signInAs(page, 'manager');
     await open(page, '/approvals');
     await page.getByRole('button', { name: 'Credit CTO' }).tap();
@@ -903,7 +905,9 @@ test.describe('claiming CTO (TASK-047)', () => {
       Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
     );
     await expectNoAxeViolations(page);
-    await dialog.getByLabel(/Day worked/).fill(addDays(todayISO(), -3));
+    const { project, retry } = test.info();
+    const claimed = addDays(todayISO(), -(15 + (project.name === 'mobile-320' ? 20 : 0) + retry));
+    await dialog.getByLabel(/Day worked/).fill(claimed);
     await dialog.getByLabel(/Days to claim/).fill('0.5');
     await dialog.getByLabel(/What was the extra work/).fill(reason);
     await dialog.getByRole('button', { name: 'Send claim' }).tap();

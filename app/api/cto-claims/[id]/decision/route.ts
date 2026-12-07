@@ -6,7 +6,8 @@ import { decideCtoClaim } from '@/lib/data/cto-claims';
 import { claimApiRequest } from '@/lib/data/rate-limits';
 import { logger } from '@/lib/logger';
 import { type CtoClaimOutcome } from '@/lib/types/domain';
-import { decisionSchema, requestIdSchema } from '@/lib/validation/decision';
+import { claimIdSchema } from '@/lib/validation/cto';
+import { decisionSchema } from '@/lib/validation/decision';
 
 /**
  * POST /api/cto-claims/:id/decision — approve or reject a CTO claim (TASK-047). Body as a leave
@@ -18,7 +19,7 @@ import { decisionSchema, requestIdSchema } from '@/lib/validation/decision';
 export const POST = withErrorHandling<{ id: string }>(async (request, { params }) => {
   const session = await requireApiSession();
   await claimApiRequest(session.user.id, 'decide');
-  const claimId = requestIdSchema.parse((await params).id);
+  const claimId = claimIdSchema.parse((await params).id);
   const decision = decisionSchema.parse(await readJson(request, BODY_LIMITS.small));
   const outcome = await decideCtoClaim(
     { id: session.user.id, role: session.role },

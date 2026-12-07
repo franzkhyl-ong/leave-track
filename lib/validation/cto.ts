@@ -35,3 +35,6 @@ export type CtoGrantInput = z.output<typeof ctoGrantSchema>;
 export const ctoClaimSchema = ctoGrantSchema.omit({ userId: true });
 
 export type CtoClaimInput = z.output<typeof ctoClaimSchema>;
+
+/** A claim's id in a URL (TASK-047). */
+export const claimIdSchema = z.uuid({ error: 'Unknown CTO claim' });

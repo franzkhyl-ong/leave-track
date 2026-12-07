@@ -127,6 +127,15 @@ describe('what may be credited (AC2)', () => {
   });
 });
 
+describe('one CTO credit per person per day worked (TASK-047)', () => {
+  it('crediting the same person for the same day again is a 409', async () => {
+    await grant(daniel, USER_IDS.tomas, { workedOn: '2027-01-12' });
+    await expect(grant(daniel, USER_IDS.tomas, { workedOn: '2027-01-12' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+  });
+});
+
 describe('a permanent record (AC3)', () => {
   it('a credit is never edited or removed', async () => {
     const { creditId } = await grant(daniel, USER_IDS.hannah);

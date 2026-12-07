@@ -2033,3 +2033,18 @@ grant's, re-checked at approval so an already-expired credit can't be approved (
   a DB test. When only claims are waiting, the leave queue's "You're all caught up" is hidden.
 - Gates: 898 unit, 340 DB, 205 e2e — the whole flow on a phone: Maya claims, Daniel approves, the
   claim says Credited and the credit appears.
+- **Code review** (nothing critical or high; locking, finality and scope confirmed):
+  - **Fixed (medium): the same day could be credited twice** — a claim and a grant, or two claims.
+    New rule, enforced by the database: one CTO credit per person per day worked
+    (`cto_credits_user_day_idx`) and one live claim per day (`cto_claims_user_day_idx`); grants,
+    claims and approvals answer 409 ("already has CTO credited or claimed"). The e2e flows now use a
+    different day per phone project and retry.
+  - **Fixed (medium):** a claim that waited past its day's 3 months was 400 on approval and stuck in
+    the queue; it's now a 409 that says to reject it, and the queue refreshes after any decision
+    result, so a card decided or cancelled meanwhile doesn't linger.
+  - **Fixed:** a failed reject keeps the dialog open with the reason and the error; a refused cancel
+    refreshes to show the claim's real status; the leave empty state is hidden when the claims
+    failed to load; a claim's bad id says "Unknown CTO claim".
+  - **Backlog #72:** claim lists aren't paged; shared rate-limit buckets; a single HR admin (#26).
+    Claim decisions live in `cto_claims` and `cto_credits`, not `audit_log` (which needs a leave
+    request): TASK-048 shows them to HR.

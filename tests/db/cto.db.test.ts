@@ -73,8 +73,9 @@ describe('the ledger (AC3, AC5)', () => {
     for (const days of [0, 0.25, 0.7, 10.5]) {
       await expect(credit(USER_IDS.liam, days, '2027-01-10')).rejects.toThrow(/check/);
     }
-    for (const days of [0.5, 1, 1.5, 10]) {
-      await expect(credit(USER_IDS.liam, days, '2027-01-10')).resolves.toBeDefined();
+    // One credit per person per day worked (TASK-047), so each on its own day.
+    for (const [index, days] of [0.5, 1, 1.5, 10].entries()) {
+      await expect(credit(USER_IDS.liam, days, `2027-01-1${index}`)).resolves.toBeDefined();
     }
     await expect(credit(USER_IDS.liam, 1, '2027-01-10', '   ')).rejects.toThrow(/check/);
   });
