@@ -136,6 +136,27 @@ export interface TeamQueueResult {
   requests: TeamRequestView[];
 }
 
+/** One line of a request's own history (TASK-041): its audit log rows, oldest first. */
+export interface RequestHistoryEntry {
+  id: string;
+  action: AuditAction;
+  occurredAt: ISODateTime;
+  /** The role is the actor's role today, as in the audit report (backlog #34). */
+  actor: { id: string; name: string; role: Role };
+}
+
+/** One request as its own page shows it (TASK-041), with what the viewer may do there. */
+export interface RequestDetails {
+  request: LeaveRequestView;
+  history: RequestHistoryEntry[];
+  /** The viewer's own pending request (TASK-036). */
+  canCancel: boolean;
+  /** Pending, and in the viewer's approval queue — by the queues' own rule. */
+  canReview: boolean;
+  /** The requester's current manager is the viewer (not just someone who once decided it). */
+  isManager: boolean;
+}
+
 /** `data` of a 200 from POST /api/leave-requests/:id/decision (TASK-014, US-03). */
 export interface DecisionOutcome {
   requestId: string;

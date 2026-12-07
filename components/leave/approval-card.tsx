@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, UserX, X } from 'lucide-react';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { StatusBadge } from '@/components/leave/status-badge';
@@ -109,7 +110,17 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
           </p>
         ) : null}
 
-        <p className="mt-3 text-xs text-fg-muted">Submitted {formatDate(request.createdAt)}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3">
+          <p className="text-xs text-fg-muted">Submitted {formatDate(request.createdAt)}</p>
+          {/* The request's own page, with its history (TASK-041). */}
+          <Link
+            href={`/requests/${request.id}`}
+            aria-label={`Details of ${request.requester.name}’s request, ${formatDateRange(request.startDate, request.endDate)}`}
+            className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline"
+          >
+            Details
+          </Link>
+        </div>
 
         {shortfall !== null && request.balance != null ? (
           <Alert variant="warning" className="mt-4">

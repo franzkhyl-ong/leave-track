@@ -1,4 +1,5 @@
 import { FileSearch } from 'lucide-react';
+import Link from 'next/link';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
@@ -14,7 +15,8 @@ import {
 import { formatDateRange, formatDateTime } from '@/lib/utils/dates';
 import { formatNumber } from '@/lib/utils/format';
 
-const ACTION_VARIANT: Record<AuditAction, BadgeProps['variant']> = {
+/** Each audit action's badge — shared with a request's own history (TASK-041). */
+export const ACTION_VARIANT: Record<AuditAction, BadgeProps['variant']> = {
   submitted: 'info',
   approved: 'success',
   rejected: 'danger',
@@ -37,12 +39,16 @@ const columns: Column<AuditEntryView>[] = [
     key: 'request',
     header: 'Request',
     cell: (row) => (
-      <span className="inline-flex flex-wrap items-center justify-end gap-x-2 md:justify-start">
-        <LeaveTypeTag name={row.request.leaveType.name} />
+      // Opens the request and its whole history (TASK-041).
+      <Link
+        href={`/requests/${row.request.id}`}
+        className="inline-flex min-h-10 flex-wrap items-center justify-end gap-x-2 rounded-sm hover:underline md:justify-start"
+      >
+        <LeaveTypeTag name={row.request.leaveType.name} className="text-primary" />
         <span className="text-fg-muted">
           {formatDateRange(row.request.startDate, row.request.endDate)}
         </span>
-      </span>
+      </Link>
     ),
   },
   {

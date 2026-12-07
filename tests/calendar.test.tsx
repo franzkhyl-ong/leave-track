@@ -154,11 +154,12 @@ describe('LeaveCalendar', () => {
   });
 
   it('names each person’s status in words and an icon, never colour alone (AC4)', () => {
+    const maya = leave({ startDate: '2026-12-07', endDate: '2026-12-07' });
     render(
       <LeaveCalendar
         {...props}
         requests={[
-          leave({ startDate: '2026-12-07', endDate: '2026-12-07' }),
+          maya,
           leave({
             startDate: '2026-12-07',
             endDate: '2026-12-08',
@@ -184,7 +185,15 @@ describe('LeaveCalendar', () => {
       'href',
       '/approvals',
     );
-    expect(screen.queryByRole('link', { name: /Maya Santos/ })).not.toBeInTheDocument();
+    // Every entry opens its request (TASK-041): the grid entry, and the full-size list entry.
+    const links = screen.getAllByRole('link', { name: /^Maya Santos/ });
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const link of links) expect(link).toHaveAttribute('href', `/requests/${maya.id}`);
+    // The grid's small links are the one marked exception to the 40px target rule (24px).
+    expect(within(grid).getByRole('link', { name: /^Maya Santos/ })).toHaveAttribute(
+      'data-target',
+      'dense',
+    );
   });
 
   it('says AM or PM for a half day', () => {
@@ -275,24 +284,22 @@ describe('TeamCalendar views (TASK-039)', () => {
   const props = { month: '2026-12', today: '2026-12-07' } as const;
   const daniel = { id: USER_IDS.daniel, name: 'Daniel Okafor', email: 'daniel@example.com' };
 
-  it('Mine: the grid names the leave type, not you, and your pending leave links to Manage', () => {
+  it('Mine: the grid names the leave type, not you, and each entry opens its request', () => {
+    const sick = leave({
+      startDate: '2026-12-16',
+      endDate: '2026-12-16',
+      status: 'pending',
+      decidedBy: null,
+      decidedAt: null,
+      decider: null,
+      leaveType: { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracksBalance: true },
+    });
     render(
       <LeaveCalendar
         {...props}
         view="mine"
         selfId={USER_IDS.maya}
-        requests={[
-          leave({ startDate: '2026-12-15', endDate: '2026-12-15' }),
-          leave({
-            startDate: '2026-12-16',
-            endDate: '2026-12-16',
-            status: 'pending',
-            decidedBy: null,
-            decidedAt: null,
-            decider: null,
-            leaveType: { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracksBalance: true },
-          }),
-        ]}
+        requests={[leave({ startDate: '2026-12-15', endDate: '2026-12-15' }), sick]}
       />,
     );
     const grid = screen.getByRole('table', { name: 'Your leave, December 2026' });
@@ -300,8 +307,11 @@ describe('TeamCalendar views (TASK-039)', () => {
     expect(within(grid).getByText('Sick')).toBeInTheDocument();
     expect(within(grid).queryByText('Maya Santos')).not.toBeInTheDocument();
     expect(screen.getByText(/Pending — awaiting a decision/)).toBeInTheDocument();
-    const manage = screen.getAllByRole('link', { name: 'Manage your Sick request, 16 Dec 2026' });
-    expect(manage[0]).toHaveAttribute('href', '/requests?status=pending');
+    // Your pending leave opens its page, where Cancel is (TASK-041) — no separate Manage link.
+    for (const link of screen.getAllByRole('link', { name: /^Sick/ })) {
+      expect(link).toHaveAttribute('href', `/requests/${sick.id}`);
+    }
+    expect(screen.queryByRole('link', { name: /^Manage/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Review/ })).not.toBeInTheDocument();
   });
 
@@ -331,10 +341,9 @@ describe('TeamCalendar views (TASK-039)', () => {
       screen.getAllByRole('link', { name: 'Review Maya Santos’s request' }).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: /Review Daniel/ })).not.toBeInTheDocument();
-    // His own pending leave is decided by his manager; he can cancel it from My requests.
-    expect(
-      screen.getAllByRole('link', { name: /^Manage your Vacation request/ }).length,
-    ).toBeGreaterThan(0);
+    // His own pending leave opens its page, where he can cancel it (TASK-041).
+    expect(screen.getAllByRole('link', { name: /^You/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: /^Manage/ })).not.toBeInTheDocument();
   });
 
   it('People you review (TASK-040): names, "You", Review on others’ pending — with its own words', () => {

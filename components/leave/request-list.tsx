@@ -1,4 +1,5 @@
 import { CalendarPlus, ListChecks } from 'lucide-react';
+import Link from 'next/link';
 import { type ReactNode } from 'react';
 import { CancelRequest } from '@/components/leave/cancel-request';
 import { LeaveTypeTag } from '@/components/leave/leave-type-tag';
@@ -17,7 +18,16 @@ const columns: Column<LeaveRequestView>[] = [
     key: 'type',
     header: 'Type',
     primary: true,
-    cell: (row) => <LeaveTypeTag name={row.leaveType.name} className="font-medium" />,
+    // Opens the request (TASK-041); the name says which one — every row has a type.
+    cell: (row) => (
+      <Link
+        href={`/requests/${row.id}`}
+        aria-label={`${row.leaveType.name} request, ${formatDateRange(row.startDate, row.endDate)}`}
+        className="inline-flex min-h-10 items-center rounded-sm hover:underline"
+      >
+        <LeaveTypeTag name={row.leaveType.name} className="font-medium text-primary" />
+      </Link>
+    ),
   },
   {
     key: 'dates',

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { USER_IDS } from '@/lib/mock/fixtures';
+import { REQUEST_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { E2E_OUTAGE_URL } from './config';
 import {
   expectHydrated,
@@ -59,6 +59,22 @@ const VIEWS: View[] = [
     },
   },
   { name: 'new request', role: 'employee', path: '/requests/new' },
+  // TASK-041: your own pending request (with Cancel), and a manager's view of a decided one.
+  {
+    name: 'a request — your own, pending',
+    role: 'employee',
+    path: `/requests/${REQUEST_IDS.mayaPendingVacation}`,
+  },
+  {
+    name: 'a request — a report’s, rejected (manager)',
+    role: 'manager',
+    path: `/requests/${REQUEST_IDS.mayaRejectedUnpaid}`,
+  },
+  {
+    name: 'a request you can’t open',
+    role: 'employee',
+    path: `/requests/${REQUEST_IDS.liamPendingVacation}`,
+  },
   { name: 'balance', role: 'employee', path: '/balance' },
   { name: 'forbidden (an employee on the audit page)', role: 'employee', path: '/audit' },
   { name: 'manager home', role: 'manager', path: '/dashboard' },

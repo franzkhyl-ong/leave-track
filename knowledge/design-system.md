@@ -144,7 +144,11 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
 - Touch targets ≥ 40px below `lg` — the touch layout (top bar, drawer, bottom nav), tablets
   included: `SegmentedNav` tabs and the account block's Sign out are 40px there (32px from `lg`,
   where the pointer layout starts); text links that stand alone (card actions, the logo) get
-  `min-h-10`.
+  `min-h-10`. The one exception is the calendar grid's entries: links of at least 24px
+  (`min-h-6`, `data-target="dense"`, WCAG 2.5.8), because the list under the grid has a full-size
+  link to every request (TASK-041).
+- A request is opened by its own name: the calendar entry, My requests' type, the audit report's
+  request cell (`text-primary`, underline on hover), or an approval card's "Details" (TASK-041).
 - Grids: balance cards 1 → 2 (`sm`) → 3 (`lg`); HR stat tiles 2 → 4 (`lg`).
 
 ## Iconography

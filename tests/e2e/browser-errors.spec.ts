@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { REQUEST_IDS } from '@/lib/mock/fixtures';
 import { PAGE_WEIGHT_BUDGET } from './config';
 import { signInAs } from './support';
 
@@ -101,11 +102,14 @@ test.describe('browser errors reach our endpoint (TASK-032)', () => {
 });
 
 test.describe('page weight (TASK-032 AC2)', () => {
-  for (const path of ['/login', '/dashboard', '/calendar'] as const) {
+  for (const path of ['/login', '/dashboard', '/calendar', '/requests/[id]'] as const) {
     test(`${path} stays within its script budget`, async ({ page }) => {
-      if (path === '/dashboard') await signInAs(page, 'employee');
+      if (path === '/dashboard' || path === '/requests/[id]') await signInAs(page, 'employee');
       if (path === '/calendar') await signInAs(page, 'manager');
-      await page.goto(path);
+      // Your own pending request: the page with the most script (Cancel and its dialog).
+      await page.goto(
+        path === '/requests/[id]' ? `/requests/${REQUEST_IDS.mayaPendingVacation}` : path,
+      );
       await page.waitForLoadState('networkidle');
       const bytes = await scriptBytes(page);
       expect(bytes).toBeLessThanOrEqual(PAGE_WEIGHT_BUDGET[path]);

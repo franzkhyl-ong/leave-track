@@ -40,7 +40,11 @@ export async function expectNoHorizontalScroll(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
-/** Every rendered control is at least 40×40px — except links inside running text. */
+/**
+ * Every rendered control is at least 40×40px — except links inside running text, and the calendar
+ * grid's entries (`data-target="dense"`, TASK-041): those are held to WCAG 2.5.8's 24×24, because
+ * the full-size list under the grid links to every one of them.
+ */
 export async function expectTouchTargets(page: Page) {
   const { small, inMain } = await page.evaluate(() => {
     const controls = [
@@ -64,9 +68,10 @@ export async function expectTouchTargets(page: Page) {
             control: `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? el.id).trim().slice(0, 30)}"`,
             width: Math.round(box.width),
             height: Math.round(box.height),
+            min: el.dataset.target === 'dense' ? 24 : 40,
           };
         })
-        .filter((target) => target.width < 40 || target.height < 40),
+        .filter((target) => target.width < target.min || target.height < target.min),
     };
   });
   // Guard against a vacuous pass: the page's own controls were measured.
