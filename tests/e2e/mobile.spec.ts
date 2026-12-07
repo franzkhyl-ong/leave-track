@@ -424,7 +424,13 @@ test.describe('Content-Security-Policy (TASK-029)', () => {
     await signInAs(page, 'manager');
     await open(page, '/approvals');
     await expectHydrated(page);
-    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    // A leave request's card, not the seeded CTO claim's (TASK-047).
+    await page
+      .locator('article')
+      .filter({ hasNotText: 'CTO claim' })
+      .getByRole('button', { name: 'Reject' })
+      .first()
+      .tap();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
     await page.keyboard.press('Escape');
@@ -489,7 +495,13 @@ test.describe('UI polish (TASK-026)', () => {
   test('a manager rejecting starts typing the reason straight away (#32)', async ({ page }) => {
     await signInAs(page, 'manager');
     await open(page, '/approvals');
-    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    // A leave request's card, not the seeded CTO claim's (TASK-047).
+    await page
+      .locator('article')
+      .filter({ hasNotText: 'CTO claim' })
+      .getByRole('button', { name: 'Reject' })
+      .first()
+      .tap();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
     await page.keyboard.press('Escape');

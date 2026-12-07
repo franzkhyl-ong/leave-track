@@ -2080,3 +2080,11 @@ own streamed CSV (3a). CTO leave itself is already in the decisions report.
   CTO over the balance; CTO now says more than earned is refused. Confirmed: CTO leave decisions stay
   in the decisions report (it doesn't filter by type); `/audit/cto` is HR-only through the `/audit`
   rule. Gates after the fixes: 906 unit, 353 DB, 211 e2e.
+- **Final check before the summary (a second opinion):** two ACs written as "Done" weren't fully
+  met. TASK-048 AC4 promised the tablet/desktop sweep covers the Credit CTO dialog and a claim
+  card — the global setup now seeds a pending claim, and the sweep opens the dialog read-only (two
+  older tests that pressed the first "Reject" now pick a leave card). TASK-047 AC4 ("same tabs and
+  counts") is **partial**: decided claims aren't on the Decided tab (#73); TASK-046 AC3 stays
+  partial (#71). The CSV says so. HANDOFF has the merge plan: one PR from TASK-048's branch.
+  Preview deployments can't reach the real database (`DATABASE_URL` is production-only, runbook
+  step 7). Final gates on TASK-048: 906 unit, 353 DB, 215 e2e.

@@ -58,6 +58,11 @@ export default async function globalSetup() {
       insert into cto_credits (user_id, days, worked_on, reason, granted_by)
       values (${USER_IDS.maya}, 1, ${addDays(todayISO(), -7)}, 'Weekend release (e2e)',
               ${USER_IDS.daniel})`;
+    // A pending CTO claim on Daniel's team, so the tablet and desktop sweep renders a claim card
+    // on Approvals (TASK-047, TASK-048 AC4).
+    await sql`
+      insert into cto_claims (user_id, days, worked_on, reason)
+      values (${USER_IDS.liam}, 1, ${addDays(todayISO(), -20)}, 'Weekend migration (e2e)')`;
   } finally {
     await sql.end({ timeout: 5 });
   }
