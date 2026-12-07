@@ -15,7 +15,14 @@ interface AuditFiltersProps {
   values: AuditFilterValues;
 }
 
-/** Plain GET form — filters live in the URL so reports are shareable and work without JS. */
+/** The date note under the row, shared by From and To (TASK-038's Philippine days). */
+const DATES_NOTE_ID = 'audit-dates-note';
+
+/**
+ * Plain GET form — filters live in the URL so reports are shareable and work without JS. The date
+ * note sits under the whole row rather than under each date, so every control lines up on desktop;
+ * both dates still point to it for screen readers.
+ */
 export function AuditFilters({ employees, values }: AuditFiltersProps) {
   const hasFilters = Boolean(values.userId || values.from || values.to);
   return (
@@ -38,12 +45,21 @@ export function AuditFilters({ employees, values }: AuditFiltersProps) {
           </Select>
         )}
       </FormField>
-      <FormField id="audit-from" label="From" hint="Philippine time; this day is included">
+      <FormField id="audit-from" label="From" describedBy={DATES_NOTE_ID}>
         {(control) => <DateField {...control} name="from" defaultValue={values.from ?? ''} />}
       </FormField>
-      <FormField id="audit-to" label="To" hint="Philippine time; this day is included">
+      <FormField id="audit-to" label="To" describedBy={DATES_NOTE_ID}>
         {(control) => <DateField {...control} name="to" defaultValue={values.to ?? ''} />}
       </FormField>
+      {/* Right after the dates on phones (and for screen readers); under the whole row on desktop.
+          `-mt-2` pulls it 8px into the form's `gap-4`, so it sits with the dates — change both
+          together. */}
+      <p
+        id={DATES_NOTE_ID}
+        className="-mt-2 text-sm text-fg-muted sm:col-span-2 xl:order-last xl:col-span-4 xl:mt-0"
+      >
+        Dates are Philippine time, and both the From and To days are included.
+      </p>
       <div className="flex gap-2 sm:col-span-2 xl:col-span-1">
         <Button
           type="submit"
