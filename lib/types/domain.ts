@@ -153,6 +153,8 @@ export interface RequestDetails {
   canCancel: boolean;
   /** Pending, and in the viewer's approval queue — by the queues' own rule. */
   canReview: boolean;
+  /** The requester's current manager is the viewer (not just someone who once decided it). */
+  isManager: boolean;
 }
 
 /** `data` of a 200 from POST /api/leave-requests/:id/decision (TASK-014, US-03). */

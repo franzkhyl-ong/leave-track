@@ -23,6 +23,7 @@ interface HistoryJson {
 
 interface DetailsRow extends RequestViewRow {
   canCancel: boolean;
+  isManager: boolean;
   canReview: boolean;
   history: HistoryJson[];
 }
@@ -35,7 +36,10 @@ export async function getRequestDetails(
   const [row] = await sql<DetailsRow[]>`
     with me as (
       -- The role from users, never from the request (ADR-E003); a leaver is no HR admin.
-      select coalesce(bool_or(role = 'hr_admin' and deactivated_at is null), false) as hr
+      -- Each queue follows the role, as in lib/data/team.ts (code review).
+      select
+        coalesce(bool_or(role = 'hr_admin' and deactivated_at is null), false) as hr,
+        coalesce(bool_or(role = 'manager' and deactivated_at is null), false) as manager
       from users where id = ${viewerId}
     )
     select
@@ -45,9 +49,10 @@ export async function getRequestDetails(
       -- yourself. Deciding still goes through Approvals and its locked scope.
       -- coalesce: with no manager, manager_id = me is null, not false.
       coalesce(v.status = 'pending' and (
-        ru.manager_id = ${viewerId}
+        ((select manager from me) and ru.manager_id = ${viewerId})
         or ((select hr from me) and ru.manager_id is null and v."userId" <> ${viewerId})
       ), false) as "canReview",
+      coalesce(ru.manager_id = ${viewerId}, false) as "isManager",
       coalesce(
         (select json_agg(json_build_object(
             'id', a.id,
@@ -75,11 +80,12 @@ export async function getRequestDetails(
     ) v
     join users ru on ru.id = v."userId"`;
   if (!row) return null;
-  const { canCancel, canReview, history, ...view } = row;
+  const { canCancel, canReview, isManager, history, ...view } = row;
   return {
     request: toRequestView(view),
     canCancel,
     canReview,
+    isManager,
     history: history.map((entry) => ({
       id: entry.id,
       action: entry.action,

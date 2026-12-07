@@ -43,15 +43,18 @@ export default async function RequestPage({ params }: RequestPageProps) {
   if (!details.data) notFound();
   const { request } = details.data;
   const own = request.requester.id === user.id;
-  // Where this request lives for you: your list, HR's history of the person, a manager's calendar.
+  // Where this request lives for you: your list, HR's history of the person, your team's calendar
+  // — or, for a decider who no longer manages them, the decisions you made (code review).
   const back = own
     ? { href: '/requests', label: 'My requests' }
     : role === 'hr_admin'
       ? { href: `/audit?userId=${request.requester.id}`, label: 'Their audit history' }
-      : {
-          href: `/calendar?view=team&month=${request.startDate.slice(0, 7)}`,
-          label: 'Team calendar',
-        };
+      : details.data.isManager
+        ? {
+            href: `/calendar?view=team&month=${request.startDate.slice(0, 7)}`,
+            label: 'Team calendar',
+          }
+        : { href: '/approvals?view=decided', label: 'Your decisions' };
 
   return (
     <>

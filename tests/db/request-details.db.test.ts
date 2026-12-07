@@ -21,6 +21,8 @@ const LEAVER = '00000000-0000-4000-8000-000000000099';
 const MOVER = '00000000-0000-4000-8000-000000000098';
 const SECOND_HR = '00000000-0000-4000-8000-000000000097';
 const FORMER_HR = '00000000-0000-4000-8000-000000000096';
+const HR_REPORT = '00000000-0000-4000-8000-000000000095';
+const EMPLOYEE_REPORT = '00000000-0000-4000-8000-000000000094';
 const UNKNOWN = '00000000-0000-4000-8000-0000000004ff';
 
 async function leave(
@@ -53,7 +55,10 @@ beforeAll(async () => {
       (${LEAVER}, 'Lena Left', 'lena.left@example.com', 'employee', ${USER_IDS.daniel}, now()),
       (${MOVER}, 'Mo Ver', 'mo.ver@example.com', 'employee', ${USER_IDS.daniel}, null),
       (${SECOND_HR}, 'Hana Second', 'hana.second@example.com', 'hr_admin', null, null),
-      (${FORMER_HR}, 'Fern Former', 'fern.former@example.com', 'hr_admin', null, now())`;
+      (${FORMER_HR}, 'Fern Former', 'fern.former@example.com', 'hr_admin', null, now()),
+      -- Reporting to someone whose role has no manager's queue (code review).
+      (${HR_REPORT}, 'Hal Report', 'hal.report@example.com', 'employee', ${USER_IDS.priya}, null),
+      (${EMPLOYEE_REPORT}, 'Eve Report', 'eve.report@example.com', 'employee', ${USER_IDS.liam}, null)`;
   await leave('mayaDeleted', USER_IDS.maya, 'pending', { deleted: true });
   await leave('leaverPending', LEAVER, 'pending');
   await leave('moverApproved', MOVER, 'approved');
@@ -61,6 +66,8 @@ beforeAll(async () => {
   await sql`update users set manager_id = ${USER_IDS.sofia} where id = ${MOVER}`;
   await leave('danielPending', USER_IDS.daniel, 'pending');
   await leave('priyaPending', USER_IDS.priya, 'pending');
+  await leave('halPending', HR_REPORT, 'pending');
+  await leave('evePending', EMPLOYEE_REPORT, 'pending');
 });
 
 afterAll(async () => {
@@ -143,6 +150,30 @@ describe('getRequestDetails — what the viewer may do (AC3)', () => {
       canCancel: false,
       canReview: false,
     });
+  });
+
+  it('review follows the queues’ roles: no Review where Approvals wouldn’t list it', async () => {
+    // HR's queue is people with no manager; an employee has no queue — even as a manager_id.
+    expect(await flags(USER_IDS.priya, ids.halPending!)).toEqual({
+      canCancel: false,
+      canReview: false,
+    });
+    expect(await flags(USER_IDS.liam, ids.evePending!)).toEqual({
+      canCancel: false,
+      canReview: false,
+    });
+  });
+
+  it('isManager: the current manager, not someone who once decided it', async () => {
+    expect((await getRequestDetails(USER_IDS.sofia, ids.moverApproved!, sql))?.isManager).toBe(
+      true,
+    );
+    expect((await getRequestDetails(USER_IDS.daniel, ids.moverApproved!, sql))?.isManager).toBe(
+      false,
+    );
+    expect((await getRequestDetails(USER_IDS.priya, ids.priyaPending!, sql))?.isManager).toBe(
+      false,
+    );
   });
 
   it('a decided request offers nothing, even to its requester and manager', async () => {

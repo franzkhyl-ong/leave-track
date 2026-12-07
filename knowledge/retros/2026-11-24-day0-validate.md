@@ -1776,3 +1776,20 @@ The training's cycle says Validate runs "the checklist, the tests, the gate" wit
 From TASK-041, `/validate` ends with a 3–5 step "Try it yourself" checklist for the owner on the
 live site, each step tied to an AC and at least one a negative case; what the owner finds goes back
 through `/evaluate`.
+
+## TASK-041 code review (2026-12-07)
+
+Nothing critical, high or medium (the reviewer's shell worked: diff and code read). Confirmed: the
+scope lives in the WHERE from the session; deleted excluded; the history shows nothing the viewer
+couldn't see; the requester's email never reaches the browser (the page is a Server Component and
+the only client part gets an id and a summary); `/requests/new` wins over `[id]`; the 200 "not
+found" reveals nothing.
+
+- **Fixed:** "Review in Approvals" now follows the queues' roles, as `lib/data/team.ts` does — the
+  `manager_id = me` branch only for a current manager, so an HR admin or an employee set as someone's
+  manager isn't sent to a queue that won't list the request (two DB tests, two mutations caught).
+- **Fixed:** a decider who no longer manages the person got a back link to a team calendar that no
+  longer shows them; the page now knows whether you are the _current_ manager (`isManager`) and
+  sends a former one to "Your decisions" (`/approvals?view=decided`).
+- **Kept:** a multi-day request has one small link per grid day plus the list's — the grid is a
+  calendar, and the list is the full-size equivalent.

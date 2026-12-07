@@ -56,6 +56,7 @@ const details = (fields: Partial<Details> = {}): Details => ({
   ],
   canCancel: false,
   canReview: false,
+  isManager: false,
   ...fields,
 });
 
