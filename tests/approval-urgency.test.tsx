@@ -181,3 +181,64 @@ describe('AttentionLines — the manager dashboard tile (TASK-043 AC1)', () => {
     expect(link).toHaveTextContent(/2 waiting 3\+ days/);
   });
 });
+
+describe('ApprovalCard layout (owner’s review of the queue)', () => {
+  it('a pending card shows no "Pending" pill — the tab says so — but a decided one keeps its status', () => {
+    const { unmount } = render(<ApprovalCard request={request()} />);
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument();
+    unmount();
+    render(
+      <ApprovalCard
+        request={request({
+          status: 'approved',
+          decidedBy: USER_IDS.daniel,
+          decidedAt: '2026-11-19T02:00:00Z',
+          decider: { id: USER_IDS.daniel, name: 'Daniel Okafor' },
+        })}
+      />,
+    );
+    expect(screen.getByText('Approved', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('one order: reason, then notices, then the footer with Submitted, Details and the actions', () => {
+    render(
+      <ApprovalCard
+        request={request({
+          balance: 0.25,
+          days: 1,
+          overlaps: [
+            {
+              requestId: 'o1',
+              userId: USER_IDS.liam,
+              name: 'Liam Chen',
+              isYou: false,
+              status: 'pending',
+              startDate: '2026-12-21',
+              endDate: '2026-12-21',
+            },
+          ],
+        })}
+        onApprove={async () => ({ ok: true })}
+        onReject={async () => ({ ok: true })}
+      />,
+    );
+    const text = screen.getByRole('article').textContent ?? '';
+    const order = [
+      'Family holiday',
+      'Also off:',
+      'Short by 0.75 days',
+      'Submitted',
+      'Details',
+      'Reject',
+      'Approve',
+    ];
+    const positions = order.map((part) => text.indexOf(part));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(
+      screen.getByText(
+        'Short by 0.75 days: balance 0.25 days, request 1 day. Approving takes it negative.',
+      ),
+    ).toBeInTheDocument();
+  });
+});

@@ -263,7 +263,7 @@ describe('ApprovalCard balance shortfall', () => {
   it('warns before approving more than the balance', () => {
     render(<ApprovalCard request={request({ days: 5, balance: 3 })} {...handlers} />);
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Approving leaves Maya Patel 2 days short (balance 3 days, request 5 days). The balance will go negative.',
+      'Short by 2 days: balance 3 days, request 5 days. Approving takes it negative.',
     );
   });
 

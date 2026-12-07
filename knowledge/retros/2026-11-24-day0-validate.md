@@ -1925,3 +1925,22 @@ the last-day case are right; "in 14 days" passes contrast.
 - **Fixed:** the next-leave section has a visually hidden heading, like its sibling sections.
 - **Kept:** the `download` attribute (the server's `Content-Disposition: attachment` decides
   either way); half days stay a note in the event and the countdown says "back on" the next day.
+
+## Fix: approval card layout (2026-12-07)
+
+The owner found the Approvals cards mismatched on desktop: in a two-column grid, cards with and
+without notices had different heights, and TASK-043's equal-height fix left empty gaps and a
+"Submitted / Details" line at a different height in each card. Another assistant's suggestions
+were reviewed and taken with one wording change: the queue is one column (`max-w-3xl` — a queue is
+worked through in order); every card follows one order — header, reason, notices (coverage,
+shortfall, decision, error) together, then a footer with "Submitted · Details" and the actions;
+the redundant "Pending" pill is hidden on the Pending tab (kept on Decided); the shortfall reads
+"Short by 1 day: balance 3 days, request 4 days. Approving takes it negative." Checked: unit tests
+for the order and the pill, the full e2e suite, and an audit at 320/375/768/1440 light and dark
+(axe, no sideways scroll, 40 px targets, every card in one column).
+
+- **Code review** (nothing critical, high or medium): each notice is now built once and the stack
+  shows only if any exists, so the two can't drift; the Details link moved out of a `<p>`, so the
+  e2e touch-target check measures it again (it was exempt as running text); a comment records that
+  the tab (`aria-current`) and the list's heading convey "pending" now the pill is hidden. Kept:
+  the skeleton's small height shift; the error alert stays `role=alert`.
