@@ -34,7 +34,7 @@ export function ApprovalQueue({
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 xl:grid-cols-2" aria-busy="true">
+      <div className="flex max-w-3xl flex-col gap-4" aria-busy="true">
         {Array.from({ length: 4 }, (_, index) => (
           <Card key={index} className="flex flex-col gap-3 p-5">
             <div className="flex items-center gap-3">
@@ -66,7 +66,9 @@ export function ApprovalQueue({
   }
 
   return (
-    <ul className="grid gap-4 xl:grid-cols-2">
+    // One column: a queue is worked through in order, and cards of different heights never sit
+    // side by side (owner's review).
+    <ul className="flex max-w-3xl flex-col gap-4">
       {requests.map((request) => (
         <li key={request.id}>
           <ApprovalCard request={request} onApprove={onApprove} onReject={onReject} />
