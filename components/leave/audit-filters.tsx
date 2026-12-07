@@ -51,7 +51,9 @@ export function AuditFilters({ employees, values }: AuditFiltersProps) {
       <FormField id="audit-to" label="To" describedBy={DATES_NOTE_ID}>
         {(control) => <DateField {...control} name="to" defaultValue={values.to ?? ''} />}
       </FormField>
-      {/* Right after the dates on phones (and for screen readers); under the whole row on desktop. */}
+      {/* Right after the dates on phones (and for screen readers); under the whole row on desktop.
+          `-mt-2` pulls it 8px into the form's `gap-4`, so it sits with the dates — change both
+          together. */}
       <p
         id={DATES_NOTE_ID}
         className="-mt-2 text-sm text-fg-muted sm:col-span-2 xl:order-last xl:col-span-4 xl:mt-0"
