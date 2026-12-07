@@ -1,8 +1,17 @@
-import { ArrowRight, Ban, Check, Send, UserX, X, type LucideIcon } from 'lucide-react';
+import {
+  ArrowRight,
+  Ban,
+  CalendarPlus,
+  Check,
+  Send,
+  UserX,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { CancelRequest } from '@/components/leave/cancel-request';
 import { StatusBadge } from '@/components/leave/status-badge';
 import { Badge } from '@/components/ui/badge';
-import { ButtonLink } from '@/components/ui/button';
+import { ButtonLink, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   AUDIT_ACTION_LABELS,
@@ -70,6 +79,7 @@ function Outcome({ request, own }: { request: LeaveRequestView; own: boolean }) 
 
 export function RequestDetails({ details, viewerId }: RequestDetailsProps) {
   const { request, history, canCancel, canReview } = details;
+  const approved = request.status === 'approved';
   const own = request.requester.id === viewerId;
   const half = halfDays(request);
   return (
@@ -117,8 +127,21 @@ export function RequestDetails({ details, viewerId }: RequestDetailsProps) {
             </dd>
           </div>
         </dl>
-        {canCancel || canReview ? (
+        {canCancel || canReview || approved ? (
           <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-4">
+            {approved ? (
+              // A plain download link, not next/link: nothing should prefetch the file (TASK-044).
+              <a
+                href={`/api/leave-requests/${request.id}/calendar`}
+                download
+                // The name starts with the visible words, for voice control (WCAG 2.5.3).
+                aria-label={`Add to calendar: ${request.leaveType.name} leave, ${formatDateRange(request.startDate, request.endDate)}`}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                <CalendarPlus aria-hidden />
+                Add to calendar
+              </a>
+            ) : null}
             {canCancel ? (
               <CancelRequest requestId={request.id} summary={requestSummary(request)} />
             ) : null}

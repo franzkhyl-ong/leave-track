@@ -173,6 +173,40 @@ describe('RequestDetails (AC1, AC3)', () => {
     ]);
   });
 
+  it('an approved request offers "Add to calendar" — a plain download, named for what it adds (TASK-044)', () => {
+    render(
+      <RequestDetails
+        details={details({
+          request: request({
+            status: 'approved',
+            decidedBy: daniel.id,
+            decider: daniel,
+            decidedAt: '2026-11-19T02:00:00.000Z',
+          }),
+        })}
+        viewerId={USER_IDS.maya}
+      />,
+    );
+    const link = screen.getByRole('link', {
+      name: 'Add to calendar: Vacation leave, 21 Dec – 24 Dec 2026',
+    });
+    expect(link).toHaveAttribute('href', `/api/leave-requests/${ID}/calendar`);
+    expect(link).toHaveAttribute('download');
+  });
+
+  it('pending, rejected and cancelled requests offer no calendar file', () => {
+    for (const status of ['pending', 'rejected', 'cancelled'] as const) {
+      const { unmount } = render(
+        <RequestDetails
+          details={details({ request: request({ status }) })}
+          viewerId={USER_IDS.maya}
+        />,
+      );
+      expect(screen.queryByRole('link', { name: /^Add to calendar/ })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('half days are said in words', () => {
     render(
       <RequestDetails

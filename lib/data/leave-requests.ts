@@ -6,13 +6,15 @@ import {
   type Approver,
   type BalanceWarning,
   type CancelOutcome,
+  type ISODate,
   type LeaveRequestView,
   type LeaveStatus,
+  type NextLeave,
   type SubmitLeaveRequestResult,
   type SubmittedLeaveRequest,
 } from '@/lib/types/domain';
 import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
-import { formatDateRange } from '@/lib/utils/dates';
+import { formatDateRange, todayISO } from '@/lib/utils/dates';
 import { type LeaveRequestInput } from '@/lib/validation/leave-request';
 import { MY_REQUESTS_PAGE_SIZE, toPage, type Cursor } from '@/lib/validation/pagination';
 
@@ -288,4 +290,30 @@ export async function cancelLeaveRequest(
 
   if (changed) logger.info({ requestId, userId }, 'leave_request.cancelled');
   return outcome;
+}
+
+/**
+ * Your next approved leave (TASK-044): the earliest that hasn't ended by Manila's `today`, with
+ * the days until it starts and ends. Only your own, approved and not deleted — pending may still be
+ * rejected. Manila's today is passed in, so tests pin it.
+ */
+export async function getMyNextLeave(
+  userId: string,
+  sql: postgres.Sql = getDb(),
+  { today = todayISO() }: { today?: ISODate } = {},
+): Promise<NextLeave | null> {
+  const [row] = await sql<(RequestViewRow & { startsInDays: number; endsInDays: number })[]>`
+    select v.*,
+      (v."startDate"::date - ${today}::date) as "startsInDays",
+      (v."endDate"::date - ${today}::date) as "endsInDays"
+    from (${selectRequestViews(sql)}
+      where r.user_id = ${userId}
+        and r.status = 'approved'
+        and not r.is_deleted
+        and r.end_date >= ${today}::date) v
+    order by v."startDate", v.id
+    limit 1`;
+  if (!row) return null;
+  const { startsInDays, endsInDays, ...view } = row;
+  return { request: toRequestView(view), startsInDays, endsInDays };
 }

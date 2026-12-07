@@ -356,6 +356,7 @@ export const leaveRequests: LeaveRequest[] = [
 /** Fixture requests that tests open by id (TASK-041). The ids are request(n)'s. */
 export const REQUEST_IDS = {
   mayaPendingVacation: id(4, 1),
+  mayaApprovedSick: id(4, 2),
   mayaRejectedUnpaid: id(4, 4),
   liamPendingVacation: id(4, 5),
 } as const;
