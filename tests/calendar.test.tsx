@@ -258,7 +258,11 @@ describe('LeaveCalendar', () => {
       />,
     );
     const days = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(days).toEqual(['Leave this month', 'Monday 21 December', 'Tuesday 22 December']);
+    expect(days).toEqual([
+      'Leave requests this month',
+      'Monday 21 December',
+      'Tuesday 22 December',
+    ]);
   });
 });
 

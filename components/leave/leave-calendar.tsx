@@ -133,7 +133,7 @@ export function LeaveCalendar({
       <Legend />
       <div className="hidden md:block">
         <MonthGrid month={month} weeks={weeks} viewer={viewer} />
-        <h3 className="mt-8 mb-3 text-base font-semibold text-fg">Leave this month</h3>
+        <h3 className="mt-8 mb-3 text-base font-semibold text-fg">Leave requests this month</h3>
         <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
           {inMonth.map((request) => (
             <li key={request.id} className="px-4 py-3">
