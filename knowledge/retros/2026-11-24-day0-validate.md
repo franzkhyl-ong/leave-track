@@ -1651,3 +1651,18 @@ dashboard's "Out this week" opens the team tab. Not in the BRD/PRD; traced to BR
   leave type with Manage.
 - Graph: the new symbols stay in the calendar, team and nav communities; the proxy is reached only
   through ROUTE_ROLES (one rule removed, as planned). Backlog: none added or closed (#65 unchanged).
+
+## TASK-039 code review (2026-12-07)
+
+Nothing critical, high or medium. Confirmed: no way to see someone else's leave (both scopes in SQL
+from the session, the `or` parenthesised, the role from `users` on every request, a leaver can't hold
+a session), the route rule's removal consistent with the nav, URL arrays and bad months handled,
+"You" / Manage / Review right, accessibility of the tabs and headings. The reviewer's shell was
+blocked for most of its run (no diff, no grep, tests unread), so the repo-wide grep for stale
+"manager-only" wording was done after: only the comments below.
+
+- **Fixed:** the Mine legend said "awaiting your manager" — wrong for HR and managers with no
+  manager, whose leave HR decides; both views now say "awaiting a decision". The component is
+  `LeaveCalendar` (was `TeamCalendar`) with `view` required, so a new caller can't fall into team
+  wording. Two comments still said "team calendar" / "managers".
+- **Kept:** the dashboard's "Team calendar" link text — it opens the team tab.

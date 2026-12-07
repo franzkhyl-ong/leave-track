@@ -3,7 +3,7 @@ import { type ISODate, type Role } from '@/lib/types/domain';
 import { addMonths, formatMonth, type ISOMonth } from '@/lib/utils/dates';
 
 /**
- * The team calendar's month (TASK-035 AC3), from `?month=YYYY-MM`. Managers move a year either
+ * The calendar's month (TASK-035 AC3, TASK-039), from `?month=YYYY-MM`. Anyone moves a year either
  * way from the current month (Manila's); anything else shows the current month with a notice —
  * a bad link never breaks the page.
  */

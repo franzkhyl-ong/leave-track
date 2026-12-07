@@ -47,7 +47,11 @@ interface Viewer {
   selfId?: string;
 }
 
-interface TeamCalendarProps extends Partial<Viewer> {
+interface LeaveCalendarProps {
+  /** Whose leave: your own, or a manager's team (and themself). Required, so a caller can't fall into the wrong wording. */
+  view: CalendarView;
+  /** The signed-in user (their own entries say "You" and never offer Review). */
+  selfId?: string;
   month: ISOMonth;
   /** Manila's today (lib/utils/dates.ts todayISO). */
   today: ISODate;
@@ -57,15 +61,15 @@ interface TeamCalendarProps extends Partial<Viewer> {
   error?: string | null;
 }
 
-export function TeamCalendar({
-  view = 'team',
+export function LeaveCalendar({
+  view,
   selfId,
   month,
   today,
   requests,
   isLoading = false,
   error = null,
-}: TeamCalendarProps) {
+}: LeaveCalendarProps) {
   const viewer: Viewer = { view, selfId };
   if (error) {
     return (
@@ -105,7 +109,7 @@ export function TeamCalendar({
   const weeks = buildMonth(month, today, requests);
   return (
     <>
-      <Legend view={view} />
+      <Legend />
       <div className="hidden md:block">
         <MonthGrid month={month} weeks={weeks} viewer={viewer} />
         <h3 className="mt-8 mb-3 text-base font-semibold text-fg">Leave this month</h3>
@@ -126,15 +130,16 @@ export function TeamCalendar({
   );
 }
 
-function Legend({ view }: { view: CalendarView }) {
+function Legend() {
   return (
     <p className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
       <span className="inline-flex items-center gap-1.5">
         <Check aria-hidden className="size-4 text-approved" /> Approved
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <Clock aria-hidden className="size-4 text-pending" />
-        {view === 'mine' ? 'Pending — awaiting your manager' : 'Pending — awaiting a decision'}
+        {/* Neutral on purpose: people with no manager are decided by HR, and the team view can
+            include your own leave, which isn't yours to decide (code review). */}
+        <Clock aria-hidden className="size-4 text-pending" /> Pending — awaiting a decision
       </span>
       <span>AM / PM: a half day</span>
     </p>

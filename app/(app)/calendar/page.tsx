@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Metadata } from 'next';
-import { TeamCalendar } from '@/components/leave/team-calendar';
+import { LeaveCalendar } from '@/components/leave/leave-calendar';
 import { PageHeader } from '@/components/layout/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -109,7 +109,7 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
           )}
         </nav>
       </div>
-      <TeamCalendar
+      <LeaveCalendar
         view={view}
         selfId={user.id}
         month={month.month}

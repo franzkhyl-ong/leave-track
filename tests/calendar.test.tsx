@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ENTRIES_PER_DAY, TeamCalendar } from '@/components/leave/team-calendar';
+import { ENTRIES_PER_DAY, LeaveCalendar } from '@/components/leave/leave-calendar';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveRequestView } from '@/lib/types/domain';
 import { buildMonth, dayPart, gridRange } from '@/lib/utils/calendar';
@@ -134,20 +134,20 @@ describe('buildMonth (AC4)', () => {
   });
 });
 
-describe('TeamCalendar', () => {
-  const props = { month: '2026-12', today: '2026-12-07' } as const;
+describe('LeaveCalendar', () => {
+  const props = { view: 'team', month: '2026-12', today: '2026-12-07' } as const;
 
   it('shows an error, never an empty month, when the leave failed to load (AC6)', () => {
-    render(<TeamCalendar {...props} requests={[]} error="We couldn’t load your team’s leave." />);
+    render(<LeaveCalendar {...props} requests={[]} error="We couldn’t load your team’s leave." />);
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the calendar');
     expect(screen.queryByText(/Nobody on your team/)).not.toBeInTheDocument();
   });
 
   it('has loading and empty states (AC6)', () => {
-    const { unmount } = render(<TeamCalendar {...props} requests={[]} isLoading />);
+    const { unmount } = render(<LeaveCalendar {...props} requests={[]} isLoading />);
     expect(screen.getByLabelText('Loading the calendar')).toHaveAttribute('aria-busy', 'true');
     unmount();
-    render(<TeamCalendar {...props} requests={[]} />);
+    render(<LeaveCalendar {...props} requests={[]} />);
     expect(
       screen.getByRole('heading', { name: 'Nobody on your team is off in December 2026' }),
     ).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('TeamCalendar', () => {
 
   it('names each person’s status in words and an icon, never colour alone (AC4)', () => {
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         requests={[
           leave({ startDate: '2026-12-07', endDate: '2026-12-07' }),
@@ -189,7 +189,7 @@ describe('TeamCalendar', () => {
 
   it('says AM or PM for a half day', () => {
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         requests={[leave({ startDate: '2026-12-10', endDate: '2026-12-10', endHalfDay: true })]}
       />,
@@ -202,7 +202,7 @@ describe('TeamCalendar', () => {
   it(`shows ${ENTRIES_PER_DAY} people a day in the grid, then "+N more"`, () => {
     const names = ['Ana Cruz', 'Ben Dela', 'Carla Go', 'Dino Lim', 'Ella Tan'];
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         requests={names.map((name) =>
           leave({
@@ -222,7 +222,7 @@ describe('TeamCalendar', () => {
 
   it('lists only the month’s own leave under the grid and on phones', () => {
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         requests={[
           leave({ startDate: '2026-12-22', endDate: '2026-12-22' }),
@@ -243,7 +243,7 @@ describe('TeamCalendar', () => {
 
   it('lists only the days someone is off for phones', () => {
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         requests={[leave({ startDate: '2026-12-21', endDate: '2026-12-22' })]}
       />,
@@ -275,7 +275,7 @@ describe('TeamCalendar views (TASK-039)', () => {
 
   it('Mine: the grid names the leave type, not you, and your pending leave links to Manage', () => {
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         view="mine"
         selfId={USER_IDS.maya}
@@ -297,7 +297,7 @@ describe('TeamCalendar views (TASK-039)', () => {
     expect(within(grid).getByText('Vacation')).toBeInTheDocument();
     expect(within(grid).getByText('Sick')).toBeInTheDocument();
     expect(within(grid).queryByText('Maya Santos')).not.toBeInTheDocument();
-    expect(screen.getByText(/Pending — awaiting your manager/)).toBeInTheDocument();
+    expect(screen.getByText(/Pending — awaiting a decision/)).toBeInTheDocument();
     const manage = screen.getAllByRole('link', { name: 'Manage your Sick request, 16 Dec 2026' });
     expect(manage[0]).toHaveAttribute('href', '/requests?status=pending');
     expect(screen.queryByRole('link', { name: /^Review/ })).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ describe('TeamCalendar views (TASK-039)', () => {
   it('Team: the manager’s own leave says "You" and never offers Review; a report’s pending does', () => {
     const pending = { status: 'pending' as const, decidedBy: null, decidedAt: null, decider: null };
     render(
-      <TeamCalendar
+      <LeaveCalendar
         {...props}
         view="team"
         selfId={USER_IDS.daniel}
@@ -336,12 +336,12 @@ describe('TeamCalendar views (TASK-039)', () => {
   });
 
   it('says whose leave is empty', () => {
-    const { unmount } = render(<TeamCalendar {...props} view="mine" requests={[]} />);
+    const { unmount } = render(<LeaveCalendar {...props} view="mine" requests={[]} />);
     expect(
       screen.getByRole('heading', { name: 'You have no leave in December 2026' }),
     ).toBeInTheDocument();
     unmount();
-    render(<TeamCalendar {...props} view="team" requests={[]} />);
+    render(<LeaveCalendar {...props} view="team" requests={[]} />);
     expect(
       screen.getByRole('heading', { name: 'Nobody on your team is off in December 2026' }),
     ).toBeInTheDocument();
