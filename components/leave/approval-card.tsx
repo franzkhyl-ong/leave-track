@@ -74,11 +74,42 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
   }
 
   const titleId = `request-${request.id}-title`;
-  const hasNotices =
-    overlaps.length > 0 ||
-    (shortfall !== null && request.balance != null) ||
-    (!isPending && request.decider !== null && request.decidedAt !== null) ||
-    status.kind === 'error';
+  // Each notice built once, so "is there any?" can't drift from what is shown (code review).
+  const overlapNote =
+    overlaps.length > 0 ? (
+      // Coverage (TASK-042): who else on the team is off on these dates, in words.
+      <div className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
+        <Users aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
+        <p className="min-w-0">
+          <span className="font-medium">Also off:</span>{' '}
+          {overlaps.map((other, index) => (
+            <span key={other.requestId}>
+              {index > 0 ? '; ' : null}
+              {other.isYou ? 'You' : other.name} · {formatDateRange(other.startDate, other.endDate)}{' '}
+              ({other.status})
+            </span>
+          ))}
+        </p>
+      </div>
+    ) : null;
+  const shortfallNote =
+    shortfall !== null && request.balance != null ? (
+      <Alert variant="warning">
+        Short by {formatDays(shortfall)}: balance {formatDays(request.balance)}, request{' '}
+        {formatDays(request.days)}. Approving takes it negative.
+      </Alert>
+    ) : null;
+  const decisionNote =
+    !isPending && request.decider && request.decidedAt ? (
+      <p className="text-sm text-fg-muted">
+        {request.status === 'approved' ? 'Approved' : 'Rejected'} by {request.decider.name} on{' '}
+        {formatDate(request.decidedAt)}
+        {request.decisionReason ? ` — “${request.decisionReason}”` : null}
+      </p>
+    ) : null;
+  const errorNote =
+    status.kind === 'error' ? <Alert variant="error">{status.message}</Alert> : null;
+  const notices = [overlapNote, shortfallNote, decisionNote, errorNote].filter(Boolean);
 
   return (
     // One column, one order: header → reason → notices (if any) → footer with the actions. Cards
@@ -99,7 +130,8 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
                     Left
                   </Badge>
                 ) : null}
-                {/* On the Pending tab every card is pending: the pill would only repeat it. */}
+                {/* On the Pending tab every card is pending, and the tab (aria-current) and the
+                    list's heading say so: the pill would only repeat it. Decided cards keep it. */}
                 {isPending ? null : <StatusBadge status={request.status} />}
                 {urgency.waiting ? (
                   <Badge variant="warning">
@@ -127,48 +159,22 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
           <span className="sr-only">Reason: </span>“{request.reason}”
         </p>
 
-        {hasNotices ? (
+        {notices.length > 0 ? (
           <div className="mt-3 flex flex-col gap-2">
-            {overlaps.length > 0 ? (
-              // Coverage (TASK-042): who else on the team is off on these dates, in words.
-              <div className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
-                <Users aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
-                <p className="min-w-0">
-                  <span className="font-medium">Also off:</span>{' '}
-                  {overlaps.map((other, index) => (
-                    <span key={other.requestId}>
-                      {index > 0 ? '; ' : null}
-                      {other.isYou ? 'You' : other.name} ·{' '}
-                      {formatDateRange(other.startDate, other.endDate)} ({other.status})
-                    </span>
-                  ))}
-                </p>
-              </div>
-            ) : null}
-
-            {shortfall !== null && request.balance != null ? (
-              <Alert variant="warning">
-                Short by {formatDays(shortfall)}: balance {formatDays(request.balance)}, request{' '}
-                {formatDays(request.days)}. Approving takes it negative.
-              </Alert>
-            ) : null}
-
-            {!isPending && request.decider && request.decidedAt ? (
-              <p className="text-sm text-fg-muted">
-                {request.status === 'approved' ? 'Approved' : 'Rejected'} by {request.decider.name}{' '}
-                on {formatDate(request.decidedAt)}
-                {request.decisionReason ? ` — “${request.decisionReason}”` : null}
-              </p>
-            ) : null}
-
-            {status.kind === 'error' ? <Alert variant="error">{status.message}</Alert> : null}
+            {overlapNote}
+            {shortfallNote}
+            {decisionNote}
+            {errorNote}
           </div>
         ) : null}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border pt-3">
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
-            Submitted {formatDate(request.createdAt)}
-            <span aria-hidden>·</span>
+          {/* Not a <p>: the e2e touch-target check measures links outside running text. */}
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="text-xs text-fg-muted">Submitted {formatDate(request.createdAt)}</span>
+            <span aria-hidden className="text-xs text-fg-muted">
+              ·
+            </span>
             {/* The request's own page, with its history (TASK-041). */}
             <Link
               href={`/requests/${request.id}`}
@@ -177,7 +183,7 @@ export function ApprovalCard({ request, onApprove, onReject }: ApprovalCardProps
             >
               Details
             </Link>
-          </p>
+          </div>
           {canDecide ? (
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <Button

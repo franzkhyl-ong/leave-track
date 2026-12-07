@@ -1893,3 +1893,9 @@ the redundant "Pending" pill is hidden on the Pending tab (kept on Decided); the
 "Short by 1 day: balance 3 days, request 4 days. Approving takes it negative." Checked: unit tests
 for the order and the pill, the full e2e suite, and an audit at 320/375/768/1440 light and dark
 (axe, no sideways scroll, 40 px targets, every card in one column).
+
+- **Code review** (nothing critical, high or medium): each notice is now built once and the stack
+  shows only if any exists, so the two can't drift; the Details link moved out of a `<p>`, so the
+  e2e touch-target check measures it again (it was exempt as running text); a comment records that
+  the tab (`aria-current`) and the list's heading convey "pending" now the pill is hidden. Kept:
+  the skeleton's small height shift; the error alert stays `role=alert`.
