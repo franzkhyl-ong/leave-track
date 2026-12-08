@@ -11,7 +11,7 @@ How to use it:
 - When an item is done, move it to **Resolved** with the task or commit that closed it.
 - `/validate` and `/code-review` add their `[BACKLOG]` items here.
 
-Last updated: 2026-12-07 (EPIC-5 planned). Next: #74.
+Last updated: 2026-12-08 (#74 step 1 done by TASK-050). Next: #75.
 
 ## Security & hardening
 
@@ -63,7 +63,11 @@ Last updated: 2026-12-07 (EPIC-5 planned). Next: #74.
 
 ## UI & UX
 
-None open (#64 resolved by TASK-035, #66 by TASK-036).
+| ID  | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | From                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| #74 | **A calendar feed you subscribe to once.** Step 1 is done — TASK-050: the Calendar page's "Add to calendar" downloads a whole tab's approved leave from today as one `.ics` (same UIDs as TASK-044's, so Apple Calendar updates instead of copying; Google may still duplicate on a re-import). Still open, step 2: a feed each person subscribes to once — a secret per-user link, revocable, with its own token table and task — so new approvals appear by themselves and nothing needs re-importing. After the presentation. | Owner, demo prep; step 1 TASK-050 |
+
+(#64 resolved by TASK-035, #66 by TASK-036.)
 
 ## Decisions pending
 

@@ -269,6 +269,39 @@ export async function getMyCalendar(
   return rows.map(toRequestView);
 }
 
+/** At most this many events in one calendar export (TASK-050) — a bound, never a whole table. */
+export const CALENDAR_EXPORT_LIMIT = 500;
+
+/**
+ * The Calendar page's "Add to calendar" (TASK-050): approved leave from `today` (Manila) on, in
+ * the tab's own scope — the same people as getMyCalendar / getTeamCalendar / getReviewCalendar,
+ * in the query (rule 1): `mine` is your own; `team` is a manager's current direct reports or, for
+ * HR, current staff with no manager — and yours either way. An employee has no team tab, so
+ * `team` from an employee is their own. Pending leave is left out: it may still be rejected.
+ */
+export async function getCalendarExport(
+  viewer: ApproverIdentity,
+  view: 'mine' | 'team',
+  sql: postgres.Sql = getDb(),
+  { today = todayISO(), limit = CALENDAR_EXPORT_LIMIT }: { today?: ISODate; limit?: number } = {},
+): Promise<LeaveRequestView[]> {
+  const scope =
+    view === 'team' && viewer.role === 'manager'
+      ? sql`((u.manager_id = ${viewer.id} and u.deactivated_at is null) or r.user_id = ${viewer.id})`
+      : view === 'team' && viewer.role === 'hr_admin'
+        ? sql`((u.manager_id is null and u.deactivated_at is null) or r.user_id = ${viewer.id})`
+        : sql`r.user_id = ${viewer.id}`;
+  const rows = await sql<RequestViewRow[]>`
+    ${selectRequestViews(sql)}
+    where ${scope}
+      and r.status = 'approved'
+      and not r.is_deleted
+      and r.end_date >= ${today}
+    order by r.start_date, r.id
+    limit ${limit}`;
+  return rows.map(toRequestView);
+}
+
 interface LockedRequestRow {
   id: string;
   userId: string;

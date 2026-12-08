@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { foldLine, icsFilename, icsText, requestIcs } from '@/lib/export/ics';
+import {
+  calendarFilename,
+  calendarIcs,
+  foldLine,
+  icsFilename,
+  icsText,
+  requestIcs,
+} from '@/lib/export/ics';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveRequestView } from '@/lib/types/domain';
 
@@ -100,5 +107,55 @@ describe('icsFilename', () => {
     expect(
       icsFilename(request({ leaveType: { id: 'x', name: 'Sick / Medical', tracksBalance: true } })),
     ).toBe('leavetrack-sick-medical-2026-12-21.ics');
+  });
+});
+
+/** TASK-050 AC1, AC3 — a whole tab's approved leave as one file. */
+describe('calendarIcs', () => {
+  const second = request({
+    id: '00000000-0000-4000-8000-000000000402',
+    userId: USER_IDS.daniel,
+    startDate: '2027-01-04',
+    endDate: '2027-01-04',
+    requester: { id: USER_IDS.daniel, name: 'Daniel Okafor', email: 'daniel@example.com' },
+  });
+
+  it('is one calendar with one event per leave, each exactly as the single-request file', () => {
+    const file = calendarIcs([request(), second], { viewerId: USER_IDS.maya, now: NOW });
+    const lines = file.split('\r\n');
+    expect(file.endsWith('\r\n')).toBe(true);
+    expect(lines.filter((line) => line === 'BEGIN:VCALENDAR')).toHaveLength(1);
+    expect(lines.filter((line) => line === 'BEGIN:VEVENT')).toHaveLength(2);
+    expect(lines.at(-2)).toBe('END:VCALENDAR');
+    // The same UIDs as TASK-044's file, so a re-import updates rather than copies.
+    expect(lines).toContain('UID:00000000-0000-4000-8000-000000000401@leavetrack');
+    expect(lines).toContain('UID:00000000-0000-4000-8000-000000000402@leavetrack');
+    expect(lines).toContain('SUMMARY:Vacation leave');
+    expect(lines).toContain('SUMMARY:Daniel Okafor: Vacation leave');
+    for (const single of [request(), second]) {
+      const event = requestIcs(single, { viewerId: USER_IDS.maya, now: NOW }).match(
+        /BEGIN:VEVENT[\s\S]*END:VEVENT/,
+      )?.[0];
+      expect(event).toBeDefined();
+      expect(file).toContain(event);
+    }
+  });
+
+  it('with no leave is still a valid calendar, with no events', () => {
+    const lines = calendarIcs([], { viewerId: USER_IDS.maya, now: NOW }).split('\r\n');
+    expect(lines[0]).toBe('BEGIN:VCALENDAR');
+    expect(lines).toContain('VERSION:2.0');
+    expect(lines).not.toContain('BEGIN:VEVENT');
+    expect(lines.at(-2)).toBe('END:VCALENDAR');
+  });
+
+  it('never carries a reason, an email or a decision note', () => {
+    const text = calendarIcs([request(), second], { viewerId: USER_IDS.daniel, now: NOW });
+    expect(text).not.toMatch(/Secret|family plans|@example\.com|Enjoy|next year/);
+  });
+
+  it('is named for the tab, never a person', () => {
+    expect(calendarFilename('mine')).toBe('leavetrack-my-leave.ics');
+    expect(calendarFilename('team')).toBe('leavetrack-team-leave.ics');
   });
 });

@@ -184,6 +184,10 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    JavaScript is just `;`; a test written with the same literal agrees with the bug (TASK-044's
    review). State expected output with `String.raw` or as bytes, and mutate every escaped
    character, not just one.
+   8z. **A refactor that must not change output is compared against the old code itself.** When
+   shared code is split for a new caller (TASK-050's `ics.ts`), `git show HEAD:<file>` into a temporary
+   module and assert old and new give identical bytes on awkward inputs (half days, escaped
+   characters, a folded line), then delete it. The existing tests only check what they thought of.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

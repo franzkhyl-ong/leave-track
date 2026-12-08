@@ -2138,3 +2138,30 @@ it); the Balance page's CTO table keeps "1 day".
   format without a time-zone shift; the bare-number Days keeps its "Days" label on phone cards. Low,
   no change: an approved claim without a credit can't exist (same transaction), and the
   reviewer-who-left case is already the DB test (Daniel left, Maya's `manager_id` still his).
+
+## EPIC-4 · TASK-050 — add a whole Calendar tab to a calendar app (2026-12-08)
+
+The owner found per-request "Add to calendar" (TASK-044) too much work for a year of leave and
+asked for one export from the Calendar page, managers' team tab included (they can already download
+a report's file one at a time). Recorded as backlog #74, then built as one task. Decisions
+(recommended): approved leave from today (Manila) on, capped at 500 events (1a);
+`GET /api/calendar/export?view=mine|team`, the tab resolved from the session's role (2a); the
+existing `calendar` rate limit, so no migration (3a); a secondary button with a hint above the
+month (4a); TASK-044's UIDs, so Apple Calendar updates instead of copying (5a).
+
+- Apply: `ics.ts` split into shared event lines plus `calendarIcs`; the per-request file was proved
+  byte-identical against `HEAD`'s code on awkward inputs (pattern 8z). `getCalendarExport` is new in
+  `team.ts`, scope in the WHERE per tab, leavers out as on the calendar. Deviations, flagged: the
+  button has its own row (three buttons in the month row wrap badly at 320 px), and the download
+  e2e is in `mobile.spec.ts` beside TASK-044's.
+- First run green. **Mutations 10/10:** a leaver in a manager's team, pending, deleted or past leave
+  exported, HR's tab org-wide, no limit, the view taken from the URL, no rate limit, new UIDs per
+  export, the reason in the file.
+- Gates: 939 unit, 369 DB, 221 e2e (production build as `leavetrack_app`).
+- Backlog: #74 step 1 done; step 2 (a subscribed feed) stays open under #74.
+- **Code review — no high or medium findings.** Fixed (low): an export at the 500 cap now logs
+  `calendar.export_at_limit`, so a cut-off file is visible; the DB test checks the default "today"
+  is Manila's at 17:00 UTC, and renders the real rows to prove no reason or decision note gets in.
+  No change (low): a team file carries each person's name and leave type into the calendar app, as
+  TASK-044's file and the on-screen calendar already do; the export shares the 30-an-hour
+  `calendar` limit with single downloads. Gates after the fixes: 940 unit, 371 DB, 221 e2e.

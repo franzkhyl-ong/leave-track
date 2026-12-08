@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Metadata } from 'next';
 import { LeaveCalendar } from '@/components/leave/leave-calendar';
 import { PageHeader } from '@/components/layout/page-header';
 import { Alert } from '@/components/ui/alert';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button, ButtonLink, buttonVariants } from '@/components/ui/button';
 import { SegmentedNav } from '@/components/ui/segmented-nav';
 import { requireSession } from '@/lib/auth/session';
 import { loadOrError } from '@/lib/data/load';
@@ -92,6 +92,28 @@ export default async function CalendarPage({ searchParams }: CalendarPageProps) 
           {month.notice}
         </Alert>
       ) : null}
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* A plain download link, not next/link: nothing should prefetch the file (TASK-050). */}
+        <a
+          href={view === 'team' ? '/api/calendar/export?view=team' : '/api/calendar/export'}
+          download
+          // The name starts with the visible words, for voice control (WCAG 2.5.3).
+          aria-label={`Add to calendar: ${
+            group === 'review'
+              ? 'approved leave of the people you review, and yours'
+              : group === 'team'
+                ? 'your team’s approved leave, and yours'
+                : 'your approved leave'
+          }, from today`}
+          className={buttonVariants({ variant: 'secondary' })}
+        >
+          <CalendarPlus aria-hidden />
+          Add to calendar
+        </a>
+        <p className="text-sm text-fg-muted">
+          Approved leave from today, as one file for your calendar app.
+        </p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-fg">{formatMonth(month.month)}</h2>
         <nav aria-label="Months" className="flex flex-wrap gap-2">
