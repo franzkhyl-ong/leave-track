@@ -162,6 +162,20 @@ describe('PolicyEditor', () => {
     }
   });
 
+  it('clears the bulk rate’s error as soon as it is edited, leaving only the yearly figure (code review)', async () => {
+    const user = userEvent.setup();
+    render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Maya Santos' })[0]!);
+    const bulk = screen.getByRole('form', { name: 'Set one rate for the selected people' });
+    const rate = within(bulk).getByLabelText('Days per month');
+    await user.click(within(bulk).getByRole('button', { name: 'Set rate for 1' }));
+    expect(rate).toHaveAttribute('aria-invalid', 'true');
+    await user.type(rate, '1.25');
+    expect(rate).not.toHaveAttribute('aria-invalid');
+    expect(rate).toHaveAccessibleDescription('= 15 days a year');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('sets one rate for several people, each with the rate it showed', async () => {
     respond({ success: true, data: { changed: 2 } });
     const user = userEvent.setup();

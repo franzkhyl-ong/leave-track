@@ -2183,3 +2183,9 @@ unchanged.
   768, 1024 and 1440, light and dark; buttons 40 px. Phone e2e: the bar at 320/375 with touch
   targets and axe.
 - Gates: 941 unit, 223 e2e (production build as `leavetrack_app`); no server or SQL change.
+- **Code review — no high or medium findings; the three low ones fixed.** Editing the bulk rate
+  now clears its old error, so a stale "Enter a rate" never sits beside the yearly figure (a test,
+  and removing the fix fails it). Between 640 and 767 px the bar wrapped and left a gap above the
+  buttons: the two fields now shrink (`sm:min-w-28 sm:max-w-40 sm:flex-1`) and everything stays on
+  one line, audited at 640, 700, 767, 768, 1024 and 1440. The offsets' assumptions (20 px label,
+  6 px gap, 44 px input, 40 px buttons) are written beside them. Gates after the fixes: 942 unit.
