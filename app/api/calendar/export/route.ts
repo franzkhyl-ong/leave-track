@@ -1,7 +1,7 @@
 import { withErrorHandling } from '@/lib/api/handler';
 import { requireApiSession } from '@/lib/auth/session';
 import { claimApiRequest } from '@/lib/data/rate-limits';
-import { getCalendarExport } from '@/lib/data/team';
+import { CALENDAR_EXPORT_LIMIT, getCalendarExport } from '@/lib/data/team';
 import { calendarFilename, calendarIcs } from '@/lib/export/ics';
 import { logger } from '@/lib/logger';
 import { resolveCalendarView } from '@/lib/validation/calendar';
@@ -28,6 +28,10 @@ export const GET = withErrorHandling(async (request) => {
     { userId: session.user.id, view, events: requests.length },
     'calendar.export_downloaded',
   );
+  // At the cap, later leave may be missing from the file: visible in the logs (code review).
+  if (requests.length >= CALENDAR_EXPORT_LIMIT) {
+    logger.warn({ userId: session.user.id, view }, 'calendar.export_at_limit');
+  }
   return new Response(calendarIcs(requests, { viewerId: session.user.id }), {
     headers: {
       'Content-Type': 'text/calendar; charset=utf-8',

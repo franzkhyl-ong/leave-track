@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getCalendarExport } from '@/lib/data/team';
+import { calendarIcs } from '@/lib/export/ics';
 import { LEAVE_TYPE_IDS, USER_IDS } from '@/lib/mock/fixtures';
 import { type LeaveStatus } from '@/lib/types/domain';
 import { createTestDatabase, type TestDatabase } from '../support/test-db';
@@ -140,5 +141,34 @@ describe('getCalendarExport (TASK-050)', () => {
       ids.mayaToday,
       ids.liam,
     ]);
+  });
+
+  describe('without a pinned day', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('"today" is Manila’s: at 17:00 UTC on 28 Feb it is already 1 March (code review)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2031-02-28T17:00:00Z'));
+      const byDefault = (
+        await getCalendarExport({ id: USER_IDS.maya, role: 'employee' }, 'mine', sql)
+      ).map((request) => request.id);
+      // Leave that ended on 28 Feb is gone, as with the pinned 1 March.
+      expect(byDefault).toEqual([ids.mayaToday, ids.mayaUpcoming]);
+    });
+  });
+
+  it('the file made from the real rows carries no reason or decision note (code review)', async () => {
+    for (const [id, role] of [
+      [USER_IDS.maya, 'employee'],
+      [USER_IDS.daniel, 'manager'],
+      [USER_IDS.priya, 'hr_admin'],
+    ] as const) {
+      const rows = await getCalendarExport({ id, role }, 'team', sql, { today: TODAY });
+      expect(rows.length).toBeGreaterThan(0);
+      const text = calendarIcs(rows, { viewerId: id });
+      expect(text).not.toMatch(/Private reason|Clash|@example\.com/);
+    }
   });
 });

@@ -19,7 +19,12 @@ vi.mock('next/headers', () => ({
   }),
 }));
 const getCalendarExport = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/data/team', () => ({ getCalendarExport }));
+vi.mock('@/lib/data/team', () => ({ getCalendarExport, CALENDAR_EXPORT_LIMIT: 2 }));
+const warn = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/logger', () => {
+  const log = { info: vi.fn(), warn, error: vi.fn(), child: () => log };
+  return { logger: log };
+});
 const claimApiRequest = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/rate-limits', () => ({ claimApiRequest }));
 vi.mock('@/lib/data/sessions', async () => ({
@@ -58,6 +63,7 @@ beforeEach(() => {
   cookieJar.role = 'employee';
   getCalendarExport.mockReset().mockResolvedValue([leave]);
   claimApiRequest.mockReset().mockResolvedValue(undefined);
+  warn.mockReset();
 });
 
 describe('GET /api/calendar/export', () => {
@@ -125,5 +131,19 @@ describe('GET /api/calendar/export', () => {
     const text = await response.text();
     expect(text).toContain('BEGIN:VCALENDAR');
     expect(text).not.toContain('BEGIN:VEVENT');
+  });
+
+  it('warns in the logs when the file is at the cap, so later leave may be missing (code review)', async () => {
+    await get();
+    expect(warn).not.toHaveBeenCalled();
+    getCalendarExport.mockResolvedValue([
+      leave,
+      { ...leave, id: '00000000-0000-4000-8000-000000000502' },
+    ]);
+    await get();
+    expect(warn).toHaveBeenCalledWith(
+      { userId: USER_IDS.maya, view: 'mine' },
+      'calendar.export_at_limit',
+    );
   });
 });

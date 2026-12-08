@@ -2159,3 +2159,9 @@ month (4a); TASK-044's UIDs, so Apple Calendar updates instead of copying (5a).
   export, the reason in the file.
 - Gates: 939 unit, 369 DB, 221 e2e (production build as `leavetrack_app`).
 - Backlog: #74 step 1 done; step 2 (a subscribed feed) stays open under #74.
+- **Code review — no high or medium findings.** Fixed (low): an export at the 500 cap now logs
+  `calendar.export_at_limit`, so a cut-off file is visible; the DB test checks the default "today"
+  is Manila's at 17:00 UTC, and renders the real rows to prove no reason or decision note gets in.
+  No change (low): a team file carries each person's name and leave type into the calendar app, as
+  TASK-044's file and the on-screen calendar already do; the export shares the 30-an-hour
+  `calendar` limit with single downloads. Gates after the fixes: 940 unit, 371 DB, 221 e2e.
