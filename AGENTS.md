@@ -47,7 +47,9 @@ auditable, 3-year-retained decision record.
 - API writes are rate-limited per user (`claimApiRequest`, `lib/data/rate-limits.ts`): call it right
   after `requireApiSession()` in any new write route; over the limit → `429 RATE_LIMITED` with
   `Retry-After`. The two downloads (the audit CSV, a request's calendar file) are limited too. A new
-  action needs a migration: `api_rate_limits` checks the action names.
+  action needs a migration: `api_rate_limits` checks the action names. Crediting CTO
+  (`POST /api/cto-credits`, TASK-046) is scoped like the queues — a manager's current direct
+  reports, HR's people with no manager, never yourself — in the insert itself.
 - There is no mock sign-in in any environment. Tests sign in by creating real sessions
   (`tests/support/sessions.ts`) or by faking `findSession` (`tests/support/fake-sessions.ts`).
 - Callers keep using `requireSession()` / `requireRole()` / `requireApiSession()` (ADR-E001's shape).
@@ -65,10 +67,13 @@ auditable, 3-year-retained decision record.
    their manager, its decider and HR — in the query; anyone else gets the same "Request not found".
    Its calendar file (`/api/leave-requests/:id/calendar`, TASK-044) reads through the same function,
    approved requests only, and never carries the reason, an email or a decision note.
+   CTO claims (TASK-047, `lib/data/cto-claims.ts`) follow the same scope and rules: decided in a locked
+   transaction that also writes the claim's one credit; `guard_cto_claim` keeps decisions final.
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the
    `guard_decision` trigger re-checks the decider and keeps decisions final. Production needs **at
    least two HR admins**: with one, that admin's own leave has no reviewer (backlog #26).
-2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log` is append-only.
+2. **No hard deletes** (BR-04). `leave_requests` uses `is_deleted`; `audit_log`, `policy_changes` and
+   `cto_credits` are append-only (an expired CTO credit stops counting; it is never removed).
    Database triggers reject `DELETE`/`TRUNCATE` (and `UPDATE` on `audit_log`). Don't work around them.
    The only rows ever deleted are in `sessions`, `sign_in_attempts` and `api_rate_limits` — not
    records — by the daily prune job (`/api/jobs/prune`, `lib/data/prune.ts`, TASK-031).
@@ -85,7 +90,12 @@ auditable, 3-year-retained decision record.
    Missed months are caught up in that same transaction, each with its own ledger row — at most
    12; more fails the run (amendment 6).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
-6. **Leave types are independent** (US-08): a decision touches only its own `leave_type_id`
+6. **Leave types are independent** (US-08), and each is one of three kinds: **accrued** (Vacation,
+   Sick: `tracks_balance`, `leave_balances`), **credited** (CTO, TASK-045: `credited`, its balance
+   computed from `cto_credits` by `allocateCto` in `lib/utils/cto.ts` — never a `leave_balances` row;
+   spending is **refused**, not warned, unless credits cover it — `assertCtoCovers`, at submit with
+   pending CTO spoken for and again at approval, the person's row locked: TASK-048)
+   and **untracked** (Unpaid). A decision touches only its own `leave_type_id`
    balance; Unpaid (`tracks_balance = false`) is never balance-checked and never gets a balance row —
    the `guard_balance_type` trigger rejects inserting one or moving one to Unpaid. Unpaid policies
    are allowed and ignored. Changing a type's `tracks_balance` later is not guarded (backlog #41).

@@ -24,7 +24,7 @@ afterAll(async () => {
 
 async function claim(
   userId: string,
-  action: 'submit' | 'decide' | 'cancel' | 'export' | 'calendar',
+  action: 'submit' | 'decide' | 'cancel' | 'export' | 'calendar' | 'cto_grant',
 ) {
   return claimApiRequest(userId, action, sql).then(
     () => null,
@@ -79,6 +79,15 @@ describe('per-user API limits', () => {
       expect(await claim(USER_IDS.liam, 'calendar')).toBeNull();
     }
     expect((await claim(USER_IDS.liam, 'calendar')) as AppError).toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+  });
+
+  it('limits crediting CTO to 60 an hour — the database accepts the action (TASK-046)', async () => {
+    for (let i = 0; i < API_LIMITS.cto_grant.limit; i += 1) {
+      expect(await claim(USER_IDS.daniel, 'cto_grant')).toBeNull();
+    }
+    expect((await claim(USER_IDS.daniel, 'cto_grant')) as AppError).toMatchObject({
       code: 'RATE_LIMITED',
     });
   });

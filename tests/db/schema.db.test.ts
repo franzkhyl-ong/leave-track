@@ -74,6 +74,8 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'accrual_runs',
       'api_rate_limits',
       'audit_log',
+      'cto_claims', // TASK-047
+      'cto_credits', // TASK-045
       'leave_balances',
       'leave_policies',
       'leave_requests',
@@ -90,7 +92,34 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
     const expected: Record<string, string[]> = {
       // deactivated_at: 20261129000000_staff_import (TASK-020)
       users: ['id', 'name', 'email', 'role', 'manager_id', 'created_at', 'deactivated_at'],
-      leave_types: ['id', 'name', 'tracks_balance'],
+      // credited: 20261208000200_cto_leave_type (TASK-045)
+      leave_types: ['id', 'name', 'tracks_balance', 'credited'],
+      // 20261208000600_cto_claims (TASK-047)
+      cto_claims: [
+        'id',
+        'user_id',
+        'days',
+        'worked_on',
+        'reason',
+        'status',
+        'decided_by',
+        'decided_at',
+        'decision_reason',
+        'cancelled_at',
+        'created_at',
+      ],
+      // 20261208000300_cto_credits (TASK-045)
+      cto_credits: [
+        'id',
+        'user_id',
+        'days',
+        'worked_on',
+        'expires_on',
+        'reason',
+        'granted_by',
+        'claim_id',
+        'created_at',
+      ],
       leave_policies: ['id', 'user_id', 'leave_type_id', 'accrual_per_month'],
       leave_balances: ['id', 'user_id', 'leave_type_id', 'balance', 'updated_at'],
       leave_requests: [
@@ -170,6 +199,11 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
       'api_rate_limits.user_id -> users.id', // TASK-027
       'audit_log.actor_id -> users.id',
       'audit_log.leave_request_id -> leave_requests.id',
+      'cto_claims.decided_by -> users.id', // TASK-047
+      'cto_claims.user_id -> users.id',
+      'cto_credits.claim_id -> cto_claims.id', // TASK-047
+      'cto_credits.granted_by -> users.id', // TASK-045
+      'cto_credits.user_id -> users.id',
       'leave_balances.leave_type_id -> leave_types.id',
       'leave_balances.user_id -> users.id',
       'leave_policies.leave_type_id -> leave_types.id',
@@ -212,24 +246,34 @@ describe('AC2 — the 6 tables exist with FKs matching the arch doc', () => {
   });
 });
 
-describe('AC3 — leave_types seeded with exactly 3 rows', () => {
-  it('contains Vacation, Sick and Unpaid only, with Unpaid untracked', async () => {
-    const types = await sql<{ id: string; name: string; tracks_balance: boolean }[]>`
-      select id, name, tracks_balance from leave_types order by name`;
+describe('AC3 — leave_types: the 3 BR-07 types, plus CTO (TASK-045)', () => {
+  it('contains Vacation and Sick (accrued), Unpaid (untracked) and CTO (credited)', async () => {
+    const types = await sql<
+      { id: string; name: string; tracks_balance: boolean; credited: boolean }[]
+    >`select id, name, tracks_balance, credited from leave_types order by name`;
     expect(types).toEqual([
-      { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracks_balance: true },
-      { id: LEAVE_TYPE_IDS.unpaid, name: 'Unpaid', tracks_balance: false },
-      { id: LEAVE_TYPE_IDS.vacation, name: 'Vacation', tracks_balance: true },
+      { id: LEAVE_TYPE_IDS.cto, name: 'CTO', tracks_balance: false, credited: true },
+      { id: LEAVE_TYPE_IDS.sick, name: 'Sick', tracks_balance: true, credited: false },
+      { id: LEAVE_TYPE_IDS.unpaid, name: 'Unpaid', tracks_balance: false, credited: false },
+      { id: LEAVE_TYPE_IDS.vacation, name: 'Vacation', tracks_balance: true, credited: false },
     ]);
   });
 
-  it('stays at 3 when the reference insert runs again', async () => {
+  it('a type is never both accrued and credited', async () => {
+    await expect(
+      sql`update leave_types set tracks_balance = true where id = ${LEAVE_TYPE_IDS.cto}`,
+    ).rejects.toThrow(/leave_types_one_kind/);
+  });
+
+  it('stays at 4 when the reference inserts run again', async () => {
     const migration = readFileSync(join(MIGRATIONS_DIR, migrationFiles[0]!), 'utf8');
     const insert = migration.match(/insert into public\.leave_types[\s\S]*?do nothing;/)?.[0];
     expect(insert).toBeDefined();
     await sql.unsafe(insert!);
+    const cto = readFileSync(join(MIGRATIONS_DIR, '20261208000200_cto_leave_type.sql'), 'utf8');
+    await sql.unsafe(cto.match(/insert into public\.leave_types[\s\S]*?do nothing;/)![0]);
     const [{ count }] = await sql<[{ count: string }]>`select count(*) from leave_types`;
-    expect(Number(count)).toBe(3);
+    expect(Number(count)).toBe(4);
   });
 });
 
@@ -281,7 +325,7 @@ describe('guard rails', () => {
     const tables = await sql<{ relname: string; relrowsecurity: boolean }[]>`
       select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'`;
-    expect(tables).toHaveLength(12);
+    expect(tables).toHaveLength(14);
     expect(tables.every((table) => table.relrowsecurity)).toBe(true);
     const [{ count }] = await sql<[{ count: string }]>`
       select count(*) from pg_policies where schemaname = 'public'`;

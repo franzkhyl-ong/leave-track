@@ -13,6 +13,8 @@ export interface AuditFilterValues {
 interface AuditFiltersProps {
   employees: (Pick<User, 'id' | 'name'> & { left?: boolean })[];
   values: AuditFilterValues;
+  /** Which report the filters apply to: the decisions (default) or the CTO record (TASK-048). */
+  action?: '/audit' | '/audit/cto';
 }
 
 /** The date note under the row, shared by From and To (TASK-038's Philippine days). */
@@ -23,12 +25,12 @@ const DATES_NOTE_ID = 'audit-dates-note';
  * note sits under the whole row rather than under each date, so every control lines up on desktop;
  * both dates still point to it for screen readers.
  */
-export function AuditFilters({ employees, values }: AuditFiltersProps) {
+export function AuditFilters({ employees, values, action = '/audit' }: AuditFiltersProps) {
   const hasFilters = Boolean(values.userId || values.from || values.to);
   return (
     <form
       method="get"
-      action="/audit"
+      action={action}
       role="search"
       aria-label="Filter audit report"
       className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end"
@@ -70,7 +72,7 @@ export function AuditFilters({ employees, values }: AuditFiltersProps) {
           Run report
         </Button>
         {hasFilters ? (
-          <ButtonLink href="/audit" variant="ghost" size="lg">
+          <ButtonLink href={action} variant="ghost" size="lg">
             Clear
           </ButtonLink>
         ) : null}

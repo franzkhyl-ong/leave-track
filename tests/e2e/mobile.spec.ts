@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { LEAVE_TYPE_IDS, REQUEST_IDS } from '@/lib/mock/fixtures';
-import { todayISO } from '@/lib/utils/dates';
+import { addDays, todayISO } from '@/lib/utils/dates';
 import {
   expectHydrated,
   expectNoAxeViolations,
@@ -87,15 +87,25 @@ test.describe('AC2 — the balance page on a phone', () => {
     await signInAs(page, 'employee');
     await open(page, '/balance');
     await expectNoHorizontalScroll(page);
-    await expect(page.locator('main table')).toHaveCount(0);
+    // Tables stack into cards on phones: the CTO credits list too (TASK-045).
+    await expect(page.locator('main table').filter({ visible: true })).toHaveCount(0);
 
     const lefts: number[] = [];
-    for (const type of ['Vacation', 'Sick', 'Unpaid']) {
+    for (const type of ['Vacation', 'Sick', 'Unpaid', 'CTO']) {
       const card = page.getByRole('heading', { name: `${type} balance` }).locator('..');
       await expect(card).toBeVisible();
       lefts.push((await card.boundingBox())!.x);
     }
     expect(new Set(lefts).size).toBe(1);
+    // CTO: earned as credits — at least one usable (the global setup credits Maya a week ago).
+    await expect(page.getByRole('heading', { name: 'CTO credits' })).toBeVisible();
+    await expect(page.getByText('Usable').filter({ visible: true }).first()).toBeVisible();
+    // …and requested like any type: the server refuses more than you've earned (TASK-048).
+    await open(page, '/requests/new');
+    await expect(page.getByLabel('Leave type').locator('option', { hasText: 'CTO' })).toHaveCount(
+      1,
+    );
+    await open(page, '/balance');
 
     await expectTouchTargets(page);
     await expectNoAxeViolations(page);
@@ -414,7 +424,13 @@ test.describe('Content-Security-Policy (TASK-029)', () => {
     await signInAs(page, 'manager');
     await open(page, '/approvals');
     await expectHydrated(page);
-    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    // A leave request's card, not the seeded CTO claim's (TASK-047).
+    await page
+      .locator('article')
+      .filter({ hasNotText: 'CTO claim' })
+      .getByRole('button', { name: 'Reject' })
+      .first()
+      .tap();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
     await page.keyboard.press('Escape');
@@ -479,7 +495,13 @@ test.describe('UI polish (TASK-026)', () => {
   test('a manager rejecting starts typing the reason straight away (#32)', async ({ page }) => {
     await signInAs(page, 'manager');
     await open(page, '/approvals');
-    await page.getByRole('button', { name: 'Reject' }).first().tap();
+    // A leave request's card, not the seeded CTO claim's (TASK-047).
+    await page
+      .locator('article')
+      .filter({ hasNotText: 'CTO claim' })
+      .getByRole('button', { name: 'Reject' })
+      .first()
+      .tap();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel(/Reason for rejection/)).toBeFocused();
     await page.keyboard.press('Escape');
@@ -826,6 +848,169 @@ test.describe('add approved leave to a calendar app (TASK-044)', () => {
     }
     await open(page, `/requests/${REQUEST_IDS.mayaPendingVacation}`);
     await expect(page.getByRole('link', { name: /^Add to calendar/ })).toHaveCount(0);
+  });
+});
+
+test.describe('crediting CTO (TASK-046)', () => {
+  test('a manager credits a report on a phone, and the report sees the credit', async ({
+    page,
+  }) => {
+    const reason = `Phone e2e cutover (${test.info().project.name}, try ${test.info().retry})`;
+    // One credit per person per day: each phone project and retry credits its own day.
+    const { project, retry } = test.info();
+    const worked = addDays(todayISO(), -(10 + (project.name === 'mobile-320' ? 20 : 0) + retry));
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    await page.getByRole('button', { name: 'Credit CTO' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Credit CTO' });
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    await expectNoAxeViolations(page);
+    await expectTouchTargets(page);
+    await dialog.getByLabel(/Who worked extra/).selectOption({ label: 'Maya Santos' });
+    await dialog.getByLabel(/Day worked/).fill(worked);
+    await dialog.getByLabel(/Days to credit/).fill('0.5');
+    await dialog.getByLabel(/What was the extra work/).fill(reason);
+    await dialog.getByRole('button', { name: 'Credit', exact: true }).tap();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByText(/^Credited 0\.5 days of CTO to Maya Santos, usable until /),
+    ).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    await page.context().clearCookies();
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    await expect(page.getByText(reason).filter({ visible: true })).toBeVisible();
+  });
+
+  test('an employee can’t credit CTO: no button, and the API refuses', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    const status = await page.evaluate(
+      async () =>
+        (
+          await fetch('/api/cto-credits', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+        ).status,
+    );
+    expect(status).toBe(403);
+  });
+});
+
+test.describe('claiming CTO (TASK-047)', () => {
+  test('an employee claims on a phone, the manager approves it, and the credit appears', async ({
+    page,
+  }) => {
+    const reason = `Claim e2e (${test.info().project.name}, try ${test.info().retry})`;
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    await page.getByRole('button', { name: 'Claim CTO' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Claim CTO' });
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    await expectNoAxeViolations(page);
+    const { project, retry } = test.info();
+    const claimed = addDays(todayISO(), -(15 + (project.name === 'mobile-320' ? 20 : 0) + retry));
+    await dialog.getByLabel(/Day worked/).fill(claimed);
+    await dialog.getByLabel(/Days to claim/).fill('0.5');
+    await dialog.getByLabel(/What was the extra work/).fill(reason);
+    await dialog.getByRole('button', { name: 'Send claim' }).tap();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/^Claim sent: 0\.5 days for /)).toBeVisible();
+    await expect(page.getByText(`“${reason}”`).filter({ visible: true })).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    const card = page.locator('article').filter({ hasText: reason });
+    await expect(card.getByText('CTO claim')).toBeVisible();
+    await expectTouchTargets(page);
+    await expectNoHorizontalScroll(page);
+    await card.getByRole('button', { name: 'Approve' }).tap();
+    await expect(
+      page.getByText(/^Approved Maya Santos’s CTO claim for .*: 0\.5 days credited\./),
+    ).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'employee');
+    await open(page, '/balance');
+    // The claim says Credited, and its credit is in the credits list.
+    await expect(
+      page.getByRole('listitem').filter({ hasText: reason }).getByText('Credited'),
+    ).toBeVisible();
+    await expect(
+      page.getByText(reason, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible();
+  });
+});
+
+test.describe('spending CTO (TASK-048)', () => {
+  test('an employee requests CTO on a phone, the manager approves it, and HR sees the record', async ({
+    page,
+  }) => {
+    const { project, retry } = test.info();
+    const day = addDays(todayISO(), 40 + (project.name === 'mobile-320' ? 10 : 0) + retry);
+    const reason = `CTO e2e (${project.name}, try ${retry})`;
+    await signInAs(page, 'employee');
+    await open(page, '/requests/new');
+    await page.getByLabel('Leave type').selectOption({ label: 'CTO' });
+    await page.getByLabel('Start date').fill(day);
+    await page.getByLabel('End date').fill(day);
+    await page.getByLabel('Reason').fill(reason);
+    await page.getByRole('button', { name: 'Submit request' }).tap();
+    await expect(page.getByText('Request submitted')).toBeVisible();
+
+    await page.context().clearCookies();
+    await signInAs(page, 'manager');
+    await open(page, '/approvals');
+    const card = page.locator('article').filter({ hasText: reason });
+    await card.getByRole('button', { name: 'Approve' }).tap();
+    await expect(page.getByText(/^Approved Maya Santos’s CTO request/)).toBeVisible();
+
+    // More CTO than earned is refused at submit — not just warned.
+    await page.context().clearCookies();
+    await signInAs(page, 'employee');
+    await open(page, '/requests');
+    const status = await page.evaluate(
+      async ({ start, end, leaveTypeId }) =>
+        (
+          await fetch('/api/leave-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              leaveTypeId,
+              startDate: start,
+              endDate: end,
+              reason: 'Too much',
+            }),
+          })
+        ).status,
+      { start: addDays(day, 3), end: addDays(day, 40), leaveTypeId: LEAVE_TYPE_IDS.cto },
+    );
+    expect(status).toBe(400);
+
+    await page.context().clearCookies();
+    await signInAs(page, 'hr_admin');
+    await open(page, '/audit/cto');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit report' })).toBeVisible();
+    await expect(page.getByText('Credited').filter({ visible: true }).first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: /^Download CSV/ }).tap(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^leavetrack-cto_all_to_\d{4}-\d{2}-\d{2}\.csv$/);
+    const text = await readFile((await download.path())!, 'utf8');
+    expect(text).toMatch(/^\uFEFF"When \(PHT, UTC\+08:00\)"/);
   });
 });
 

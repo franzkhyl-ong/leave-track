@@ -114,6 +114,8 @@ describe('staff import', () => {
     expect(new Set(policies.map((p) => `${p.type} ${p.rate}`))).toEqual(
       new Set(['Sick 0.83', 'Vacation 1.25']),
     );
+    // CTO is earned as credits, never given a monthly rate (TASK-045 AC2).
+    expect(policies.some((p) => p.type === 'CTO')).toBe(false);
 
     const [record] = await sql`
       select imported_by, added, updated, reactivated, deactivated, file_sha256 from staff_imports`;

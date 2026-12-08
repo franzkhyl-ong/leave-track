@@ -1,5 +1,6 @@
 import type postgres from 'postgres';
 import { AppError } from '@/lib/api/errors';
+import { assertCtoCovers } from '@/lib/data/cto';
 import { selectRequestViews, toRequestView, type RequestViewRow } from '@/lib/data/request-views';
 import { getDb } from '@/lib/db/client';
 import { logger } from '@/lib/logger';
@@ -13,6 +14,7 @@ import {
   type TeamRequestView,
 } from '@/lib/types/domain';
 import { APP_TIME_ZONE, todayISO } from '@/lib/utils/dates';
+import { formatDays } from '@/lib/utils/format';
 import { SOON_START_DAYS, WAITING_FLAG_DAYS } from '@/lib/utils/urgency';
 import { type DecisionInput } from '@/lib/validation/decision';
 
@@ -34,14 +36,17 @@ export interface ApproverIdentity {
 
 export type QueueView = 'pending' | 'decided';
 
-function assertApprover(approver: ApproverIdentity) {
+export function assertApprover(approver: ApproverIdentity) {
   if (approver.role === 'employee') {
     throw new AppError('FORBIDDEN', 'Only managers and HR have an approval queue');
   }
 }
 
 /** The WHERE condition selecting the requests this approver reviews (and may decide). */
-function pendingScope(sql: postgres.Sql | postgres.TransactionSql, approver: ApproverIdentity) {
+export function pendingScope(
+  sql: postgres.Sql | postgres.TransactionSql,
+  approver: ApproverIdentity,
+) {
   return approver.role === 'hr_admin'
     ? sql`u.manager_id is null and r.user_id <> ${approver.id}`
     : sql`u.manager_id = ${approver.id}`;
@@ -270,6 +275,10 @@ interface LockedRequestRow {
   leaveTypeId: string;
   tracksBalance: boolean;
   status: LeaveStatus;
+  credited: boolean;
+  startDate: string;
+  endDate: string;
+  days: number;
 }
 
 /**
@@ -306,6 +315,10 @@ export async function decideLeaveRequest(
         r.user_id as "userId",
         r.leave_type_id as "leaveTypeId",
         lt.tracks_balance as "tracksBalance",
+        lt.credited,
+        r.start_date::text as "startDate",
+        r.end_date::text as "endDate",
+        r.days::float8 as days,
         r.status
       from leave_requests r
       join users u on u.id = r.user_id
@@ -319,6 +332,26 @@ export async function decideLeaveRequest(
     }
     if (request.status !== 'pending') {
       throw new AppError('CONFLICT', `This request was already ${request.status}`);
+    }
+    // CTO: still earned? Credits may have expired, or been spent by leave approved since it was
+    // submitted (TASK-048). Checked against approved leave only, in this transaction.
+    if (request.credited && status === 'approved') {
+      await assertCtoCovers(
+        tx,
+        request.userId,
+        {
+          id: request.id,
+          startDate: request.startDate,
+          endDate: request.endDate,
+          days: request.days,
+        },
+        ['approved'],
+        (covered) =>
+          new AppError(
+            'CONFLICT',
+            `Only ${formatDays(covered)} of CTO can cover these dates now — credits expired or were used since it was requested. Reject it instead.`,
+          ),
+      );
     }
 
     await tx`

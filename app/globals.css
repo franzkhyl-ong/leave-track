@@ -55,6 +55,8 @@
   --color-type-vacation: hsl(174 70% 27%);
   --color-type-sick: hsl(262 48% 50%);
   --color-type-unpaid: hsl(210 14% 45%);
+  /* CTO (TASK-045): magenta — apart from the status colours, so a type never reads as a status. */
+  --color-type-cto: hsl(330 62% 40%);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -145,6 +147,7 @@
     --color-type-vacation: hsl(170 55% 55%);
     --color-type-sick: hsl(262 60% 72%);
     --color-type-unpaid: hsl(210 16% 62%);
+    --color-type-cto: hsl(330 65% 72%);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -186,6 +189,7 @@
       --color-type-vacation: hsl(170 55% 55%);
       --color-type-sick: hsl(262 60% 72%);
       --color-type-unpaid: hsl(210 16% 62%);
+      --color-type-cto: hsl(330 65% 72%);
     }
   }
 

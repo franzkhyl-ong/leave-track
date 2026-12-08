@@ -75,6 +75,19 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 | TASK-043     | EPIC-4 (owner request): a manager's home tile says "N waiting 3+ days · N start by tomorrow" (the cards' own rules, one definition, counted in SQL); a request's history as a timeline                                                                                                   | PR #32                                     |
 | TASK-044     | EPIC-4 (owner request): "Add to calendar" on approved requests (an .ics file through the request page's own scope, 30 an hour, migration adds the action) and a "Your next leave" countdown on everyone's home                                                                           | PR (after #32) — **migration**             |
 
+**EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) is **built on four stacked
+branches (TASK-045 → 048), none merged** — migrations must not reach production before the demo (merging into `main`
+pushes them). Merge order: TASK-045 → 046 → 047 → 048, after the presentation, **together**:
+merging TASK-045 alone shows everyone a CTO card they can't earn or use (the reference row can't be
+cheaply un-inserted — migrations are forward-only). **How to merge:** open ONE pull request from
+`feat/TASK-048-cto-spend-and-audit` into `main` (it contains all four), so CI pushes the six
+migrations (`20261208000200`–`000700`) in one run; review it through the stacked compares (045 vs
+`main`, 046 vs 045, …). Don't squash-merge a lower branch: it breaks the stack. If any later-dated
+migration reaches `main` first, rename the six EPIC-5 files to later timestamps before merging
+(none has been applied anywhere), or `supabase db push` may refuse them as out of order. Before demoing CTO, re-date the seed's credits
+(one expires 20 Dec 2026). Four tasks, about 3 days. Owner's rules: 3-month expiry, half-day
+minimum, earn before use. Backlog #70; US-11 proposed in `docs/traceability.md` §5.
+
 **Production runbook** (`docs/runbook-production.md`):
 
 - Steps 1–10 are done and verified live: health ok, accrual cron, demo import, Sentry test error and `accrual-job` check-ins.
@@ -157,7 +170,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests.
+  Last counts (TASK-044): 847 unit, 298 DB and 199 e2e tests; on the TASK-048 branch: 906 unit, 353 DB, 215 e2e.
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.
@@ -225,7 +238,7 @@ small items (#10, #12, #23, #25, #29, R6, R7, #53) and the "real launch only" it
 | How each epic and task traces to the BRD/PRD and standards  | `docs/traceability.md`                                                                                                                         |
 | What happened in each task (decisions, validation, reviews) | `knowledge/retros/2026-11-24-day0-validate.md`                                                                                                 |
 | Test and validation patterns learned (8a–8k)                | `knowledge/patterns/implement-and-test.md`                                                                                                     |
-| Open work, by ID (next free ID: **#70**)                    | `knowledge/backlog.md`                                                                                                                         |
+| Open work, by ID (next free ID: **#74**)                    | `knowledge/backlog.md`                                                                                                                         |
 | Production setup and troubleshooting                        | `docs/runbook-production.md`                                                                                                                   |
 | Design system                                               | `knowledge/design-system.md`                                                                                                                   |
 | Data access                                                 | `lib/data/*` (SQL plus business rules), `lib/notifications/*`, `lib/monitoring/sentry.ts`                                                      |

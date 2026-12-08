@@ -73,6 +73,24 @@ describe('LeaveRequestForm', () => {
     expect(await screen.findByText(/request submitted/i)).toBeInTheDocument();
   });
 
+  it('CTO: says more than earned is refused, not "you can still submit" (TASK-048)', async () => {
+    const cto: LeaveType = {
+      id: LEAVE_TYPE_IDS.cto,
+      name: 'CTO',
+      tracksBalance: false,
+      credited: true,
+    };
+    const { user } = setup({
+      leaveTypes: [cto],
+      balances: [{ leaveType: cto, confirmed: 1, pending: 0, asOf: null }],
+    });
+    await user.selectOptions(screen.getByLabelText(/leave type/i), 'CTO');
+    await fill(user, '2026-12-21', '2026-12-24');
+    expect(screen.getByText('This is more CTO than you’ve earned')).toBeInTheDocument();
+    expect(screen.getByText(/a request for more is refused/)).toBeInTheDocument();
+    expect(screen.queryByText(/You can still submit/)).not.toBeInTheDocument();
+  });
+
   it('does not warn before dates are chosen, even when pending exceeds the balance', () => {
     setup({ balances: [{ leaveType: vacation, confirmed: 3, pending: 4, asOf: null }] });
     expect(screen.queryByText(/more than your remaining balance/i)).not.toBeInTheDocument();

@@ -59,6 +59,24 @@ const VIEWS: View[] = [
     },
   },
   { name: 'new request', role: 'employee', path: '/requests/new' },
+  {
+    // TASK-046: opened, never sent — the sweep is read-only. Approvals also shows the seeded
+    // CTO claim card (TASK-047).
+    name: 'the Credit CTO dialog (manager)',
+    role: 'manager',
+    path: '/approvals',
+    then: async (page) => {
+      await expect(page.getByText('CTO claim', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Credit CTO' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Credit CTO' });
+      await expect(dialog).toBeVisible();
+      await dialog.evaluate((element) =>
+        Promise.all(
+          element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+        ),
+      );
+    },
+  },
   // TASK-041: your own pending request (with Cancel), and a manager's view of a decided one.
   {
     name: 'a request — your own, pending',
@@ -88,7 +106,13 @@ const VIEWS: View[] = [
     role: 'manager',
     path: '/approvals',
     then: async (page) => {
-      await page.getByRole('button', { name: 'Reject' }).first().click();
+      // A leave request's card, not the seeded CTO claim's (TASK-047).
+      await page
+        .locator('article')
+        .filter({ hasNotText: 'CTO claim' })
+        .getByRole('button', { name: 'Reject' })
+        .first()
+        .click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       // It fades in (150ms): axe must see its settled colours, not a blend halfway through.
@@ -102,6 +126,8 @@ const VIEWS: View[] = [
   { name: 'HR home', role: 'hr_admin', path: '/dashboard' },
   { name: 'audit report', role: 'hr_admin', path: '/audit' },
   { name: 'one person’s history', role: 'hr_admin', path: `/audit?userId=${USER_IDS.maya}` },
+  // TASK-048: HR's CTO record.
+  { name: 'CTO record (HR)', role: 'hr_admin', path: '/audit/cto' },
   { name: 'leave policies', role: 'hr_admin', path: '/policies' },
   { name: 'staff import', role: 'hr_admin', path: '/staff' },
   {

@@ -47,6 +47,7 @@ removed (`--color-*: initial`), so only these utilities exist: `bg-*`, `text-*`,
 | `type-vacation`             | `hsl(174 70% 27%)` (teal)                   | `hsl(170 55% 55%)`                              | Leave-type accent (teal, so not a link)  |
 | `type-sick`                 | `hsl(262 48% 50%)`                          | `hsl(262 60% 72%)`                              | Leave-type accent                        |
 | `type-unpaid`               | `hsl(210 14% 45%)`                          | `hsl(210 16% 62%)`                              | Leave-type accent                        |
+| `type-cto`                  | `hsl(330 62% 40%)`                          | `hsl(330 65% 72%)`                              | Leave-type accent (CTO, TASK-045)        |
 
 **Blue rules.** White text never goes on the logo blue (2.9:1), and the logo blue is never text on
 a light surface: filled controls are `bg-action text-action-fg`; links and blue text are `primary`.
@@ -155,10 +156,25 @@ Tailwind defaults: `sm` 640 · `md` 768 · `lg` 1024 · `xl` 1280. Supported fro
 - An approved request's page offers "Add to calendar" (TASK-044): a plain `<a download>` styled as a
   secondary button (not `next/link`, which would prefetch the file), named "Add to calendar: <type>
   leave, <dates>" so the spoken name starts with the visible words (WCAG 2.5.3).
+- CTO (TASK-045) is a leave type of its own colour (`type-cto`, magenta, kept apart from the status
+  colours). Its balance card says "Earned as credits · 0.5 days must be used by …" instead of an
+  accrual date; the balance page lists each credit (`CtoCredits`: worked on, earned, left, use by,
+  status as Usable / Used / Expired with an icon, reason, credited by).
+- Approvals has a "Credit CTO" button (TASK-046) for anyone with people to credit: a dialog with
+  who, the day worked (a date picker capped at Manila's today), days in half steps and the reason;
+  the result ("Credited 0.5 days of CTO to …, usable until …") is announced after it closes.
+- CTO claims (TASK-047): the balance page lists your claims (Pending / Credited / Rejected with the
+  reason / Cancelled, icon and words) with "Claim CTO"; Approvals → Pending shows them above the
+  leave queue under "CTO claims (n)", each card marked "CTO claim" with a gift icon, Approve and Reject
+  (a reason is required). The Pending count and the nav badge include them.
+- CTO is on the request form like any type (TASK-048); more than you've earned is refused with how
+  much the credits do cover. HR's audit page has two tabs, "Leave decisions" and "CTO credits"
+  (`AuditTabs`); the CTO tab lists credits (Credited / Claim approved) and rejected claims, with the
+  same filters and its own CSV.
 - Everyone's home starts their own part with `NextLeave` (TASK-044): a palm-tree icon on
   `approved-subtle`, "Your next leave" or "You're on leave today", the type and dates, and "in N
   days" / "tomorrow" / "back on …" in Philippine days; the card opens the request.
-- Grids: balance cards 1 → 2 (`sm`) → 3 (`lg`); HR stat tiles 2 → 4 (`lg`).
+- Grids: balance cards 1 → 2 (`sm`) → 4 (`2xl`) — four types (TASK-045) sit 2 × 2, never 3 + 1; HR stat tiles 2 → 4 (`lg`).
 
 ## Iconography
 

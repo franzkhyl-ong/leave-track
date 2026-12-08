@@ -33,6 +33,7 @@ export default async function NewRequestPage() {
     );
   }
 
+  // CTO is offered like any type; the server refuses more than you've earned (TASK-048).
   const balances = loaded.data;
   const leaveTypes = balances.map((balance) => balance.leaveType);
 

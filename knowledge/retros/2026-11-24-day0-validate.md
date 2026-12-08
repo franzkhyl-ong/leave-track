@@ -1944,3 +1944,147 @@ for the order and the pill, the full e2e suite, and an audit at 320/375/768/1440
   e2e touch-target check measures it again (it was exempt as running text); a comment records that
   the tab (`aria-current`) and the list's heading convey "pending" now the pill is hidden. Kept:
   the skeleton's small height shift; the error alert stays `role=alert`.
+
+## EPIC-5 · TASK-045 — CTO leave type and the credits ledger (2026-12-08)
+
+The owner chose to build EPIC-5 unattended, task by task on stacked branches, merging nothing
+(merging pushes migrations to production; the CI `db-push` job runs only on pushes to `main`,
+checked before the first push). Decisions, all recommended: CTO is `tracks_balance = false` plus a
+new `credited` flag, so every accrual path already ignores it (1a); hidden from the request form,
+and the API refuses it, until TASK-048 (2a); a credit counts for leave up to and including its last
+day, 3 months after the day worked (3a); two demo credits for Maya in the fixtures (4a); nothing
+merged before the demo (5a).
+
+- **A second opinion before validating found a real bug.** The first balance math was a running
+  total ordered by expiry, which let an already-expired credit absorb later leave and overstated
+  what was left. It's now one shared rule, `allocateCto` (`lib/utils/cto.ts`): leave in date order,
+  each from credits earned before it and still valid on its last day, soonest-to-expire first —
+  the same function TASK-048 will use to check spending. A DB test covers exactly the failing case.
+- The new test's first expectation was wrong (a one-day leave is 1 day, not half); the code was
+  right, and the test still proves the expired credit isn't consumed.
+- e2e: the seed's credits have fixed dates that expire, so the global setup credits Maya a week
+  before Manila's today; date-specific checks stay in DB tests with a pinned `today`.
+- The balance grid became 1 → 2 → 4 columns: with four types, 2 × 2 instead of 3 + 1.
+- Gates: 862 unit, 313 DB, 199 e2e. Mutations 13/13 (one first reported as a miss was a malformed
+  mutation that renamed the update trigger instead of removing it; rerun correctly, caught). Browser
+  audit: balance page and home at 320/768/1024/1440, light and dark — axe, no sideways scroll, 40 px.
+
+## EPIC-5 · TASK-045 code review (2026-12-08)
+
+Nothing critical or high. Confirmed: the allocation (half days, a leave spanning an expiry, ties,
+greedy soonest-expiry is sound), the generated expiry is immutable on Postgres 17, the triggers and
+grants, rules 1, 2, 5, 6 and 7, and every caller of `getBalanceSummaries`.
+
+- **Fixed (medium): the database didn't refuse CTO leave requests** — only `submitLeaveRequest`
+  did, and the app role can insert `leave_requests`. A new trigger, `leave_requests_no_credited`,
+  refuses insert or a type change to CTO; TASK-048 drops it in the migration that adds its own
+  checks. Negative DB test added; tests that stand in for TASK-048 lift it for their own insert.
+- **Recorded (medium): merging TASK-045 alone is user-visible** (a CTO card nobody can earn or use).
+  EPIC-5 merges as a whole after the demo — HANDOFF says so, with re-dating the seed's credits.
+- **Fixed:** a credit for a day still to come no longer counts as available (TASK-046 also refuses
+  future dates); an expired credit's "Left" shows "—" ("None, expired"), not unusable days; the
+  credits skeleton is a `role="status"` region; the balance skeleton has 4 cards.
+- **For TASK-048 (noted):** the spend check must read credits and CTO leave in one transaction with
+  a lock — the display's two parallel reads are fine for display only. The balance page reads the
+  ledger twice (once inside the summaries): cheap, left.
+
+## EPIC-5 · TASK-046 — managers and HR credit CTO (2026-12-08)
+
+Decisions (recommended, taken unattended): the "Credit CTO" action lives on Approvals, the page
+where approvers already work (1a); who may be credited is the queues' scope — a manager's current
+direct reports, HR's people with no manager, never yourself — and it is part of the insert, so
+anyone else gets one 403 and nothing is written (2a); the day worked is Manila's today or earlier
+and recent enough that its credit hasn't expired (3a); the credit row itself is the record —
+`audit_log` rows must belong to a leave request, so a credit isn't forced into it (4a); 60 grants an
+hour (5a); **reversing a mistaken credit is deferred** (backlog #71), so AC3 is PARTIAL.
+
+- The usage limit cut the run after the first commit (`ab56220`, work in progress): the route
+  test's table of bad bodies didn't typecheck (mixed shapes in `it.each`); typed, it passes.
+- **Mutations 10/10, after one gap:** "quarter days pass validation" slipped through because the
+  tests used 0.25, which the half-day minimum already refuses; 1.25 now tests the half-step rule.
+- Gates: 879 unit, 324 DB, 203 e2e (a manager credits Maya on a phone, axe on the open dialog, and
+  Maya sees the credit; an employee's POST is refused by the route rule).
+- **Code review** (nothing critical or high):
+  - **Fixed (medium):** submitting again (Enter) while a credit was being sent could record it twice,
+    permanently, since reversal is deferred; `submit` now returns while busy (tested; the mutation
+    is caught). A lost response says to check the credits before retrying, because it may have saved.
+  - **Fixed (medium):** the success message sat in the page header's actions and could widen it; it
+    is capped at `max-w-sm`.
+  - **Fixed:** the grant locks the person (`for share of u`) so a reassignment or a leaver committing
+    meanwhile is re-checked (rule 1); a failed grantee list says "Crediting CTO is unavailable right
+    now" instead of hiding the button; an empty day count asks for one instead of "at least half a
+    day"; Cancel clears the form like Escape.
+  - Gates after the fixes: 883 unit, 324 DB, 203 e2e (as the app role, so `for share` is allowed).
+
+## EPIC-5 · TASK-047 — employees claim CTO for approval (2026-12-08)
+
+Decisions (recommended, unattended): a `cto_claims` table with a guard trigger mirroring
+`guard_decision`, approving writes exactly one linked credit in the same transaction (1a); claims
+share the leave request rate-limit buckets — the same human actions — so no action-list migration
+(2a); employees claim and cancel on the balance page, reviewers decide in a "CTO claims" section on
+Approvals → Pending, and the Pending count and nav badge include them (3a); the day rules are the
+grant's, re-checked at approval so an already-expired credit can't be approved (4a); no emails (5a).
+
+- **The DB tests caught a real bug at once:** the submit used `WITH … INSERT` and selected the row
+  in the same statement, which Postgres can't see — every claim came back empty. It now inserts,
+  then reads.
+- **Mutations 11/11, after two gaps:** "leavers can claim" had no test; the nav badge's sum lived in
+  the layout, untested — it moved to `countApprovalsWaiting` (`lib/data/approvals-waiting.ts`) with
+  a DB test. When only claims are waiting, the leave queue's "You're all caught up" is hidden.
+- Gates: 898 unit, 340 DB, 205 e2e — the whole flow on a phone: Maya claims, Daniel approves, the
+  claim says Credited and the credit appears.
+- **Code review** (nothing critical or high; locking, finality and scope confirmed):
+  - **Fixed (medium): the same day could be credited twice** — a claim and a grant, or two claims.
+    New rule, enforced by the database: one CTO credit per person per day worked
+    (`cto_credits_user_day_idx`) and one live claim per day (`cto_claims_user_day_idx`); grants,
+    claims and approvals answer 409 ("already has CTO credited or claimed"). The e2e flows now use a
+    different day per phone project and retry.
+  - **Fixed (medium):** a claim that waited past its day's 3 months was 400 on approval and stuck in
+    the queue; it's now a 409 that says to reject it, and the queue refreshes after any decision
+    result, so a card decided or cancelled meanwhile doesn't linger.
+  - **Fixed:** a failed reject keeps the dialog open with the reason and the error; a refused cancel
+    refreshes to show the claim's real status; the leave empty state is hidden when the claims
+    failed to load; a claim's bad id says "Unknown CTO claim".
+  - **Backlog #72:** claim lists aren't paged; shared rate-limit buckets; a single HR admin (#26).
+    Claim decisions live in `cto_claims` and `cto_credits`, not `audit_log` (which needs a leave
+    request): TASK-048 shows them to HR.
+
+## EPIC-5 · TASK-048 — spend CTO only once earned, and audit it end to end (2026-12-08)
+
+Decisions (recommended, unattended): CTO opens on the request form and TASK-045's database stop-gap
+is dropped in the same migration (1a); earn before use is one shared check, `assertCtoCovers`
+(`allocateCto` again), at submit with pending CTO counted as spoken for and again at approval
+against approved leave only, each in its own transaction with the person's row locked — refused,
+not warned (2a); HR's record is a "CTO credits" tab on the audit page — credits (granted or from an
+approved claim) and rejected claims, the report's filters, keyset paging, a count in SQL, and its
+own streamed CSV (3a). CTO leave itself is already in the decisions report.
+
+- First run: three tests failed, all set-up mistakes in the tests (Maya's seeded credits covered the
+  "used since" case; the audit read wasn't given the test connection); each fixed once. The first
+  draft counted later pages' totals by loading every row — replaced with a SQL count before it ran.
+- **Mutations 8/8:** no check at submit or at approval, pending not spoken for, a shortfall
+  ignored, the wrong claims or order in the record, the employee filter ignored, the export open to
+  everyone.
+- Gates: 905 unit, 352 DB, 211 e2e (on a phone Maya requests CTO, Daniel approves, more than earned
+  is a 400, and HR opens the CTO tab and downloads its CSV; the CTO page is in the page sweep).
+- **EPIC-5 is complete on four stacked branches, unmerged.** Merge 045 → 046 → 047 → 048 together
+  after the presentation: merging pushes six migrations to production. Re-date the seed's credits
+  before demoing CTO.
+- **Code review — one high, fixed.** Earn-before-use only asked whether the _new_ request was
+  covered. Because credits go to leave in date order, an earlier-dated request could take a credit
+  that a later one, already counted, relied on — two requests approved against one day of credit,
+  with the balance never going negative to show it. `assertCtoCovers` now compares the days nothing
+  covers across all of the person's CTO leave, with and without the new one, and refuses if any
+  leave loses cover. A DB test runs the reviewer's exact sequence (submit and approval), and putting
+  back the old check fails it. **Fixed (medium):** the request form said "You can still submit" for
+  CTO over the balance; CTO now says more than earned is refused. Confirmed: CTO leave decisions stay
+  in the decisions report (it doesn't filter by type); `/audit/cto` is HR-only through the `/audit`
+  rule. Gates after the fixes: 906 unit, 353 DB, 211 e2e.
+- **Final check before the summary (a second opinion):** two ACs written as "Done" weren't fully
+  met. TASK-048 AC4 promised the tablet/desktop sweep covers the Credit CTO dialog and a claim
+  card — the global setup now seeds a pending claim, and the sweep opens the dialog read-only (two
+  older tests that pressed the first "Reject" now pick a leave card). TASK-047 AC4 ("same tabs and
+  counts") is **partial**: decided claims aren't on the Decided tab (#73); TASK-046 AC3 stays
+  partial (#71). The CSV says so. HANDOFF has the merge plan: one PR from TASK-048's branch.
+  Preview deployments can't reach the real database (`DATABASE_URL` is production-only, runbook
+  step 7). Final gates on TASK-048: 906 unit, 353 DB, 215 e2e.

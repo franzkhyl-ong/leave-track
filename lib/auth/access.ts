@@ -48,6 +48,8 @@ export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: readonly Role[]
   { prefix: '/api/staff', roles: ['hr_admin'] },
   // HR's test error for the error tracker (TASK-023).
   { prefix: '/api/ops', roles: ['hr_admin'] },
+  // Crediting CTO (TASK-046): approvers only; who exactly is checked in the SQL.
+  { prefix: '/api/cto-credits', roles: ['manager', 'hr_admin'] },
 ];
 
 export function isRole(value: unknown): value is Role {

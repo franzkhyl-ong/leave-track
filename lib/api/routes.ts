@@ -24,6 +24,11 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { path: '/api/leave-requests/:id/decision', methods: ['POST'] },
   { path: '/api/leave-requests/:id/cancel', methods: ['POST'] },
   { path: '/api/leave-requests/:id/calendar', methods: ['GET'] },
+  { path: '/api/cto-credits', methods: ['POST'] },
+  { path: '/api/cto-claims', methods: ['POST'] },
+  { path: '/api/audit/cto-export', methods: ['GET'] },
+  { path: '/api/cto-claims/:id/decision', methods: ['POST'] },
+  { path: '/api/cto-claims/:id/cancel', methods: ['POST'] },
   // Before ':userId': the first pattern that matches wins (TASK-037).
   { path: '/api/audit/export', methods: ['GET'] },
   { path: '/api/audit/:userId', methods: ['GET'] },
