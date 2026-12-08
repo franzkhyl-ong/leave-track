@@ -2189,3 +2189,36 @@ unchanged.
   buttons: the two fields now shrink (`sm:min-w-28 sm:max-w-40 sm:flex-1`) and everything stays on
   one line, audited at 640, 700, 767, 768, 1024 and 1440. The offsets' assumptions (20 px label,
   6 px gap, 44 px input, 40 px buttons) are written beside them. Gates after the fixes: 942 unit.
+
+## EPIC-4 · TASK-052 — preview and run next month's accrual early, for the demo (2026-12-08)
+
+The owner wanted to show live that a rate change reaches balances, and asked for a button that runs
+`accrueOnce`. Advised against it — `accrueOnce` alone skips the ledger, so every press would add a
+month for good — and built the guarded version instead. Decisions (recommended): a read-only
+preview first (1a); always the month after the current one, so a second press shows the guard (2a);
+its own rate limit, 3 an hour, with a migration (3a); no Sentry check-in (4a); logged, ledger
+unchanged (5a); off unless `DEMO_TOOLS=true` (6a).
+
+- Apply: `accrueOnce`'s "who accrues what" became one shared SQL fragment used by the run and the
+  preview, so the preview can't drift. `runEarlyAccrual` is just `runMonthlyAccrual` for next
+  month. The preview counts the months a run would catch up first. Deviations, flagged: the
+  shared types moved to `lib/types/domain.ts` (a client component must not import `lib/data/`), and
+  AC1's "404 for everyone" was reworded — `/api/ops` is HR-only at the proxy, so others get 403
+  before the route; HR gets 404.
+- **Mutations 11/11** after one fix: letting Unpaid accrue first slipped through the new tests —
+  their data had no Unpaid policy, so "never Unpaid" checked nothing. The test now gives Maya one.
+  The others: leavers accruing, the preview ignoring catch-up, running this month instead of next,
+  a looser limit, no flag, not HR only, no limit, no body check, Run offered on a claimed month,
+  no page refresh.
+- Real run in the browser (a temporary spec, deleted): preview → Run → "January 2027 accrued", the
+  page refreshes to "Last accrual: January 2027"; preview again says it's accrued and offers no
+  Run; a second POST is `accrued: false`.
+- Gates: 957 unit, 379 DB, 223 e2e (production build as `leavetrack_app`, the tool on).
+- For the owner after merge: runbook step 13 (`DEMO_TOOLS=true` in Vercel, redeploy).
+- **Code review — no high or medium findings.** Confirmed: nothing changes a balance outside the
+  ledger claim, `accrueOnce`'s SQL is unchanged, the preview's maths matches the run, and the
+  route's order and limits are right. Fixed (low): the preview reads in one read-only snapshot; it
+  says when a run would refuse (more than 12 missed months) and offers no Run; it says when its
+  list is cut off; the card shows the first 50 balances with a count; Preview and Run can't overlap
+  (a stale preview could offer Run again); the comments say the flag-off 404 is for HR. No change
+  (low): the read-only preview has no rate limit. Gates after the fixes: 960 unit, 381 DB, 223 e2e.

@@ -37,6 +37,7 @@ export const API_ROUTES: readonly ApiRoute[] = [
   { path: '/api/policies', methods: ['PUT'] },
   { path: '/api/staff/import', methods: ['POST'] },
   { path: '/api/ops/test-error', methods: ['POST'] },
+  { path: '/api/ops/demo-accrual', methods: ['GET', 'POST'] },
 ];
 
 const compiled = API_ROUTES.map((route) => ({

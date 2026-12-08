@@ -32,6 +32,9 @@ const envSchema = z.object({
   // Links in emails: APP_URL if set, else Vercel's own production address (set by Vercel).
   APP_URL: z.url().optional(),
   VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
+  // Showcase tools (TASK-052): 'true' shows HR the "next month's accrual" preview and early run.
+  // Unset or anything else → off, and its routes answer 404. Not a secret; server-only.
+  DEMO_TOOLS: z.string().optional(),
 });
 
 export type AppEnv = 'development' | 'staging' | 'production';
@@ -47,6 +50,11 @@ function readProcessEnv(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(process.env).filter((entry): entry is [string, string] => Boolean(entry[1])),
   );
+}
+
+/** Showcase tools are on only when DEMO_TOOLS is exactly 'true' (TASK-052). */
+export function demoToolsOn(): boolean {
+  return getEnv().DEMO_TOOLS === 'true';
 }
 
 export function getEnv(): Env {

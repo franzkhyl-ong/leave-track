@@ -307,6 +307,21 @@ address; this is the key.
    are keyed with `CRON_SECRET` instead; Vercel → Logs shows "CLIENT_KEY_SECRET is not set". Its own
    secret is better: one secret, one purpose.)
 
+## 13. Turn on the showcase tools (optional, for demos)
+
+The early accrual on HR's Home → Monitoring (TASK-052) is off unless you switch it on. It's a demo
+tool: it adds next month's leave to everyone now, once, and the scheduled run on the 1st then skips
+that month. Leave it off in a real deployment.
+
+1. Vercel → your project → **Settings → Environment Variables** → **Add**:
+   - **Key:** `DEMO_TOOLS` · **Value:** `true` · **Environment:** Production only.
+   - Not a secret: it holds no password or key.
+2. **Deployments** → the latest Production deployment → **⋯ → Redeploy**. Settings only take effect
+   on a new deployment.
+3. Check: sign in as an HR admin → Home → Monitoring shows **Demo: next month's accrual**. Press
+   **Preview** as often as you like (it writes nothing). Press **Run** only when you mean it.
+4. To switch it off: delete the variable and redeploy.
+
 ## Before you present
 
 - **Supabase Free pauses a project after about a week without activity.** The day before, open the

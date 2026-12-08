@@ -447,3 +447,43 @@ export interface StaffImportResult {
   reactivated: number;
   deactivated: number;
 }
+
+/** One accrual run's outcome (TASK-017, lib/data/accrual.ts). */
+export interface AccrualResult {
+  /**
+   * First day of the month this run is for (UTC). The job runs at 00:05 UTC — 08:05 in Manila —
+   * so the UTC month and the staff's month always agree (TASK-038).
+   */
+  period: ISODate;
+  /** `false` when the month was already accrued — the run changed nothing (AC2). */
+  accrued: boolean;
+  /** Balance rows this month's accrual changed (not counting caught-up months). */
+  balancesUpdated: number;
+  /** Missed months this run accrued first, oldest first (#38, TASK-023). Usually empty. */
+  caughtUp: ISODate[];
+}
+
+/** HR's preview of an early accrual (TASK-052): one person's one leave type. */
+export interface AccrualPreviewRow {
+  userId: string;
+  name: string;
+  leaveType: string;
+  /** The balance now (0 if there's no balance row yet), the monthly rate, and after the run. */
+  now: number;
+  rate: number;
+  after: number;
+}
+
+/** What a run for `period` would add, written nowhere (TASK-052). */
+export interface AccrualPreview {
+  period: ISODate;
+  /** Already accrued: a run would change nothing. */
+  claimed: boolean;
+  /** Missed months a run would accrue first (#38), oldest first — counted in `after`. */
+  catchUp: ISODate[];
+  /** More missed months than a run will catch up (MAX_CATCH_UP_MONTHS): a run would refuse. */
+  tooFarBehind: boolean;
+  rows: AccrualPreviewRow[];
+  /** More rows than the preview returns: the list is cut off. */
+  truncated: boolean;
+}

@@ -14,6 +14,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { requireSession } from '@/lib/auth/session';
 import { getLastAccrualRun } from '@/lib/data/accrual';
+import { demoToolsOn } from '@/lib/env';
 import { getOrgStats } from '@/lib/data/audit';
 import { getBalanceSummaries } from '@/lib/data/leave-balances';
 import { getMyNextLeave, getMyRequests } from '@/lib/data/leave-requests';
@@ -181,6 +182,7 @@ async function HrSummary() {
           reportingOn={isMonitoringOn()}
           lastRun={lastRun.data}
           error={lastRun.error}
+          demoTools={demoToolsOn()}
         />
       </div>
     </section>
