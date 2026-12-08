@@ -255,6 +255,32 @@ describe('browser error reports (TASK-032)', () => {
   });
 });
 
+describe('signing out', () => {
+  function signOut(headers: Record<string, string> = {}, method = 'POST') {
+    return proxy(
+      new NextRequest(new URL('/api/auth/sign-out', 'http://localhost:3000'), {
+        method,
+        headers: { host: 'localhost:3000', ...headers },
+      }),
+    );
+  }
+
+  it('reaches the route with no session — never redirected (the Sentry "unexpected response")', async () => {
+    const response = await signOut({
+      origin: 'http://localhost:3000',
+      'sec-fetch-site': 'same-origin',
+    });
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('refuses another site (403) and any method but POST (405)', async () => {
+    expect((await signOut({ origin: 'https://evil.example' })).status).toBe(403);
+    expect((await signOut({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await signOut({}, 'GET')).status).toBe(405);
+  });
+});
+
 describe('the proxy matcher (TASK-028 code review)', () => {
   it.each(['/api/audit/x.png', '/api/leave-requests/a.svg/decision', '/api/health', '/dashboard'])(
     'runs the proxy for %s',

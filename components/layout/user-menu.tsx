@@ -1,5 +1,4 @@
 import { LogOut } from 'lucide-react';
-import { signOut } from '@/app/(auth)/login/actions';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { ROLE_LABELS, type Role } from '@/lib/types/domain';
@@ -24,7 +23,8 @@ export function UserMenu({ name, email, role, className }: UserMenuProps) {
       </div>
       <div className="flex items-center justify-between gap-2">
         <Badge variant="primary">{ROLE_LABELS[role]}</Badge>
-        <form action={signOut}>
+        {/* A plain form post, not a server action: it works even once the session has ended. */}
+        <form method="post" action="/api/auth/sign-out">
           <button
             type="submit"
             className="inline-flex h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg"
