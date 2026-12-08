@@ -2112,3 +2112,9 @@ it); the Balance page's CTO table keeps "1 day".
   failed lookup logged by id and reported, nothing without SMTP). Sending one reviewer only, or the
   wrong email kind, fails it.
 - Gates: 920 unit, 362 DB, 215 e2e.
+- **Code review:** no high or medium findings. Confirmed: `reviewersOf` is the queues' rule (same
+  SQL text, so the leave emails are unchanged); the `guarded`/`safely` refactor keeps the order and
+  log fields; a claim's credit is joined by its unique `claim_id`; every value is escaped; ISO dates
+  format without a time-zone shift; the bare-number Days keeps its "Days" label on phone cards. Low,
+  no change: an approved claim without a credit can't exist (same transaction), and the
+  reviewer-who-left case is already the DB test (Daniel left, Maya's `manager_id` still his).
