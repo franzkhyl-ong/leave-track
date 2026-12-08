@@ -56,22 +56,16 @@ export function icsSummary(request: LeaveRequestView, viewerId: string): string 
   return request.requester.id === viewerId ? what : `${request.requester.name}: ${what}`;
 }
 
-export function requestIcs(
-  request: LeaveRequestView,
-  { viewerId, now = new Date() }: { viewerId: string; now?: Date },
-): string {
+/** One leave as a VEVENT: dates, type and — for someone else's — the name; nothing private. */
+function eventLines(request: LeaveRequestView, viewerId: string, now: Date): string[] {
   const notes = [
     request.startHalfDay ? 'Starts at midday.' : null,
     request.endHalfDay ? 'Ends at midday.' : null,
     'Approved in LeaveTrack.',
   ].filter(Boolean);
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//LeaveTrack//Leave request//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
+  return [
     'BEGIN:VEVENT',
+    // The same UID in every file, so a calendar app that re-imports updates instead of copying.
     `UID:${request.id}@leavetrack`,
     `DTSTAMP:${utcStamp(now)}`,
     `DTSTART;VALUE=DATE:${basicDate(request.startDate)}`,
@@ -81,9 +75,41 @@ export function requestIcs(
     `DESCRIPTION:${icsText(notes.join(' '))}`,
     'TRANSP:OPAQUE',
     'END:VEVENT',
+  ];
+}
+
+function calendarText(events: string[][], prodId: string): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `PRODID:-//LeaveTrack//${prodId}//EN`,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    ...events.flat(),
     'END:VCALENDAR',
   ];
   return lines.map(foldLine).join(CRLF) + CRLF;
+}
+
+export function requestIcs(
+  request: LeaveRequestView,
+  { viewerId, now = new Date() }: { viewerId: string; now?: Date },
+): string {
+  return calendarText([eventLines(request, viewerId, now)], 'Leave request');
+}
+
+/**
+ * Many approved leaves as one file (TASK-050): the Calendar page's "Add to calendar", one event
+ * per leave exactly as `requestIcs` writes it. No leave → a valid calendar with no events.
+ */
+export function calendarIcs(
+  requests: readonly LeaveRequestView[],
+  { viewerId, now = new Date() }: { viewerId: string; now?: Date },
+): string {
+  return calendarText(
+    requests.map((request) => eventLines(request, viewerId, now)),
+    'Calendar',
+  );
 }
 
 /** leavetrack-vacation-2026-12-21.ics — no names in a file name. */
@@ -93,4 +119,9 @@ export function icsFilename(request: LeaveRequestView): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
   return `leavetrack-${type || 'leave'}-${request.startDate}.ics`;
+}
+
+/** leavetrack-my-leave.ics / leavetrack-team-leave.ics — no names in a file name (TASK-050). */
+export function calendarFilename(view: 'mine' | 'team'): string {
+  return view === 'team' ? 'leavetrack-team-leave.ics' : 'leavetrack-my-leave.ics';
 }

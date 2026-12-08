@@ -68,6 +68,8 @@ auditable, 3-year-retained decision record.
    their manager, its decider and HR — in the query; anyone else gets the same "Request not found".
    Its calendar file (`/api/leave-requests/:id/calendar`, TASK-044) reads through the same function,
    approved requests only, and never carries the reason, an email or a decision note.
+   The Calendar page's export (`/api/calendar/export`, TASK-050) is the same for a whole tab: approved
+   leave from today, in that tab's scope in SQL (`getCalendarExport`), at most 500 events.
    CTO claims (TASK-047, `lib/data/cto-claims.ts`) follow the same scope and rules: decided in a locked
    transaction that also writes the claim's one credit; `guard_cto_claim` keeps decisions final.
    Decisions lock the request through that same scope (no row → `403`, whatever the reason), and the

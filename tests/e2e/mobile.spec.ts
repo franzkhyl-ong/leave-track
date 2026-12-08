@@ -872,6 +872,44 @@ test.describe('add approved leave to a calendar app (TASK-044)', () => {
   });
 });
 
+test.describe('add a whole calendar tab to a calendar app (TASK-050)', () => {
+  test('a manager downloads the team tab as one .ics file on a phone', async ({ page }) => {
+    await signInAs(page, 'manager');
+    await open(page, '/calendar?view=team');
+    const link = page.getByRole('link', {
+      name: 'Add to calendar: your team’s approved leave, and yours, from today',
+    });
+    await expect(link).toHaveAttribute('href', '/api/calendar/export?view=team');
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), link.tap()]);
+    expect(download.suggestedFilename()).toBe('leavetrack-team-leave.ics');
+    const text = await readFile((await download.path())!, 'utf8');
+    expect(text).toMatch(/^BEGIN:VCALENDAR\r\n/);
+    expect(text).toMatch(/END:VCALENDAR\r\n$/);
+    expect(text).not.toMatch(/@example\.com/);
+    // Only the fixed notes, never a reason or a decision note.
+    for (const line of text.split('\r\n').filter((l) => l.startsWith('DESCRIPTION:'))) {
+      expect(line).toMatch(
+        /^DESCRIPTION:(Starts at midday\. )?(Ends at midday\. )?Approved in LeaveTrack\.$/,
+      );
+    }
+  });
+
+  test('an employee’s link is their own leave, whatever the address asks for', async ({ page }) => {
+    await signInAs(page, 'employee');
+    await open(page, '/calendar?view=team');
+    await expect(
+      page.getByRole('link', { name: 'Add to calendar: your approved leave, from today' }),
+    ).toHaveAttribute('href', '/api/calendar/export');
+    const response = await page.request.get('/api/calendar/export?view=team');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-disposition']).toBe(
+      'attachment; filename="leavetrack-my-leave.ics"',
+    );
+  });
+});
+
 test.describe('crediting CTO (TASK-046)', () => {
   test('a manager credits a report on a phone, and the report sees the credit', async ({
     page,
