@@ -251,6 +251,27 @@ test.describe('early accrual preview (TASK-052)', () => {
 });
 
 test.describe('leave policies (TASK-022)', () => {
+  test('the bulk bar shows the typed rate a year, and nothing is saved by typing (TASK-051)', async ({
+    page,
+  }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/policies');
+    for (const name of ['Select Maya Santos', 'Select Liam Chen']) {
+      await page.getByRole('checkbox', { name }).filter({ visible: true }).tap();
+    }
+    const bulk = page.getByRole('form', { name: 'Set one rate for the selected people' });
+    const rate = bulk.getByLabel('Days per month');
+    await rate.fill('0.43');
+    await expect(rate).toHaveAccessibleDescription('= 5.16 days a year');
+    await rate.fill('9');
+    await expect(rate).not.toHaveAccessibleDescription(/a year/);
+    await rate.fill('1.25');
+    await expect(rate).toHaveAccessibleDescription('= 15 days a year');
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+
   test('HR edits a rate on a phone and sees it in Recent changes', async ({ page }) => {
     await signInAs(page, 'hr_admin');
     await open(page, '/policies');

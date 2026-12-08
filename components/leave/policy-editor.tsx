@@ -87,6 +87,7 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
   const selectedRows = rows.filter((row) => selected.has(row.user.id));
   const [bulkType, setBulkType] = useState(tracked[0]?.id ?? '');
   const [bulkRate, setBulkRate] = useState('');
+  const bulkTyped = readRate(bulkRate);
   const [bulkError, setBulkError] = useState<string | null>(null);
 
   async function submit(changes: PolicyChangeInput[], showError: (text: string) => void) {
@@ -197,12 +198,19 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
             event.preventDefault();
             saveBulk();
           }}
-          className="m-4 flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3 sm:flex-row sm:flex-wrap sm:items-end md:mx-6"
+          className="m-4 flex flex-col gap-3 rounded-md border border-border bg-surface-muted p-3 sm:flex-row sm:flex-wrap sm:items-start md:mx-6"
         >
-          <p className="text-sm font-medium text-fg sm:self-center">
-            {selectedRows.length} selected
-          </p>
-          <FormField id="bulk-type" label="Leave type" className="sm:w-40">
+          {/* Lined up with the inputs, below the fields' labels, so a hint or an error under a
+              field grows the bar downwards instead of moving the controls (TASK-051). The offsets
+              assume FormField's 20 px label and 6 px gap (inputs start 26 px down), a 44 px input
+              (h-11) and 40 px buttons (h-10): change those and these must follow. The two fields
+              shrink rather than wrap (640–767 px), so everything stays on one line. */}
+          <p className="text-sm font-medium text-fg sm:mt-9.5">{selectedRows.length} selected</p>
+          <FormField
+            id="bulk-type"
+            label="Leave type"
+            className="sm:max-w-40 sm:min-w-28 sm:flex-1"
+          >
             {(control) => (
               <Select {...control} value={bulkType} onChange={(e) => setBulkType(e.target.value)}>
                 {tracked.map((type) => (
@@ -216,8 +224,10 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
           <FormField
             id="bulk-rate"
             label="Days per month"
+            // The typed rate a year, as in the single edit (TASK-042); nothing while invalid.
+            hint={'rate' in bulkTyped ? perYear(bulkTyped.rate) : undefined}
             error={bulkError ?? undefined}
-            className="sm:w-40"
+            className="sm:max-w-40 sm:min-w-28 sm:flex-1"
           >
             {(control) => (
               <Input
@@ -228,14 +238,23 @@ export function PolicyEditor({ rows, leaveTypes, error = null }: PolicyEditorPro
                 max={RATE_MAX}
                 step={0.01}
                 value={bulkRate}
-                onChange={(e) => setBulkRate(e.target.value)}
+                onChange={(e) => {
+                  setBulkRate(e.target.value);
+                  // An edited rate is re-checked on save: no stale error beside its yearly figure.
+                  setBulkError(null);
+                }}
               />
             )}
           </FormField>
-          <Button type="submit" isLoading={saving}>
+          <Button type="submit" isLoading={saving} className="sm:mt-7">
             Set rate for {selectedRows.length}
           </Button>
-          <Button type="button" variant="ghost" onClick={() => setSelected(new Set())}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setSelected(new Set())}
+            className="sm:mt-7"
+          >
             Clear
           </Button>
         </form>

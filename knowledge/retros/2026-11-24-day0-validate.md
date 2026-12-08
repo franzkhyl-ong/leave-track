@@ -2166,6 +2166,30 @@ month (4a); TASK-044's UIDs, so Apple Calendar updates instead of copying (5a).
   TASK-044's file and the on-screen calendar already do; the export shares the 30-an-hour
   `calendar` limit with single downloads. Gates after the fixes: 940 unit, 371 DB, 221 e2e.
 
+## EPIC-4 · TASK-051 — the bulk rate's yearly equivalent (2026-12-08)
+
+The owner noticed that setting one rate for many people on Policies showed no "= N days a year",
+unlike the single edit (TASK-042). Decisions (recommended): the figure as the field's hint, through
+FormField so it's announced (1a); nothing while the rate isn't valid (2a). Display only: saving is
+unchanged.
+
+- Apply: the bulk "Days per month" field shows `perYear(rate)`, the single edit's own expression.
+  A hint makes that field taller, and the bar was `sm:items-end`, so its count and buttons are now
+  offset to the inputs' line (`sm:items-start`, `sm:mt-7` / `sm:mt-9.5` for the 20 px label, 6 px gap
+  and 44 px input). This also keeps them in line when an error shows. Flagged: the offsets follow
+  those sizes.
+- First run green. **Mutations 3/3:** no hint, a figure for an invalid rate, the monthly figure.
+- Browser audit (a temporary spec, deleted): every control's centre within 0 px of the input's at
+  768, 1024 and 1440, light and dark; buttons 40 px. Phone e2e: the bar at 320/375 with touch
+  targets and axe.
+- Gates: 941 unit, 223 e2e (production build as `leavetrack_app`); no server or SQL change.
+- **Code review — no high or medium findings; the three low ones fixed.** Editing the bulk rate
+  now clears its old error, so a stale "Enter a rate" never sits beside the yearly figure (a test,
+  and removing the fix fails it). Between 640 and 767 px the bar wrapped and left a gap above the
+  buttons: the two fields now shrink (`sm:min-w-28 sm:max-w-40 sm:flex-1`) and everything stays on
+  one line, audited at 640, 700, 767, 768, 1024 and 1440. The offsets' assumptions (20 px label,
+  6 px gap, 44 px input, 40 px buttons) are written beside them. Gates after the fixes: 942 unit.
+
 ## EPIC-4 · TASK-052 — preview and run next month's accrual early, for the demo (2026-12-08)
 
 The owner wanted to show live that a rate change reaches balances, and asked for a button that runs

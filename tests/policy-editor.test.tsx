@@ -141,6 +141,41 @@ describe('PolicyEditor', () => {
     ]);
   });
 
+  it('shows the bulk rate a year as HR types, and none while it isn’t a rate (TASK-051)', async () => {
+    const user = userEvent.setup();
+    render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Maya Santos' })[0]!);
+    const bulk = screen.getByRole('form', { name: 'Set one rate for the selected people' });
+    const rate = within(bulk).getByLabelText('Days per month');
+    // Empty: nothing yet.
+    expect(rate).not.toHaveAccessibleDescription(/a year/);
+    await user.type(rate, '0.43');
+    expect(rate).toHaveAccessibleDescription('= 5.16 days a year');
+    await user.clear(rate);
+    await user.type(rate, '1.25');
+    expect(rate).toHaveAccessibleDescription('= 15 days a year');
+    // Over the 5-a-month limit, or not a number: no yearly figure.
+    for (const bad of ['9', '-1']) {
+      await user.clear(rate);
+      await user.type(rate, bad);
+      expect(rate).not.toHaveAccessibleDescription(/a year/);
+    }
+  });
+
+  it('clears the bulk rate’s error as soon as it is edited, leaving only the yearly figure (code review)', async () => {
+    const user = userEvent.setup();
+    render(<PolicyEditor rows={ROWS} leaveTypes={TYPES} />);
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select Maya Santos' })[0]!);
+    const bulk = screen.getByRole('form', { name: 'Set one rate for the selected people' });
+    const rate = within(bulk).getByLabelText('Days per month');
+    await user.click(within(bulk).getByRole('button', { name: 'Set rate for 1' }));
+    expect(rate).toHaveAttribute('aria-invalid', 'true');
+    await user.type(rate, '1.25');
+    expect(rate).not.toHaveAttribute('aria-invalid');
+    expect(rate).toHaveAccessibleDescription('= 15 days a year');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('sets one rate for several people, each with the rate it showed', async () => {
     respond({ success: true, data: { changed: 2 } });
     const user = userEvent.setup();
@@ -161,6 +196,8 @@ describe('PolicyEditor', () => {
       { userId: USER_IDS.maya, leaveTypeId: LEAVE_TYPE_IDS.sick, rate: 1, expected: 0.83 },
       { userId: USER_IDS.liam, leaveTypeId: LEAVE_TYPE_IDS.sick, rate: 1, expected: null },
     ]);
+    // The yearly preview is display only: the body carries rates, nothing else (TASK-051 AC3).
+    expect(JSON.stringify(sentChanges())).not.toMatch(/year/);
     expect(await screen.findByText(/Saved 2 rate changes/)).toBeInTheDocument();
   });
 
