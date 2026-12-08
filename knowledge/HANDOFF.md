@@ -1,4 +1,4 @@
-# Handoff brief — LeaveTrack (as of 2026-12-06, after TASK-033)
+# Handoff brief — LeaveTrack (as of 2026-12-08, after TASK-050)
 
 A starting point for a new session (human or AI) picking this project up. Read this, then
 `AGENTS.md`. History lives in `knowledge/retros/2026-11-24-day0-validate.md`; open work in
@@ -38,8 +38,8 @@ tokens), pino, Vitest + Testing Library, Playwright + axe, Supabase CLI 3.3.0, n
 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`) are complete and merged. **EPIC-3**
 (`docs/dev-tasks/epic-3-polish-tasks.csv`, polish and hardening) is complete and merged: TASK-026 to
 TASK-033 (PRs #13 and #15–#21). **EPIC-4** (`docs/dev-tasks/epic-4-brand-and-demo-tasks.csv`, brand
-and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–043 merged
-(PRs #22–#32), plus TASK-044 (calendar file, next-leave countdown) on its branch until merged. See the table below.
+and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–044 merged
+(PRs #22–#33), and TASK-050 (a whole Calendar tab as one .ics file) merged as PR #38. See the table below.
 
 | Task         | What                                                                                                                                                                                                                                                                                     | Notes                                      |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -73,21 +73,22 @@ and demo features for the presentation, Wed 2026-12-09) is complete: TASK-034–
 | TASK-041     | EPIC-4 (owner's first try): a page for each request (`/requests/<id>`) — facts, decision, its audit history, Cancel or Review; visible to the requester, their manager, the decider and HR (scope in SQL); calendar entries, My requests, approval cards and the audit report link to it | PR #30                                     |
 | TASK-042     | EPIC-4 (owner request): demo polish — who else is off on a manager's pending cards, "Waiting N days" / "Starts tomorrow" badges (Philippine days), HR's rates a year, the request page's "Days" label                                                                                    | PR #31                                     |
 | TASK-043     | EPIC-4 (owner request): a manager's home tile says "N waiting 3+ days · N start by tomorrow" (the cards' own rules, one definition, counted in SQL); a request's history as a timeline                                                                                                   | PR #32                                     |
-| TASK-044     | EPIC-4 (owner request): "Add to calendar" on approved requests (an .ics file through the request page's own scope, 30 an hour, migration adds the action) and a "Your next leave" countdown on everyone's home                                                                           | PR (after #32) — **migration**             |
+| TASK-044     | EPIC-4 (owner request): "Add to calendar" on approved requests (an .ics file through the request page's own scope, 30 an hour, migration adds the action) and a "Your next leave" countdown on everyone's home                                                                           | PR #33 — **migration**                     |
+| TASK-050     | EPIC-4 (owner request): the Calendar page's "Add to calendar" downloads a whole tab's approved leave from today as one .ics (each tab's scope in SQL, 500 cap, the same 30-an-hour limit, no migration); backlog #74 step 1                                                              | PR #38                                     |
 
 **EPIC-5** (`docs/dev-tasks/epic-5-cto-tasks.csv`, compensatory time off) **was merged on
 2026-12-08 as PR #35** (the owner chose to merge before the demo): CI pushed the six migrations
 (`20261208000200`–`000700`) to production. Production has no CTO credits until someone grants or
 claims one — the seed's credits are local and test only. **TASK-049** (CTO emails, no migration)
-is on `feat/TASK-049-cto-emails`. Four tasks, about 3 days. Owner's rules: 3-month expiry, half-day
-minimum, earn before use. Backlog #70; US-11 proposed in `docs/traceability.md` §5.
+was merged as PR #37. Five tasks in all. Owner's rules: 3-month expiry, half-day
+minimum, earn before use. Backlog #70 (resolved); US-11 proposed in `docs/traceability.md` §5.
 
 **Production runbook** (`docs/runbook-production.md`):
 
 - Steps 1–10 are done and verified live: health ok, accrual cron, demo import, Sentry test error and `accrual-job` check-ins.
 - **Step 12 (`CLIENT_KEY_SECRET`) is the owner's to do** — optional (production falls back to
   `CRON_SECRET`), but one secret per purpose is cleaner.
-- **Step 11 (SMTP for notifications) is the owner's to do.** Add `SMTP_USER` and `SMTP_PASSWORD` in Vercel (Production, Sensitive), redeploy, then submit as Bea and check Andrea's email. Check it's done before relying on notification emails in the demo.
+- **Step 11 (SMTP for notifications) is done** (the owner confirmed it on 2026-12-08): `SMTP_USER` and `SMTP_PASSWORD` are set in Vercel, so notification emails go out live.
 
 ---
 
@@ -164,7 +165,7 @@ npx -y supabase@3.3.0 start|stop|db reset      # full local Supabase incl. Mailp
 ```
 
 - **Gates:** `npm run lint`, `format:check`, `typecheck`, `test`, `test:db`, `test:e2e`, `build`, and `npm audit`.
-  Last counts: 906 unit, 353 DB, 215 e2e on `main` (EPIC-5, PR #35); 920 unit, 362 DB, 215 e2e on the TASK-049 branch.
+  Last counts: 940 unit, 371 DB, 221 e2e on `main` (TASK-050, PR #38).
 - **App role password on test servers:** `test-app-role-password`. Mint real sessions by inserting
   `sessions(token_hash = sha256(token))`, as in `tests/support/sessions.ts`.
 - **Scratch work** goes in the session scratchpad or `coverage/…` (git-ignored), never in the repo.
