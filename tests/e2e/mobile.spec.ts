@@ -236,6 +236,20 @@ test.describe('staff import (TASK-020)', () => {
   });
 });
 
+test.describe('early accrual preview (TASK-052)', () => {
+  test('HR previews next month’s accrual on a phone, without running it', async ({ page }) => {
+    await signInAs(page, 'hr_admin');
+    await open(page, '/dashboard');
+    const tool = page.getByRole('region', { name: 'Demo: next month’s accrual' });
+    await tool.getByRole('button', { name: 'Preview next month’s accrual' }).tap();
+    await expect(tool.getByRole('button', { name: /accrual now$/ })).toBeVisible();
+    await expect(tool.getByText(/at the current rates/)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectTouchTargets(page);
+    await expectNoAxeViolations(page);
+  });
+});
+
 test.describe('leave policies (TASK-022)', () => {
   test('HR edits a rate on a phone and sees it in Recent changes', async ({ page }) => {
     await signInAs(page, 'hr_admin');

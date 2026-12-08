@@ -24,6 +24,8 @@ export const API_LIMITS = {
   calendar: { limit: 30, windowMinutes: 60 },
   /** Crediting CTO (TASK-046): a manager clearing a month of overtime at once is still well under. */
   cto_grant: { limit: 60, windowMinutes: 60 },
+  /** HR's early "next month's accrual" (TASK-052, a showcase tool): it only succeeds once a month. */
+  demo_accrual: { limit: 3, windowMinutes: 60 },
 } as const;
 
 export type ApiAction = keyof typeof API_LIMITS;

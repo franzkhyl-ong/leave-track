@@ -188,6 +188,9 @@ Use for every task in `docs/dev-tasks/*.csv`. Follows the E→P→A→V cycle (`
    shared code is split for a new caller (TASK-050's `ics.ts`), `git show HEAD:<file>` into a temporary
    module and assert old and new give identical bytes on awkward inputs (half days, escaped
    characters, a folded line), then delete it. The existing tests only check what they thought of.
+   8aa. **A "never X" assertion needs an X in the data.** `expect(row.type).not.toBe('Unpaid')` passes
+   vacuously when no Unpaid policy exists (TASK-052: the mutation letting Unpaid accrue slipped
+   through). Seed the case the guard excludes, and assert it is absent by key, not by scanning rows.
 9. **Commit** — `feat(TASK-0xx): …` (Conventional Commits). PR references the task ID and lists ACs → tests.
    When unrelated work shares the tree, stage only its hunks (`git hash-object -w` + `git update-index
 --cacheinfo` for partial files — no interactive `add -p` here), then prove the staged snapshot stands

@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MonitoringCard } from '@/components/ops/monitoring-card';
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+
 /** HR's Monitoring card (TASK-023). The API is a fetch spy. */
 
 const fetchSpy = vi.fn();
@@ -13,6 +16,7 @@ function respond(status: number, body: unknown) {
 const LAST_RUN = { period: '2026-12-01', ranAt: '2026-12-01T00:07:00.000Z' };
 
 beforeEach(() => {
+  refresh.mockReset();
   fetchSpy.mockReset();
   vi.stubGlobal('fetch', fetchSpy);
 });
@@ -82,5 +86,91 @@ describe('MonitoringCard', () => {
     await user.click(button);
     expect(await screen.findByText(/couldn’t reach LeaveTrack/)).toBeInTheDocument();
     await waitFor(() => expect(button).toBeEnabled());
+  });
+});
+
+/** TASK-052: the early accrual, a showcase tool inside the card when DEMO_TOOLS is on. */
+describe('MonitoringCard — early accrual', () => {
+  const PREVIEW = {
+    period: '2027-01-01',
+    claimed: false,
+    catchUp: [],
+    rows: [
+      { userId: 'u1', name: 'Bea Mendoza', leaveType: 'Vacation', now: 3.75, rate: 1.25, after: 5 },
+    ],
+  };
+  const open = async () => {
+    const user = userEvent.setup();
+    render(<MonitoringCard reportingOn lastRun={LAST_RUN} demoTools />);
+    await user.click(screen.getByRole('button', { name: 'Preview next month’s accrual' }));
+    return user;
+  };
+
+  it('is not there unless the tool is on (AC1)', () => {
+    render(<MonitoringCard reportingOn lastRun={LAST_RUN} />);
+    expect(screen.queryByRole('region', { name: 'Demo: next month’s accrual' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /accrual/ })).toBeNull();
+  });
+
+  it('previews January: each person now, rate and after — and runs nothing yet (AC2)', async () => {
+    respond(200, { success: true, data: PREVIEW });
+    await open();
+    expect(await screen.findByText('January 2027, at the current rates:')).toBeInTheDocument();
+    expect(screen.getAllByText('Bea Mendoza').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+1.25 d').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('5 d').length).toBeGreaterThan(0);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]![1]).toMatchObject({ cache: 'no-store' });
+    expect(screen.getByRole('button', { name: 'Run January 2027’s accrual now' })).toBeEnabled();
+  });
+
+  it('runs it, says how many balances changed, and refreshes the page (AC3)', async () => {
+    respond(200, { success: true, data: PREVIEW });
+    const user = await open();
+    respond(200, {
+      success: true,
+      data: { period: '2027-01-01', accrued: true, balancesUpdated: 24, caughtUp: [] },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Run January 2027’s accrual now' }));
+    expect(
+      await screen.findByText('January 2027 accrued: 24 balances updated.'),
+    ).toBeInTheDocument();
+    expect(fetchSpy.mock.calls[1]![1]).toMatchObject({ method: 'POST', body: '{}' });
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('a second run says nothing changed (AC3)', async () => {
+    respond(200, { success: true, data: PREVIEW });
+    const user = await open();
+    respond(200, {
+      success: true,
+      data: { period: '2027-01-01', accrued: false, balancesUpdated: 0, caughtUp: [] },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Run January 2027’s accrual now' }));
+    expect(
+      await screen.findByText('January 2027 was already accrued — nothing changed.'),
+    ).toBeInTheDocument();
+  });
+
+  it('a claimed month says so and offers no run', async () => {
+    respond(200, { success: true, data: { ...PREVIEW, claimed: true } });
+    await open();
+    expect(await screen.findByText(/January 2027 is already accrued/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accrual now/ })).toBeNull();
+  });
+
+  it('has empty and error states', async () => {
+    respond(200, { success: true, data: { ...PREVIEW, rows: [] } });
+    const user = await open();
+    expect(await screen.findByText(/No one accrues/)).toBeInTheDocument();
+    respond(403, {
+      success: false,
+      error: { code: 'FORBIDDEN', message: 'Only HR can run accrual early' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
+    expect(await screen.findByText('Only HR can run accrual early')).toBeInTheDocument();
+    fetchSpy.mockRejectedValueOnce(new Error('offline'));
+    await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
+    await waitFor(() => expect(screen.getByText(/couldn’t reach LeaveTrack/)).toBeInTheDocument());
   });
 });

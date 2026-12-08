@@ -2,6 +2,7 @@
 
 import { Activity, Bug, CircleCheck, CircleOff } from 'lucide-react';
 import { useState } from 'react';
+import { EarlyAccrual } from '@/components/ops/early-accrual';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,8 @@ export interface MonitoringCardProps {
   lastRun: { period: ISODate; ranAt: ISODateTime } | null;
   /** Couldn't load the last run. */
   error?: string | null;
+  /** Showcase tools are on (DEMO_TOOLS=true): offer the early accrual (TASK-052). */
+  demoTools?: boolean;
 }
 
 type Notice = { kind: 'success' | 'error'; text: string } | null;
@@ -37,7 +40,12 @@ const monthFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-export function MonitoringCard({ reportingOn, lastRun, error = null }: MonitoringCardProps) {
+export function MonitoringCard({
+  reportingOn,
+  lastRun,
+  error = null,
+  demoTools = false,
+}: MonitoringCardProps) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
@@ -133,6 +141,7 @@ export function MonitoringCard({ reportingOn, lastRun, error = null }: Monitorin
               : 'Turn error reporting on first.'}
           </p>
         </div>
+        {demoTools ? <EarlyAccrual /> : null}
       </CardBody>
     </Card>
   );

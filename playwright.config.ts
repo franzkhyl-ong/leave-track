@@ -87,6 +87,8 @@ export default defineConfig({
         APP_ENV: 'development',
         // As in production: the app role, never the owner (ADR-LeaveTrack-E004).
         DATABASE_URL: appRoleUrl(E2E_DATABASE, TEST_APP_ROLE_PASSWORD),
+        // The showcase tool on HR's home (TASK-052): checked, never run — the database is shared.
+        DEMO_TOOLS: 'true',
         ...SUPABASE_PLACEHOLDERS,
       },
     },

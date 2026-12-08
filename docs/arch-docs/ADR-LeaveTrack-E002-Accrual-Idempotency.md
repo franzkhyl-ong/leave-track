@@ -95,3 +95,17 @@ the job reports them to Sentry as a warning (ADR-E005).
 One failing row still fails the whole run (backlog #40, closed): with rates capped at 5 days a month
 (TASK-022) a balance would take over 160 years to reach `numeric(6,2)`'s 9999.99, and a failure now
 alerts at once.
+
+## Amendment 7 — an early run for the showcase (2026-12-08, TASK-052)
+
+With `DEMO_TOOLS=true` (off unless set), HR can preview and run **next month's** accrual from the
+Monitoring card, to show live that a rate change reaches balances and that a month never accrues
+twice. The run is `runMonthlyAccrual` for the first day of the month after today (UTC) — the same
+claim in `accrual_runs`, the same transaction, catch-up first — so a second run is a no-op, and the
+scheduled run on the 1st finds the month claimed and skips it. An early row is recognisable the
+other way round from a caught-up one: its `ran_at` falls **before** its month. The preview reads the
+same rules as `accrueOnce` (one shared definition: tracked types, current staff) and writes nothing.
+No Sentry check-in: the monitor watches the daily schedule. HR only, 3 runs an hour, logged as
+`accrual.early_run` with the user id. A real deployment leaves the flag unset, and the routes answer
+404.
+

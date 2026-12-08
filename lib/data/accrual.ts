@@ -1,7 +1,15 @@
 import type postgres from 'postgres';
 import { getDb } from '@/lib/db/client';
 import { logger } from '@/lib/logger';
-import { type ISODate, type ISODateTime } from '@/lib/types/domain';
+import {
+  type AccrualPreview,
+  type AccrualPreviewRow,
+  type AccrualResult,
+  type ISODate,
+  type ISODateTime,
+} from '@/lib/types/domain';
+
+export type { AccrualPreview, AccrualPreviewRow, AccrualResult };
 
 /**
  * Monthly balance accrual (TASK-017, US-07, ADR-LeaveTrack-E002). Server-only.
@@ -16,20 +24,6 @@ const log = logger.child({ module: 'accrual' });
  * re-run" says what to do.
  */
 export const MAX_CATCH_UP_MONTHS = 12;
-
-export interface AccrualResult {
-  /**
-   * First day of the month this run is for (UTC). The job runs at 00:05 UTC — 08:05 in Manila —
-   * so the UTC month and the staff's month always agree (TASK-038).
-   */
-  period: ISODate;
-  /** `false` when the month was already accrued — the run changed nothing (AC2). */
-  accrued: boolean;
-  /** Balance rows this month's accrual changed (not counting caught-up months). */
-  balancesUpdated: number;
-  /** Missed months this run accrued first, oldest first (#38, TASK-023). Usually empty. */
-  caughtUp: ISODate[];
-}
 
 /** The latest month accrued, and when — for the HR dashboard's Monitoring card. */
 export interface LastAccrualRun {
@@ -54,14 +48,24 @@ export function monthsBetween(after: ISODate, before: ISODate): ISODate[] {
   }
 }
 
+/**
+ * Who accrues what (rules 6 and 7): every policy for a type that tracks a balance (never Unpaid),
+ * for current staff (leavers stop accruing). One definition for the run and its preview
+ * (TASK-052), so the preview can't promise something the run doesn't do.
+ */
+function accruingPolicies(sql: postgres.Sql | postgres.TransactionSql) {
+  return sql`
+    from leave_policies p
+    join leave_types t on t.id = p.leave_type_id and t.tracks_balance
+    join users u on u.id = p.user_id and u.deactivated_at is null`;
+}
+
 /** Adds each policy's monthly rate to its balance, once. Returns the balance rows changed. */
 async function accrueOnce(tx: postgres.TransactionSql): Promise<number> {
   const updated = await tx`
     insert into leave_balances (user_id, leave_type_id, balance, updated_at)
     select p.user_id, p.leave_type_id, p.accrual_per_month, now()
-    from leave_policies p
-    join leave_types t on t.id = p.leave_type_id and t.tracks_balance
-    join users u on u.id = p.user_id and u.deactivated_at is null -- leavers stop accruing
+    ${accruingPolicies(tx)}
     on conflict (user_id, leave_type_id) do update
       set balance = leave_balances.balance + excluded.balance,
           updated_at = excluded.updated_at`;
@@ -141,4 +145,56 @@ export async function getLastAccrualRun(
     select period::text as period, ran_at as "ranAt"
     from accrual_runs order by period desc limit 1`;
   return row ? { period: row.period, ranAt: row.ranAt.toISOString() } : null;
+}
+
+/** The first day of the month after `now`'s, in UTC — the period an early run accrues (TASK-052). */
+export function nextAccrualPeriod(now: Date = new Date()): ISODate {
+  return accrualPeriod(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
+}
+
+/** At most this many preview rows: a bound, never a whole table (staff × tracked types is far less). */
+export const ACCRUAL_PREVIEW_LIMIT = 5_000;
+
+/**
+ * What a run for `period` would add, written nowhere (TASK-052): the same people, types and rates
+ * as accrueOnce (accruingPolicies), and the months it would catch up first, so `after` is exactly
+ * what the run leaves. A claimed month adds nothing.
+ */
+export async function previewAccrual(
+  period: ISODate,
+  sql: postgres.Sql = getDb(),
+): Promise<AccrualPreview> {
+  const [ledger] = await sql<[{ claimed: boolean; latest: ISODate | null }]>`
+    select
+      exists (select 1 from accrual_runs where period = ${period}) as claimed,
+      (select max(period)::text from accrual_runs where period < ${period}) as latest`;
+  const claimed = ledger.claimed;
+  const catchUp = !claimed && ledger.latest ? monthsBetween(ledger.latest, period) : [];
+  const months = claimed ? 0 : 1 + catchUp.length;
+  const rows = await sql<AccrualPreviewRow[]>`
+    select
+      u.id as "userId",
+      u.name,
+      t.name as "leaveType",
+      coalesce(b.balance, 0)::float8 as now,
+      p.accrual_per_month::float8 as rate,
+      (coalesce(b.balance, 0) + p.accrual_per_month * ${months})::float8 as after
+    ${accruingPolicies(sql)}
+    left join leave_balances b on b.user_id = p.user_id and b.leave_type_id = p.leave_type_id
+    order by u.name, t.name, u.id
+    limit ${ACCRUAL_PREVIEW_LIMIT}`;
+  return { period, claimed, catchUp, rows };
+}
+
+/**
+ * HR's early run (TASK-052, a showcase tool behind DEMO_TOOLS): next month's accrual, now —
+ * through runMonthlyAccrual, so the month is claimed in the ledger in the same transaction as the
+ * balances (AGENTS.md rule 5). A second run finds it claimed and changes nothing; the scheduled run
+ * on the 1st then skips it. Nothing else writes balances.
+ */
+export async function runEarlyAccrual(
+  { now = new Date() }: { now?: Date } = {},
+  sql: postgres.Sql = getDb(),
+): Promise<AccrualResult> {
+  return runMonthlyAccrual({ at: new Date(`${nextAccrualPeriod(now)}T00:00:00Z`) }, sql);
 }

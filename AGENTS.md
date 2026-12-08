@@ -93,6 +93,8 @@ auditable, 3-year-retained decision record.
    Missed months are caught up in that same transaction, each with its own ledger row — at most
    12; more fails the run (amendment 6).
    Never write a balance's `updated_at` outside accrual — it is the "as of" date.
+   HR's early run of next month (TASK-052, a showcase tool, only with `DEMO_TOOLS=true`) is the same
+   `runMonthlyAccrual`, never `accrueOnce` alone; its preview shares `accrueOnce`'s rules.
 6. **Leave types are independent** (US-08), and each is one of three kinds: **accrued** (Vacation,
    Sick: `tracks_balance`, `leave_balances`), **credited** (CTO, TASK-045: `credited`, its balance
    computed from `cto_credits` by `allocateCto` in `lib/utils/cto.ts` — never a `leave_balances` row;
