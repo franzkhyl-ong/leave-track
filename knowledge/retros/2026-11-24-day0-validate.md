@@ -2088,3 +2088,27 @@ own streamed CSV (3a). CTO leave itself is already in the decisions report.
   partial (#71). The CSV says so. HANDOFF has the merge plan: one PR from TASK-048's branch.
   Preview deployments can't reach the real database (`DATABASE_URL` is production-only, runbook
   step 7). Final gates on TASK-048: 906 unit, 353 DB, 215 e2e.
+
+## EPIC-5 · TASK-049 — CTO email notifications (2026-12-08)
+
+The owner merged EPIC-5 (PR #35) before the demo, then asked whether crediting, claiming and
+deciding CTO should email people too. Decisions (recommended): three emails under ADR-E006's rules
+(amendment 1) — a claim → its reviewer, a claim's decision → the claimant (use-by day when approved,
+reason when not), a direct credit → the person credited; a claim's credit sends no second email, and
+withdrawing a claim sends nothing. The reviewer query is now one shared `reviewersOf`, so leave and
+CTO can't drift apart. No migration. Bundled at the owner's request: the CTO audit table's Days
+column is a bare number, like its CSV, and so is the requests table's (My requests and Home share
+it); the Balance page's CTO table keeps "1 day".
+
+- First run green. Every lookup re-checks state after the commit (no "new claim" email once it's
+  decided or cancelled; no decision email to a leaver).
+- **Mutations 10/11:** no pending re-check, no leaver filter (claimant, credited person, reviewer),
+  claim credits emailed twice, no HTML escaping, use-by on a rejection, a hook before the save or
+  missing from either claim route. The one missed — letting a cancelled claim through the decided
+  check — is equivalent: a cancelled claim has no decider (the table's shape check), so it was
+  already null. The Days fix: putting "1 day" back fails its test.
+- **Validate:** the three hooks were only exercised through the routes' mocks; `tests/mailer.test.ts`
+  now sends each one through the real hook (both reviewers emailed, "nobody to notify" warned, a
+  failed lookup logged by id and reported, nothing without SMTP). Sending one reviewer only, or the
+  wrong email kind, fails it.
+- Gates: 920 unit, 362 DB, 215 e2e.

@@ -8,6 +8,7 @@ import { USER_IDS } from '@/lib/mock/fixtures';
 /**
  * POST /api/cto-credits (TASK-046) at the HTTP boundary: session, limit, body, and that the granter
  * comes from the session. Who may be credited is SQL (tests/db/cto-grants); here it is a stub.
+ * The person credited is emailed once it's saved (TASK-049), never after a refusal.
  */
 
 const cookieJar = vi.hoisted(() => ({ role: undefined as string | undefined }));
@@ -21,6 +22,8 @@ const grantCtoCredit = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/cto', () => ({ grantCtoCredit }));
 const claimApiRequest = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/rate-limits', () => ({ claimApiRequest }));
+const notifyCtoCredited = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/notifications', () => ({ notifyCtoCredited }));
 vi.mock('@/lib/data/sessions', async () => ({
   findSession: (await import('./support/fake-sessions')).findSessionByRole,
 }));
@@ -53,6 +56,7 @@ beforeEach(() => {
     expiresOn: '2027-03-05',
   });
   claimApiRequest.mockReset().mockResolvedValue(undefined);
+  notifyCtoCredited.mockReset().mockResolvedValue(undefined);
 });
 
 describe('POST /api/cto-credits', () => {
@@ -78,6 +82,7 @@ describe('POST /api/cto-credits', () => {
     expect(response.headers.get('retry-after')).toBe('600');
     expect(claimApiRequest).toHaveBeenCalledWith(USER_IDS.daniel, 'cto_grant');
     expect(grantCtoCredit).not.toHaveBeenCalled();
+    expect(notifyCtoCredited).not.toHaveBeenCalled();
   });
 
   it.each<[Record<string, unknown>, string]>([
@@ -117,6 +122,11 @@ describe('POST /api/cto-credits', () => {
       { id: USER_IDS.daniel, role: 'manager' },
       { ...valid },
     );
+    expect(notifyCtoCredited).toHaveBeenCalledOnce();
+    expect(notifyCtoCredited).toHaveBeenCalledWith('c1');
+    expect(notifyCtoCredited.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      grantCtoCredit.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('a refusal from the data layer is the standard envelope', async () => {
@@ -129,5 +139,6 @@ describe('POST /api/cto-credits', () => {
       success: false,
       error: { code: 'FORBIDDEN', message: 'You can only credit CTO to people you review' },
     });
+    expect(notifyCtoCredited).not.toHaveBeenCalled();
   });
 });

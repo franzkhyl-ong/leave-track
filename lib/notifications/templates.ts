@@ -1,9 +1,16 @@
-import { type DecidedNotice, type RequestFacts, type SubmittedNotice } from './recipients';
-import { formatDateRange } from '@/lib/utils/dates';
+import {
+  type CtoClaimDecidedNotice,
+  type CtoClaimSubmittedNotice,
+  type CtoCreditedNotice,
+  type DecidedNotice,
+  type RequestFacts,
+  type SubmittedNotice,
+} from './recipients';
+import { formatDate, formatDateRange } from '@/lib/utils/dates';
 import { formatDays } from '@/lib/utils/format';
 
 /**
- * The two notification emails (TASK-025): plain text plus simple HTML. Pure — no I/O — so every
+ * The notification emails (TASK-025; CTO's three, TASK-049): plain text plus simple HTML. Pure — no I/O — so every
  * word is unit-tested. Every user-written string (names, reasons) is HTML-escaped. No balances, no
  * ids, no action buttons: decisions are made in the app, behind sign-in.
  */
@@ -100,6 +107,67 @@ export function requestDecidedEmail(notice: DecidedNotice, appUrl: string): Emai
   const link = { href: `${appUrl}/requests`, label: 'See it in LeaveTrack' };
   return {
     subject: oneLine(`${heading}: ${request.leaveType}, ${when(request)}`),
+    text: plain(heading, rows, link),
+    html: layout(heading, rows, link),
+  };
+}
+
+const workedDay = (facts: { days: number; workedOn: string }) =>
+  `${formatDays(facts.days)}, worked ${formatDate(facts.workedOn)}`;
+
+/** To the reviewer: a CTO claim is waiting for them (TASK-049). */
+export function ctoClaimSubmittedEmail(
+  notice: CtoClaimSubmittedNotice,
+  appUrl: string,
+): EmailContent {
+  const { claim } = notice;
+  const heading = `${claim.name} has claimed CTO`;
+  const rows: [string, string][] = [
+    ['CTO', workedDay(claim)],
+    ['Note', claim.reason],
+  ];
+  const link = { href: `${appUrl}/approvals`, label: 'Review it in LeaveTrack' };
+  return {
+    subject: oneLine(`CTO claim from ${claim.name}: ${workedDay(claim)}`),
+    text: plain(heading, rows, link),
+    html: layout(heading, rows, link),
+  };
+}
+
+/** To the claimant: their CTO claim was decided (TASK-049). */
+export function ctoClaimDecidedEmail(notice: CtoClaimDecidedNotice, appUrl: string): EmailContent {
+  const { claim } = notice;
+  const approved = notice.status === 'approved';
+  const heading = approved ? 'Your CTO claim was approved' : 'Your CTO claim was not approved';
+  const rows: [string, string][] = [
+    ['CTO', workedDay(claim)],
+    ['Decision', `${approved ? 'Approved' : 'Not approved'} by ${notice.deciderName}`],
+    ...(approved && notice.expiresOn
+      ? [['Use by', formatDate(notice.expiresOn)] as [string, string]]
+      : []),
+    ...(notice.decisionReason ? [['Reason', notice.decisionReason] as [string, string]] : []),
+  ];
+  const link = { href: `${appUrl}/balance`, label: 'See your CTO in LeaveTrack' };
+  return {
+    subject: oneLine(`${heading}: ${workedDay(claim)}`),
+    text: plain(heading, rows, link),
+    html: layout(heading, rows, link),
+  };
+}
+
+/** To the person credited: a manager or HR credited them CTO (TASK-049). */
+export function ctoCreditedEmail(notice: CtoCreditedNotice, appUrl: string): EmailContent {
+  const { credit } = notice;
+  const heading = `You were credited ${formatDays(credit.days)} of CTO`;
+  const rows: [string, string][] = [
+    ['CTO', workedDay(credit)],
+    ['Use by', formatDate(notice.expiresOn)],
+    ['Credited by', notice.grantedByName],
+    ['Note', credit.reason],
+  ];
+  const link = { href: `${appUrl}/balance`, label: 'See your CTO in LeaveTrack' };
+  return {
+    subject: oneLine(`${heading}, use by ${formatDate(notice.expiresOn)}`),
     text: plain(heading, rows, link),
     html: layout(heading, rows, link),
   };

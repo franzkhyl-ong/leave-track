@@ -16,7 +16,8 @@ const log = logger.child({ module: 'email' });
 const TIMEOUT_MS = 10_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
-export type EmailKind = 'submitted' | 'decided';
+export type EmailKind =
+  'submitted' | 'decided' | 'cto_claim_submitted' | 'cto_claim_decided' | 'cto_credited';
 
 interface MailConfig {
   host: string;

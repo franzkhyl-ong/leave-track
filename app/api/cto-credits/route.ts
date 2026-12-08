@@ -5,6 +5,7 @@ import { requireApiSession } from '@/lib/auth/session';
 import { grantCtoCredit } from '@/lib/data/cto';
 import { claimApiRequest } from '@/lib/data/rate-limits';
 import { logger } from '@/lib/logger';
+import { notifyCtoCredited } from '@/lib/notifications';
 import { type CtoGrantOutcome } from '@/lib/types/domain';
 import { ctoGrantSchema } from '@/lib/validation/cto';
 
@@ -14,7 +15,8 @@ import { ctoGrantSchema } from '@/lib/validation/cto';
  * checked in the insert itself (lib/data/cto.ts). 201 → CtoGrantOutcome · 400 invalid body, a
  * future day, or one whose credit would already have expired · 401 no session · 403 not someone you
  * review (another team, a leaver, unknown, yourself as HR — one answer for all), or an employee ·
- * 429 over 60 an hour (Retry-After). The granter is always the session user.
+ * 429 over 60 an hour (Retry-After). The granter is always the session user. Once saved, the person
+ * credited is emailed (TASK-049).
  */
 export const POST = withErrorHandling(async (request) => {
   const session = await requireApiSession();
@@ -27,5 +29,6 @@ export const POST = withErrorHandling(async (request) => {
     { grantedBy: session.user.id, userId: outcome.userId, days: outcome.days },
     'cto.credit_granted',
   );
+  await notifyCtoCredited(outcome.creditId);
   return ok<CtoGrantOutcome>(outcome, { status: 201 });
 });

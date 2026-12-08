@@ -40,9 +40,12 @@ describe('CtoAuditTable', () => {
     });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows[0]).toHaveTextContent(
-      /Maya Santos.*Credited.*1 day.*30 Nov 2026.*28 Feb 2027.*Daniel Okafor \(Manager\)/,
+      /Maya Santos.*Credited.*1.*30 Nov 2026.*28 Feb 2027.*Daniel Okafor \(Manager\)/,
     );
     expect(rows[1]).toHaveTextContent(/Claim rejected.*Rejected: “Normal shift”/);
+    // Days is a bare number, as in the CSV: the header already says what it counts.
+    expect(within(rows[0]!).getByText('1')).toBeInTheDocument();
+    expect(rows[0]).not.toHaveTextContent(/\d days?\b/);
   });
 
   it('empty and error states', () => {
