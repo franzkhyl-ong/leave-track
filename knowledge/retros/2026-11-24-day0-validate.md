@@ -2165,3 +2165,21 @@ month (4a); TASK-044's UIDs, so Apple Calendar updates instead of copying (5a).
   No change (low): a team file carries each person's name and leave type into the calendar app, as
   TASK-044's file and the on-screen calendar already do; the export shares the 30-an-hour
   `calendar` limit with single downloads. Gates after the fixes: 940 unit, 371 DB, 221 e2e.
+
+## EPIC-4 · TASK-051 — the bulk rate's yearly equivalent (2026-12-08)
+
+The owner noticed that setting one rate for many people on Policies showed no "= N days a year",
+unlike the single edit (TASK-042). Decisions (recommended): the figure as the field's hint, through
+FormField so it's announced (1a); nothing while the rate isn't valid (2a). Display only: saving is
+unchanged.
+
+- Apply: the bulk "Days per month" field shows `perYear(rate)`, the single edit's own expression.
+  A hint makes that field taller, and the bar was `sm:items-end`, so its count and buttons are now
+  offset to the inputs' line (`sm:items-start`, `sm:mt-7` / `sm:mt-9.5` for the 20 px label, 6 px gap
+  and 44 px input). This also keeps them in line when an error shows. Flagged: the offsets follow
+  those sizes.
+- First run green. **Mutations 3/3:** no hint, a figure for an invalid rate, the monthly figure.
+- Browser audit (a temporary spec, deleted): every control's centre within 0 px of the input's at
+  768, 1024 and 1440, light and dark; buttons 40 px. Phone e2e: the bar at 320/375 with touch
+  targets and axe.
+- Gates: 941 unit, 223 e2e (production build as `leavetrack_app`); no server or SQL change.
