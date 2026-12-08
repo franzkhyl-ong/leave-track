@@ -11,6 +11,8 @@ import { canAccess, isPublicPath } from '@/lib/auth/access';
 
 const revokeSession = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/data/sessions', () => ({ revokeSession }));
+const captureError = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/monitoring/sentry', () => ({ captureError }));
 const { POST } = await import('@/app/api/auth/sign-out/route');
 
 const TOKEN = 'a'.repeat(43);
@@ -26,11 +28,14 @@ function expectSignedOut(response: Response) {
   expect(response.status).toBe(303);
   expect(response.headers.get('location')).toBe('http://localhost:3000/login');
   // The cookie is cleared: set empty and already expired.
-  expect(response.headers.get('set-cookie')).toMatch(/^lt_session=;.*Expires=Thu, 01 Jan 1970/);
+  expect(response.headers.get('set-cookie')).toMatch(
+    /^lt_session=;.*Path=\/;.*Expires=Thu, 01 Jan 1970/,
+  );
 }
 
 beforeEach(() => {
   revokeSession.mockReset().mockResolvedValue(undefined);
+  captureError.mockReset().mockResolvedValue(undefined);
 });
 
 describe('POST /api/auth/sign-out', () => {
@@ -47,6 +52,7 @@ describe('POST /api/auth/sign-out', () => {
   it('still clears the cookie when the database can’t be reached', async () => {
     revokeSession.mockRejectedValue(new Error('connection refused'));
     expectSignedOut(await signOut(TOKEN));
+    expect(captureError).toHaveBeenCalledOnce(); // reported, so repeated failures are seen
   });
 
   it('needs no session to reach, and is the only sign-out path', () => {

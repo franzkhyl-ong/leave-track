@@ -2103,3 +2103,8 @@ without a session and even when the database can't be reached. The `signOut` act
   action it stays on `/dashboard`; now it lands on `/login`. Taking the route off the public paths
   fails the unit and proxy tests.
 - Gates: 910 unit, 353 DB, 217 e2e.
+- **Code review:** no high or medium findings. Fixed (low): the log said `sign-in`; a failed revoke
+  is now reported to Sentry too; the route says why it skips `withErrorHandling` (a JSON error is
+  what a form can't show) and the rate limit (there may be no user); the test pins the cookie's
+  `Path=/`. Confirmed: public but only ever ends the cookie's own session; no open redirect;
+  `form-action 'self'` allows it; cross-site posts refused.
