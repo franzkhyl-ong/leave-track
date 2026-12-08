@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CTO_KIND_LABELS } from '@/lib/export/cto-csv';
 import { ROLE_LABELS, type CtoAuditEntry } from '@/lib/types/domain';
 import { formatDate, formatDateTime } from '@/lib/utils/dates';
-import { formatDays } from '@/lib/utils/format';
+import { formatNumber } from '@/lib/utils/format';
 
 /** HR's CTO record (TASK-048): credits and rejected claims, newest first. Data via props. */
 
@@ -47,7 +47,7 @@ const columns: Column<CtoAuditEntry>[] = [
     key: 'days',
     header: 'Days',
     align: 'right',
-    cell: (entry) => <span className="tabular-nums">{formatDays(entry.days)}</span>,
+    cell: (entry) => <span className="tabular-nums">{formatNumber(entry.days)}</span>,
   },
   { key: 'worked', header: 'Day worked', cell: (entry) => formatDate(entry.workedOn) },
   {

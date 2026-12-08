@@ -18,7 +18,16 @@ vi.mock('@/lib/logger', () => ({ logger: { child: () => ({ warn, info }) } }));
 
 const submittedNotice = vi.fn();
 const decidedNotice = vi.fn();
-vi.mock('@/lib/notifications/recipients', () => ({ submittedNotice, decidedNotice }));
+const ctoClaimSubmittedNotice = vi.fn();
+const ctoClaimDecidedNotice = vi.fn();
+const ctoCreditedNotice = vi.fn();
+vi.mock('@/lib/notifications/recipients', () => ({
+  submittedNotice,
+  decidedNotice,
+  ctoClaimSubmittedNotice,
+  ctoClaimDecidedNotice,
+  ctoCreditedNotice,
+}));
 
 const SMTP = { SMTP_USER: 'leavetrack.demo@gmail.com', SMTP_PASSWORD: 'app-password-16ch' };
 const REQUEST = {
@@ -58,6 +67,9 @@ beforeEach(() => {
     info,
     submittedNotice,
     decidedNotice,
+    ctoClaimSubmittedNotice,
+    ctoClaimDecidedNotice,
+    ctoCreditedNotice,
   ]) {
     spy.mockClear();
   }
@@ -222,6 +234,100 @@ describe('notifications', () => {
       expect(sendMail).toHaveBeenCalledOnce();
     } finally {
       vi.doUnmock('next/server');
+    }
+  });
+});
+
+describe('CTO notifications (TASK-049)', () => {
+  const CTO = { name: 'Bea Cruz', days: 1, workedOn: '2026-12-05', reason: 'Weekend release' };
+  const BEA = { id: 'u-bea', name: 'Bea Cruz', email: 'bea@example.com' };
+
+  beforeEach(() => {
+    ctoClaimSubmittedNotice.mockReset().mockResolvedValue({ claim: CTO, to: [ANDREA, HR2] });
+    ctoClaimDecidedNotice.mockReset().mockResolvedValue({
+      claim: CTO,
+      status: 'approved',
+      deciderName: 'Andrea Lim',
+      decisionReason: null,
+      expiresOn: '2027-03-05',
+      to: BEA,
+    });
+    ctoCreditedNotice.mockReset().mockResolvedValue({
+      credit: CTO,
+      grantedByName: 'Andrea Lim',
+      expiresOn: '2027-03-05',
+      to: BEA,
+    });
+  });
+
+  it('AC1: a claim emails each reviewer, linking to Approvals', async () => {
+    const { notifyCtoClaimSubmitted } = await load(SMTP);
+    await notifyCtoClaimSubmitted('c1');
+    expect(ctoClaimSubmittedNotice).toHaveBeenCalledWith('c1');
+    expect(sendMail.mock.calls.map(([m]) => m.to.address)).toEqual([
+      'andrea@example.com',
+      'isabel@example.com',
+    ]);
+    expect(sendMail.mock.calls[0]![0].subject).toMatch(/^CTO claim from Bea Cruz/);
+    expect(info).toHaveBeenCalledWith(
+      { kind: 'cto_claim_submitted', userId: 'u-andrea' },
+      'Email sent',
+    );
+  });
+
+  it('AC1: says so when nobody can review a claim, and sends nothing', async () => {
+    ctoClaimSubmittedNotice.mockResolvedValue({ claim: CTO, to: [] });
+    const { notifyCtoClaimSubmitted } = await load(SMTP);
+    await notifyCtoClaimSubmitted('c1');
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      { kind: 'cto_claim_submitted', claimId: 'c1' },
+      'Nobody to notify about a new CTO claim',
+    );
+  });
+
+  it('AC2/AC3: a decision and a credit each email the person, with the use-by day', async () => {
+    const { notifyCtoClaimDecided, notifyCtoCredited } = await load(SMTP);
+    await notifyCtoClaimDecided('c1');
+    await notifyCtoCredited('k1');
+    expect(ctoClaimDecidedNotice).toHaveBeenCalledWith('c1');
+    expect(ctoCreditedNotice).toHaveBeenCalledWith('k1');
+    const [decided, credited] = sendMail.mock.calls.map(([m]) => m);
+    expect(decided.to).toEqual({ name: 'Bea Cruz', address: 'bea@example.com' });
+    expect(decided.text).toContain('Use by: 5 Mar 2027');
+    expect(credited.subject).toMatch(/^You were credited 1 day of CTO, use by 5 Mar 2027/);
+  });
+
+  it('sends nothing when there is nobody to tell (a leaver, a claim no longer pending)', async () => {
+    ctoClaimSubmittedNotice.mockResolvedValue(null);
+    ctoClaimDecidedNotice.mockResolvedValue(null);
+    ctoCreditedNotice.mockResolvedValue(null);
+    const { notifyCtoClaimSubmitted, notifyCtoClaimDecided, notifyCtoCredited } = await load(SMTP);
+    await notifyCtoClaimSubmitted('c1');
+    await notifyCtoClaimDecided('c1');
+    await notifyCtoCredited('k1');
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('AC4: a failed lookup never throws, and is logged by id and reported', async () => {
+    ctoCreditedNotice.mockRejectedValue(new Error('connection terminated'));
+    const { notifyCtoCredited } = await load(SMTP);
+    await expect(notifyCtoCredited('k1')).resolves.toBeUndefined();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      { kind: 'cto_credited', creditId: 'k1' },
+      'Notification could not be prepared',
+    );
+    expect(captureError).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing — not even a lookup — without SMTP settings', async () => {
+    const { notifyCtoClaimSubmitted, notifyCtoClaimDecided, notifyCtoCredited } = await load({});
+    await notifyCtoClaimSubmitted('c1');
+    await notifyCtoClaimDecided('c1');
+    await notifyCtoCredited('k1');
+    for (const lookup of [ctoClaimSubmittedNotice, ctoClaimDecidedNotice, ctoCreditedNotice]) {
+      expect(lookup).not.toHaveBeenCalled();
     }
   });
 });

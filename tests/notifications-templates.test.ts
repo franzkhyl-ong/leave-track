@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type DecidedNotice, type SubmittedNotice } from '@/lib/notifications/recipients';
 import {
+  type CtoClaimDecidedNotice,
+  type CtoCreditedNotice,
+  type DecidedNotice,
+  type SubmittedNotice,
+} from '@/lib/notifications/recipients';
+import {
+  ctoClaimDecidedEmail,
+  ctoClaimSubmittedEmail,
+  ctoCreditedEmail,
   escapeHtml,
   requestDecidedEmail,
   requestSubmittedEmail,
@@ -110,6 +118,93 @@ describe('what the emails never contain', () => {
     ]) {
       const all = `${email.subject}\n${email.text}\n${email.html}`;
       expect(all).not.toMatch(/u-andrea|u-bea|@example\.com|balance/i);
+    }
+  });
+});
+
+/** CTO's three emails (TASK-049): a claim, its decision, and a credit granted directly. */
+const CTO = { name: 'Bea Cruz', days: 1, workedOn: '2026-12-05', reason: 'Weekend release' };
+const BEA = { id: 'u-bea', name: 'Bea Cruz', email: 'bea@example.com' };
+const claimDecided = (over: Partial<CtoClaimDecidedNotice> = {}): CtoClaimDecidedNotice => ({
+  claim: CTO,
+  status: 'approved',
+  deciderName: 'Andrea Lim',
+  decisionReason: null,
+  expiresOn: '2027-03-05',
+  to: BEA,
+  ...over,
+});
+const CREDITED: CtoCreditedNotice = {
+  credit: { ...CTO, days: 0.5 },
+  grantedByName: 'Andrea Lim',
+  expiresOn: '2027-03-05',
+  to: BEA,
+};
+
+describe('TASK-049 — CTO emails', () => {
+  it('AC1: the reviewer’s email says who claimed what, and links to Approvals', () => {
+    const email = ctoClaimSubmittedEmail(
+      { claim: CTO, to: [{ id: 'u-andrea', name: 'Andrea Lim', email: 'andrea@example.com' }] },
+      APP,
+    );
+    expect(email.subject).toBe('CTO claim from Bea Cruz: 1 day, worked 5 Dec 2026');
+    expect(email.text).toContain('Bea Cruz has claimed CTO');
+    expect(email.text).toContain('Note: Weekend release');
+    expect(email.html).toContain(`href="${APP}/approvals"`);
+  });
+
+  it('AC2: approved → by whom and the use-by day; links to Balance', () => {
+    const email = ctoClaimDecidedEmail(claimDecided(), APP);
+    expect(email.subject).toBe('Your CTO claim was approved: 1 day, worked 5 Dec 2026');
+    expect(email.text).toContain('Decision: Approved by Andrea Lim');
+    expect(email.text).toContain('Use by: 5 Mar 2027');
+    expect(email.text).not.toContain('Reason');
+    expect(email.html).toContain(`href="${APP}/balance"`);
+  });
+
+  it('AC2: not approved → the reason, and no use-by day', () => {
+    const email = ctoClaimDecidedEmail(
+      claimDecided({ status: 'rejected', decisionReason: 'Normal shift', expiresOn: null }),
+      APP,
+    );
+    expect(email.subject).toBe('Your CTO claim was not approved: 1 day, worked 5 Dec 2026');
+    expect(email.text).toContain('Decision: Not approved by Andrea Lim');
+    expect(email.text).toContain('Reason: Normal shift');
+    expect(email.text).not.toContain('Use by');
+  });
+
+  it('AC3: a credit says how much, for which day, use by when, and who credited it', () => {
+    const email = ctoCreditedEmail(CREDITED, APP);
+    expect(email.subject).toBe('You were credited 0.5 days of CTO, use by 5 Mar 2027');
+    expect(email.text).toContain('CTO: 0.5 days, worked 5 Dec 2026');
+    expect(email.text).toContain('Credited by: Andrea Lim');
+    expect(email.text).toContain('Note: Weekend release');
+    expect(email.html).toContain(`href="${APP}/balance"`);
+  });
+
+  it('escapes what people typed and keeps subjects on one line', () => {
+    const name = '<b>Bea</b>\nCruz';
+    const reason = '<script>alert(1)</script>';
+    const emails = [
+      ctoClaimSubmittedEmail({ claim: { ...CTO, name, reason }, to: [] }, APP),
+      ctoClaimDecidedEmail(
+        claimDecided({
+          claim: { ...CTO, name, reason },
+          status: 'rejected',
+          decisionReason: reason,
+          expiresOn: null,
+          deciderName: name,
+        }),
+        APP,
+      ),
+      ctoCreditedEmail({ ...CREDITED, credit: { ...CTO, reason }, grantedByName: name }, APP),
+    ];
+    for (const email of emails) {
+      expect(email.html).not.toContain('<script>');
+      expect(email.html).not.toContain('<b>Bea');
+      expect(email.html).toContain('&lt;script&gt;');
+      expect(email.subject).not.toMatch(/\n/);
+      expect(email.text).not.toContain('bea@example.com');
     }
   });
 });

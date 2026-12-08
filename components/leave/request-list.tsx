@@ -11,7 +11,7 @@ import { ResponsiveTable, type Column } from '@/components/ui/responsive-table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type LeaveRequestView } from '@/lib/types/domain';
 import { formatDate, formatDateRange } from '@/lib/utils/dates';
-import { formatDays } from '@/lib/utils/format';
+import { formatNumber } from '@/lib/utils/format';
 
 const columns: Column<LeaveRequestView>[] = [
   {
@@ -38,7 +38,7 @@ const columns: Column<LeaveRequestView>[] = [
     key: 'days',
     header: 'Days',
     align: 'right',
-    cell: (row) => <span className="tabular-nums">{formatDays(row.days)}</span>,
+    cell: (row) => <span className="tabular-nums">{formatNumber(row.days)}</span>,
   },
   {
     key: 'status',

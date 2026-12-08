@@ -155,3 +155,13 @@ describe('Cancel request (TASK-036)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/couldn’t reach LeaveTrack/);
   });
 });
+
+describe('the Days column (TASK-049)', () => {
+  it('is a bare number — the header says what it counts', () => {
+    render(<RequestList requests={[request({ days: 4 }), request({ days: 0.5 })]} />);
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(within(rows[0]!).getByText('4')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('0.5')).toBeInTheDocument();
+    for (const row of rows) expect(row).not.toHaveTextContent(/\d days?\b/);
+  });
+});

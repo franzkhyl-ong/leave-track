@@ -37,3 +37,19 @@ go out through Gmail SMTP, and every demo person is a plus-address of one Gmail 
 - Gmail limits sending to a few hundred a day, and the app password belongs to one Google account.
 - **A real launch would change:** a domain and an email provider with SPF/DKIM (#50); a database
   outbox with retries (#55); per-person preferences (#56); a digest for HR in a large org.
+
+## Amendment 1 — CTO emails (TASK-049, 2026-12-08)
+
+Compensatory time off (EPIC-5) gets three more emails under the same rules (decisions 3–5 unchanged):
+
+- **A CTO claim** → its reviewer, chosen exactly as for a leave request (one shared query,
+  `reviewersOf`), linking to Approvals.
+- **A claim's decision** → the claimant: who decided, and the credit's use-by day (read from the
+  database's `expires_on`) when approved, or the reason when not.
+- **CTO credited directly** by a manager or HR → the person credited: the days, the day worked, the
+  use-by day and who credited it. A credit made by approving a claim sends nothing more — its
+  decision email already says it.
+
+Each lookup runs after the commit and re-checks the state (a claim no longer pending sends no
+"new claim" email; a cancelled one no decision). Withdrawing a claim sends nothing, as for leave.
+Never a leaver. Five emails in all; the Gmail daily cap still fits the showcase.

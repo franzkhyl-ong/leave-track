@@ -126,7 +126,8 @@ auditable, 3-year-retained decision record.
 - Database access only through `getDb()` from `lib/db/client.ts`. Use tagged-template
   parameters (`sql\`… ${value}\``) — never string-concatenate SQL.
 - Multi-statement writes run in `sql.begin(async (tx) => …)`.
-- Notification emails (TASK-025, ADR-LeaveTrack-E006) are sent only from route handlers, **after**
+- Notification emails (TASK-025, ADR-LeaveTrack-E006; CTO claims, their decisions and direct credits:
+  TASK-049) are sent only from route handlers, **after**
   the data function has committed, through `lib/notifications` (`after()`, never throws). Never send
   inside a transaction; resolve recipients in SQL with the queues' rules; never email a leaver; log
   user ids, never addresses.

@@ -2108,3 +2108,33 @@ without a session and even when the database can't be reached. The `signOut` act
   what a form can't show) and the rate limit (there may be no user); the test pins the cookie's
   `Path=/`. Confirmed: public but only ever ends the cookie's own session; no open redirect;
   `form-action 'self'` allows it; cross-site posts refused.
+
+## EPIC-5 · TASK-049 — CTO email notifications (2026-12-08)
+
+The owner merged EPIC-5 (PR #35) before the demo, then asked whether crediting, claiming and
+deciding CTO should email people too. Decisions (recommended): three emails under ADR-E006's rules
+(amendment 1) — a claim → its reviewer, a claim's decision → the claimant (use-by day when approved,
+reason when not), a direct credit → the person credited; a claim's credit sends no second email, and
+withdrawing a claim sends nothing. The reviewer query is now one shared `reviewersOf`, so leave and
+CTO can't drift apart. No migration. Bundled at the owner's request: the CTO audit table's Days
+column is a bare number, like its CSV, and so is the requests table's (My requests and Home share
+it); the Balance page's CTO table keeps "1 day".
+
+- First run green. Every lookup re-checks state after the commit (no "new claim" email once it's
+  decided or cancelled; no decision email to a leaver).
+- **Mutations 10/11:** no pending re-check, no leaver filter (claimant, credited person, reviewer),
+  claim credits emailed twice, no HTML escaping, use-by on a rejection, a hook before the save or
+  missing from either claim route. The one missed — letting a cancelled claim through the decided
+  check — is equivalent: a cancelled claim has no decider (the table's shape check), so it was
+  already null. The Days fix: putting "1 day" back fails its test.
+- **Validate:** the three hooks were only exercised through the routes' mocks; `tests/mailer.test.ts`
+  now sends each one through the real hook (both reviewers emailed, "nobody to notify" warned, a
+  failed lookup logged by id and reported, nothing without SMTP). Sending one reviewer only, or the
+  wrong email kind, fails it.
+- Gates: 920 unit, 362 DB, 215 e2e.
+- **Code review:** no high or medium findings. Confirmed: `reviewersOf` is the queues' rule (same
+  SQL text, so the leave emails are unchanged); the `guarded`/`safely` refactor keeps the order and
+  log fields; a claim's credit is joined by its unique `claim_id`; every value is escaped; ISO dates
+  format without a time-zone shift; the bare-number Days keeps its "Days" label on phone cards. Low,
+  no change: an approved claim without a credit can't exist (same transaction), and the
+  reviewer-who-left case is already the DB test (Daniel left, Maya's `manager_id` still his).

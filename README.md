@@ -363,7 +363,9 @@ overwritten — change the code instead.
 
 When someone submits a request, its approver gets an email — their manager, or every HR admin
 (except themselves) for people with no manager. When it's decided, the employee gets an email with
-the decision and any reason. Both link back to LeaveTrack; decisions are only made in the app.
+the decision and any reason. CTO works the same way: a claim emails its reviewer, its decision
+emails the claimant (with the use-by day), and CTO credited directly emails the person credited.
+All link back to LeaveTrack; decisions are only made in the app.
 Emails go out after the response, so a mail problem never affects the request (it is logged and
 reported to Sentry). Sending is on only when `SMTP_USER` and `SMTP_PASSWORD` are set — in Vercel
 Production. Setup: `docs/runbook-production.md` step 11. Locally, point it at Supabase's Mailpit
