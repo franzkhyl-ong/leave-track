@@ -54,7 +54,6 @@ const data = vi.hoisted(() => ({
   markAttemptSucceeded: vi.fn(),
   findUserByEmail: vi.fn(),
   createSession: vi.fn(),
-  revokeSession: vi.fn(),
 }));
 vi.mock('@/lib/data/sessions', () => data);
 
@@ -68,7 +67,7 @@ vi.mock('@/lib/logger', () => {
   return { logger: log };
 });
 
-const { signIn, signOut } = await import('@/app/(auth)/login/actions');
+const { signIn } = await import('@/app/(auth)/login/actions');
 
 const MAYA = users.find((user) => user.id === USER_IDS.maya)!;
 const TOKEN = 'a'.repeat(43);
@@ -112,7 +111,6 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async (email: string) => (email === MAYA.email ? MAYA : null));
   data.createSession.mockReset().mockResolvedValue({ token: TOKEN, expiresAt: new Date() });
-  data.revokeSession.mockReset().mockResolvedValue(undefined);
 });
 
 describe('asking for a code', () => {
@@ -284,22 +282,6 @@ describe('fails closed and stays quiet', () => {
   it('goes back to the email step on "Use a different email"', async () => {
     const state = await signIn({ step: 'code', email: MAYA.email }, form({ intent: 'restart' }));
     expect(state).toEqual({ step: 'email' });
-  });
-});
-
-describe('signing out (TASK-019 AC4)', () => {
-  it('revokes the session in the database, clears the cookie and goes to /login', async () => {
-    jar.value = TOKEN;
-    expect(await redirectOf(signOut())).toBe('/login');
-    expect(data.revokeSession).toHaveBeenCalledWith(TOKEN);
-    expect(jar.delete).toHaveBeenCalledWith('lt_session');
-  });
-
-  it('still clears the cookie when the database can’t be reached', async () => {
-    jar.value = TOKEN;
-    data.revokeSession.mockRejectedValue(new Error('connection refused'));
-    expect(await redirectOf(signOut())).toBe('/login');
-    expect(jar.delete).toHaveBeenCalledWith('lt_session');
   });
 });
 

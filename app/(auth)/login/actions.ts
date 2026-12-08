@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { LOGIN_PATH, safeRedirectPath, SESSION_COOKIE } from '@/lib/auth/access';
+import { safeRedirectPath, SESSION_COOKIE } from '@/lib/auth/access';
 import { sessionCookieOptions } from '@/lib/auth/session';
 import { getAuthClient } from '@/lib/auth/supabase';
 import { clientKey } from '@/lib/client-key';
@@ -13,7 +13,6 @@ import {
   createSession,
   findUserByEmail,
   markAttemptSucceeded,
-  revokeSession,
   type LimitLayer,
 } from '@/lib/data/sessions';
 import { logger } from '@/lib/logger';
@@ -171,17 +170,4 @@ async function verifyCode(previous: SignInState, formData: FormData): Promise<Si
   const store = await cookies();
   store.set(SESSION_COOKIE, token, sessionCookieOptions());
   redirect(safeRedirectPath(formData.get('next')));
-}
-
-/** Ends the session in the database (not just the cookie), then goes to /login. */
-export async function signOut(): Promise<void> {
-  const store = await cookies();
-  try {
-    await revokeSession(store.get(SESSION_COOKIE)?.value);
-  } catch (error) {
-    // Still clear the cookie: the user asked to leave.
-    log.error({ err: error }, 'Sign-out: session not revoked');
-  }
-  store.delete(SESSION_COOKIE);
-  redirect(LOGIN_PATH);
 }

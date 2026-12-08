@@ -2088,3 +2088,23 @@ own streamed CSV (3a). CTO leave itself is already in the decisions report.
   partial (#71). The CSV says so. HANDOFF has the merge plan: one PR from TASK-048's branch.
   Preview deployments can't reach the real database (`DATABASE_URL` is production-only, runbook
   step 7). Final gates on TASK-048: 906 unit, 353 DB, 215 e2e.
+
+## Fix: "Something went wrong" on Sign out (2026-12-08)
+
+The owner saw "Something went wrong" sometimes on Sign out; Sentry (through our browser reporter)
+had "An unexpected response was received from the server" on `/dashboard`. Sign out was a server
+action, which posts to the current page — so once the session had ended (8 hours after sign-in, or
+a second click), the proxy answered that POST with a redirect to `/login`, and the page couldn't
+read it. Sign out is now a plain form post to `POST /api/auth/sign-out`: public (it only ever ends
+the cookie's own session), same-origin only (the proxy's 403), and always a 303 to `/login`, with or
+without a session and even when the database can't be reached. The `signOut` action is gone.
+
+- A phone e2e test drops the session cookie on an open page and presses Sign out: with the old
+  action it stays on `/dashboard`; now it lands on `/login`. Taking the route off the public paths
+  fails the unit and proxy tests.
+- Gates: 910 unit, 353 DB, 217 e2e.
+- **Code review:** no high or medium findings. Fixed (low): the log said `sign-in`; a failed revoke
+  is now reported to Sentry too; the route says why it skips `withErrorHandling` (a JSON error is
+  what a form can't show) and the rate limit (there may be no user); the test pins the cookie's
+  `Path=/`. Confirmed: public but only ever ends the cookie's own session; no open redirect;
+  `form-action 'self'` allows it; cross-site posts refused.
