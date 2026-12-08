@@ -106,6 +106,8 @@ scheduled run on the 1st finds the month claimed and skips it. An early row is r
 other way round from a caught-up one: its `ran_at` falls **before** its month. The preview reads the
 same rules as `accrueOnce` (one shared definition: tracked types, current staff) and writes nothing.
 No Sentry check-in: the monitor watches the daily schedule. HR only, 3 runs an hour, logged as
-`accrual.early_run` with the user id. A real deployment leaves the flag unset, and the routes answer
-404.
+`accrual.early_run` with the user id. A real deployment leaves the flag unset: the routes answer HR with
+404, and everyone else is refused first by `/api/ops`'s HR-only rule. The preview reads in one
+read-only snapshot, says when a run would refuse (more than 12 missed months), and says when its
+list is cut off.
 

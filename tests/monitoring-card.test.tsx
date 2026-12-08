@@ -173,4 +173,47 @@ describe('MonitoringCard — early accrual', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
     await waitFor(() => expect(screen.getByText(/couldn’t reach LeaveTrack/)).toBeInTheDocument());
   });
+
+  it('when a run would refuse, says why and offers no run (code review)', async () => {
+    respond(200, {
+      success: true,
+      data: { ...PREVIEW, tooFarBehind: true, catchUp: Array(13).fill('2026-01-01') },
+    });
+    await open();
+    expect(await screen.findByText(/13 months were missed/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /accrual now/ })).toBeNull();
+  });
+
+  it('shows the first 50 balances and says how many there are (code review)', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({
+      ...PREVIEW.rows[0]!,
+      userId: `u${i}`,
+      name: `Person ${String(i).padStart(2, '0')}`,
+    }));
+    respond(200, { success: true, data: { ...PREVIEW, rows, truncated: false } });
+    await open();
+    expect(
+      await screen.findByText('Showing the first 50 of 60 balances. The run adds every one.'),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByText('Person 55')).toHaveLength(0);
+  });
+
+  it('can’t preview while a run is in flight (code review)', async () => {
+    respond(200, { success: true, data: PREVIEW });
+    const user = await open();
+    let finish: (value: unknown) => void = () => undefined;
+    fetchSpy.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await user.click(await screen.findByRole('button', { name: 'Run January 2027’s accrual now' }));
+    expect(screen.getByRole('button', { name: 'Refresh preview' })).toBeDisabled();
+    finish({
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: { period: '2027-01-01', accrued: true, balancesUpdated: 1, caughtUp: [] },
+      }),
+    });
+    expect(
+      await screen.findByText('January 2027 accrued: 1 balances updated.'),
+    ).toBeInTheDocument();
+  });
 });

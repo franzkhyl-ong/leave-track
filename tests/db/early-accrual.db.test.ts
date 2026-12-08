@@ -165,4 +165,22 @@ describe('early accrual (TASK-052)', () => {
       );
     }
   });
+
+  it('says when a run would refuse: more than 12 missed months, so nothing is added (code review)', async () => {
+    // The ledger now ends at February 2027; June 2028 is 15 months on.
+    const far = await previewAccrual('2028-06-01', sql);
+    expect(far.claimed).toBe(false);
+    expect(far.catchUp.length).toBeGreaterThan(12);
+    expect(far.tooFarBehind).toBe(true);
+    for (const row of far.rows) expect(row.after).toBe(row.now);
+  });
+
+  it('says when its list is cut off (code review)', async () => {
+    const cut = await previewAccrual('2027-03-01', sql, { limit: 2 });
+    expect(cut.rows).toHaveLength(2);
+    expect(cut.truncated).toBe(true);
+    const whole = await previewAccrual('2027-03-01', sql);
+    expect(whole.truncated).toBe(false);
+    expect(whole.rows.slice(0, 2)).toEqual(cut.rows);
+  });
 });

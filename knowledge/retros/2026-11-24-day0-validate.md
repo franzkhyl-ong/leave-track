@@ -2191,3 +2191,10 @@ unchanged (5a); off unless `DEMO_TOOLS=true` (6a).
   Run; a second POST is `accrued: false`.
 - Gates: 957 unit, 379 DB, 223 e2e (production build as `leavetrack_app`, the tool on).
 - For the owner after merge: runbook step 13 (`DEMO_TOOLS=true` in Vercel, redeploy).
+- **Code review — no high or medium findings.** Confirmed: nothing changes a balance outside the
+  ledger claim, `accrueOnce`'s SQL is unchanged, the preview's maths matches the run, and the
+  route's order and limits are right. Fixed (low): the preview reads in one read-only snapshot; it
+  says when a run would refuse (more than 12 missed months) and offers no Run; it says when its
+  list is cut off; the card shows the first 50 balances with a count; Preview and Run can't overlap
+  (a stale preview could offer Run again); the comments say the flag-off 404 is for HR. No change
+  (low): the read-only preview has no rate limit. Gates after the fixes: 960 unit, 381 DB, 223 e2e.

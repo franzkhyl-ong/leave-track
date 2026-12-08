@@ -481,5 +481,9 @@ export interface AccrualPreview {
   claimed: boolean;
   /** Missed months a run would accrue first (#38), oldest first — counted in `after`. */
   catchUp: ISODate[];
+  /** More missed months than a run will catch up (MAX_CATCH_UP_MONTHS): a run would refuse. */
+  tooFarBehind: boolean;
   rows: AccrualPreviewRow[];
+  /** More rows than the preview returns: the list is cut off. */
+  truncated: boolean;
 }

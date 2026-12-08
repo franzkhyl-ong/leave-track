@@ -163,6 +163,19 @@ export const ACCRUAL_PREVIEW_LIMIT = 5_000;
 export async function previewAccrual(
   period: ISODate,
   sql: postgres.Sql = getDb(),
+  { limit = ACCRUAL_PREVIEW_LIMIT }: { limit?: number } = {},
+): Promise<AccrualPreview> {
+  // One read-only snapshot, so the ledger and the rows can't disagree if a run commits between
+  // the two reads (code review).
+  return sql.begin('isolation level repeatable read read only', (tx) =>
+    readPreview(tx, period, limit),
+  ) as Promise<AccrualPreview>;
+}
+
+async function readPreview(
+  sql: postgres.TransactionSql,
+  period: ISODate,
+  limit: number,
 ): Promise<AccrualPreview> {
   const [ledger] = await sql<[{ claimed: boolean; latest: ISODate | null }]>`
     select
@@ -170,7 +183,9 @@ export async function previewAccrual(
       (select max(period)::text from accrual_runs where period < ${period}) as latest`;
   const claimed = ledger.claimed;
   const catchUp = !claimed && ledger.latest ? monthsBetween(ledger.latest, period) : [];
-  const months = claimed ? 0 : 1 + catchUp.length;
+  // A run refuses more than MAX_CATCH_UP_MONTHS missed months, and so adds nothing (code review).
+  const tooFarBehind = catchUp.length > MAX_CATCH_UP_MONTHS;
+  const months = claimed || tooFarBehind ? 0 : 1 + catchUp.length;
   const rows = await sql<AccrualPreviewRow[]>`
     select
       u.id as "userId",
@@ -182,8 +197,9 @@ export async function previewAccrual(
     ${accruingPolicies(sql)}
     left join leave_balances b on b.user_id = p.user_id and b.leave_type_id = p.leave_type_id
     order by u.name, t.name, u.id
-    limit ${ACCRUAL_PREVIEW_LIMIT}`;
-  return { period, claimed, catchUp, rows };
+    limit ${limit + 1}`;
+  const truncated = rows.length > limit;
+  return { period, claimed, catchUp, tooFarBehind, rows: rows.slice(0, limit), truncated };
 }
 
 /**

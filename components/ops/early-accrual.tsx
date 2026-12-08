@@ -30,6 +30,9 @@ const monthOf = (period: string) => monthFormatter.format(new Date(`${period}T00
 
 const days = (value: number) => `${formatNumber(value)} d`;
 
+/** Rows shown in the card: the preview is a check, not a report (code review: 800 staff × 2 types). */
+const SHOWN = 50;
+
 const COLUMNS: Column<AccrualPreviewRow>[] = [
   { key: 'name', header: 'Person', cell: (row) => row.name, primary: true },
   { key: 'type', header: 'Leave type', cell: (row) => row.leaveType },
@@ -127,6 +130,8 @@ export function EarlyAccrual() {
           leftIcon={<Eye aria-hidden />}
           onClick={() => void loadPreview()}
           isLoading={loading}
+          // Not while a run is in flight: a preview read before it lands would offer Run again.
+          disabled={running}
         >
           {preview ? 'Refresh preview' : 'Preview next month’s accrual'}
         </Button>
@@ -137,6 +142,11 @@ export function EarlyAccrual() {
           {preview.claimed ? (
             <Alert variant="info">
               {monthOf(preview.period)} is already accrued. Running it again would change nothing.
+            </Alert>
+          ) : preview.tooFarBehind ? (
+            <Alert variant="error">
+              {preview.catchUp.length} months were missed since the last accrual — more than a run
+              catches up, so it would add nothing. See “Accrual: check and re-run” in the README.
             </Alert>
           ) : (
             <p className="text-sm text-fg">
@@ -150,19 +160,28 @@ export function EarlyAccrual() {
           {preview.rows.length === 0 ? (
             <p className="text-sm text-fg-muted">No one accrues: nobody has a leave policy yet.</p>
           ) : (
-            <ResponsiveTable
-              caption={`What ${monthOf(preview.period)}’s accrual adds`}
-              columns={COLUMNS}
-              rows={preview.rows}
-              getRowKey={(row) => `${row.userId}:${row.leaveType}`}
-            />
+            <>
+              <ResponsiveTable
+                caption={`What ${monthOf(preview.period)}’s accrual adds`}
+                columns={COLUMNS}
+                rows={preview.rows.slice(0, SHOWN)}
+                getRowKey={(row) => `${row.userId}:${row.leaveType}`}
+              />
+              {preview.rows.length > SHOWN || preview.truncated ? (
+                <p className="text-sm text-fg-muted">
+                  Showing the first {SHOWN} of {preview.truncated ? 'more than ' : ''}
+                  {formatNumber(preview.rows.length)} balances. The run adds every one.
+                </p>
+              ) : null}
+            </>
           )}
-          {preview.claimed ? null : (
+          {preview.claimed || preview.tooFarBehind ? null : (
             <div>
               <Button
                 leftIcon={<CalendarClock aria-hidden />}
                 onClick={() => void run()}
                 isLoading={running}
+                disabled={loading}
               >
                 Run {monthOf(preview.period)}’s accrual now
               </Button>

@@ -21,7 +21,8 @@ import { bodyObject } from '@/lib/validation/strict';
  * POST `{}` → runs it now, through the real job: the month is claimed in the ledger with the
  *        balances, so a second run changes nothing (`accrued: false`) and the scheduled run on
  *        the 1st skips it. No Sentry check-in: the monitor watches the daily schedule.
- * 404 when the tool is off (for everyone, before anything else) · 401 no session · 403 not HR ·
+ * 404 when the tool is off (checked first; non-HR callers are refused earlier by /api/ops's HR-only
+ * rule in the proxy) · 401 no session · 403 not HR ·
  * 400 body · 413 too big · 429 over 3 runs an hour (Retry-After) · 503 database down.
  */
 
