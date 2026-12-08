@@ -31,6 +31,8 @@ const PUBLIC_PATHS = [
   '/api/jobs/accrual',
   '/api/jobs/prune',
   '/api/client-errors',
+  // Signing out must work with an ended session too: it only ever ends your own (the cookie's).
+  '/api/auth/sign-out',
 ] as const;
 
 /** Most specific prefix first. Unlisted authenticated paths are open to every role. */

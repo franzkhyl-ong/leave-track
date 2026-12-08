@@ -37,7 +37,8 @@ auditable, 3-year-retained decision record.
 - **Sessions are opaque and live in the database.** The `lt_session` httpOnly cookie (8h) holds a
   random token; `sessions` stores only its SHA-256. `proxy.ts` and `getSession()` look it up joined
   to `users` on every request, so **the role always comes from `users`** — never from the cookie or
-  the request. Sign-out revokes the row.
+  the request. Sign-out (`POST /api/auth/sign-out`, a plain form post, public so an ended session
+  still lands on `/login`) revokes the row.
 - Accounts match on `users.email`. Never reveal whether an address has an account; never log an
   email, a code or a token — not in words, not in time: codes are sent after the response
   (`after()`), and a code for an unknown address is still checked with Supabase. Attempt limits

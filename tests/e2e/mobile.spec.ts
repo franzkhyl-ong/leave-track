@@ -181,6 +181,27 @@ test.describe('sign-in page (TASK-019)', () => {
     // The session is the seeded employee's, read from the database (not from the cookie).
     await expect(page.locator('main h1')).toHaveText(/Maya/);
   });
+
+  test('Sign out on a page whose session has already ended lands on /login, not an error', async ({
+    page,
+  }) => {
+    // Sentry: "An unexpected response was received from the server" on /dashboard. The session
+    // ended (8 hours, or a second click) while the page was open. The shared e2e session is never
+    // revoked here: the cookie is dropped first, which is the same case.
+    await signInAs(page, 'employee');
+    await open(page, '/dashboard');
+    await page.context().clearCookies();
+    await page
+      .getByRole('navigation', { name: 'Quick' })
+      .getByRole('button', { name: 'Menu' })
+      .tap();
+    await page
+      .getByRole('dialog', { name: 'Navigation' })
+      .getByRole('button', { name: 'Sign out' })
+      .tap();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to LeaveTrack');
+  });
 });
 
 test.describe('staff import (TASK-020)', () => {

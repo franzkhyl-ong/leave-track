@@ -42,6 +42,7 @@ input against real Postgres — each is refused by validation or stored as exact
 | `/api/policies` | PUT | HR | yes |
 | `/api/staff/import` | POST | HR | yes (a multipart form — the one write a cross-site form could send) |
 | `/api/client-errors` | POST | anyone — a browser reporting an error (TASK-032) | yes |
+| `/api/auth/sign-out` | POST | anyone — ends only the cookie's own session, then 303 → `/login` (a plain form post: it works once the session has ended too) | yes |
 | `/api/ops/test-error` | POST | HR | yes |
 | Sign-in (server actions on `/login`) | POST | anyone | Next.js's own Origin check |
 
