@@ -20,26 +20,19 @@ For a reviewer looking at <https://leave-track-plum.vercel.app>.
 it runs (compare it with `main` on GitHub). If the site says "LeaveTrack is temporarily unavailable",
 the free Supabase project has paused after a week without use; the owner restores it.
 
-**Signing in.** Sign-in is an emailed 6-digit code, and the demo staff are plus-addresses of the
-owner's Gmail inbox (`docs/demo/demo-staff.csv`): HR (Isabel, Marco), managers (Andrea, Paolo) and
-their teams. A reviewer can't receive those codes, so either the owner signs in for you (screen
-share), or the owner adds you as a person on the Staff page (your email and role in the staff CSV).
-The second is permanent: people are never deleted, only marked as leavers.
+**Logins.** Sign-in is your email address plus a 6-digit code sent to it — no passwords.
 
-**Logs.** The app logs structured JSON with pino (`lib/logger.ts`): one line per business event —
-`leave_request.decided`, `leave_request.cancelled`, `calendar.export_downloaded`,
-`accrual.early_run`, rate limits, sign-in limits — with **user ids, never names, emails, codes,
-tokens or IP addresses** (AGENTS.md). In production they are Vercel's runtime logs: Vercel →
-the project → **Logs** (filter by path or message). The scheduled jobs log there too ("Accrual
-completed" or "Accrual skipped: month already accrued"; the prune job's counts).
-
-**Errors and the accrual monitor.** Unexpected server and browser errors go to Sentry, scrubbed of
-emails and tokens, and the daily accrual job checks in to a Sentry cron monitor — see
-[Monitoring](#monitoring). To see it work: as HR, **Home → Monitoring → Send a test error**; an issue
-appears in Sentry within a minute.
-
-**Access.** The Vercel project and the Sentry organisation belong to the owner's accounts; ask the
-owner for access, or for a screen share of **Vercel → Logs** and **Sentry → Issues / Crons**.
+- **To get an account,** ask the owner to add you on the **Staff** page: they import the staff list
+  with one more row (your name, email and role). An **HR admin** sees the most — Home's organisation
+  figures, Approvals, Calendar, the Audit report and CSV exports, Policies, Staff and Monitoring.
+  People are never deleted; leaving the list later marks you as a leaver.
+- **Then sign in** at <https://leave-track-plum.vercel.app/login> with that email → **Email me a
+  code** → enter the code (valid 10 minutes; 3 codes per 15 minutes). The code comes from the
+  owner's Gmail, so check spam the first time.
+- **The demo staff** (`docs/demo/demo-staff.csv`) are plus-addresses of the owner's own inbox — HR
+  (Isabel, Marco), managers (Andrea with Bea, Carlo, Jasmine, Miguel; Paolo with Nicole, Rafael,
+  Sofia, Joshua). Only the owner receives their codes, so the employee and manager views are shown
+  by the owner.
 
 **Where to look in the repo.** [`AGENTS.md`](AGENTS.md) (the rules), [`knowledge/HANDOFF.md`](knowledge/HANDOFF.md)
 (the brief), [`docs/traceability.md`](docs/traceability.md) (requirement → task → tests),
