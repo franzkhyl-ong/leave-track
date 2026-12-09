@@ -22,6 +22,9 @@ the free Supabase project has paused after a week without use; the owner restore
 
 **Logins.** Sign-in is your email address plus a 6-digit code sent to it — no passwords.
 
+> **Reviewer account:** an **HR admin** account has been set up for the Stratpoint reviewer. Sign
+> in with your Stratpoint email address — no other setup needed.
+
 - **To get an account,** ask the owner to add you on the **Staff** page: they import the staff list
   with one more row (your name, email and role). An **HR admin** sees the most — Home's organisation
   figures, Approvals, Calendar, the Audit report and CSV exports, Policies, Staff and Monitoring.
