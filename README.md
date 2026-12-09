@@ -3,9 +3,48 @@
 Self-service leave management: employees request leave and check balances, managers approve
 their direct reports' requests, and HR gets an auditable decision record.
 
-> **Status: features done, not production-ready.** EPIC-1 (US-01 to US-08) is complete, every page
-> reads Postgres, and sign-in is real: an emailed 6-digit code (TASK-019, ADR-LeaveTrack-E003). The
-> rest of the road to production is EPIC-2 (`docs/dev-tasks/epic-2-production-readiness-tasks.csv`).
+- **Live site:** <https://leave-track-plum.vercel.app> · health: <https://leave-track-plum.vercel.app/api/health>
+- **Source:** <https://github.com/franzkhyl-ong/leave-track>
+
+> **Status: a showcase, live on free tiers.** EPIC-1 to EPIC-5 are done (US-01 to US-08, plus the
+> proposed US-09 to US-11 in [`docs/traceability.md`](docs/traceability.md)). It runs for real —
+> emailed sign-in codes, Postgres, a daily accrual job, email notifications, error monitoring — but
+> on free plans with no domain, so it isn't production-ready for a real company (backlog #50).
+> Reviewing the live app? Start at [Checking the live app](#checking-the-live-app).
+
+## Checking the live app
+
+For a reviewer looking at <https://leave-track-plum.vercel.app>.
+
+**Is it up, and which version?** Open `/api/health`: `"database": "ok"` and `version`, the commit
+it runs (compare it with `main` on GitHub). If the site says "LeaveTrack is temporarily unavailable",
+the free Supabase project has paused after a week without use; the owner restores it.
+
+**Signing in.** Sign-in is an emailed 6-digit code, and the demo staff are plus-addresses of the
+owner's Gmail inbox (`docs/demo/demo-staff.csv`): HR (Isabel, Marco), managers (Andrea, Paolo) and
+their teams. A reviewer can't receive those codes, so either the owner signs in for you (screen
+share), or the owner adds you as a person on the Staff page (your email and role in the staff CSV).
+The second is permanent: people are never deleted, only marked as leavers.
+
+**Logs.** The app logs structured JSON with pino (`lib/logger.ts`): one line per business event —
+`leave_request.decided`, `leave_request.cancelled`, `calendar.export_downloaded`,
+`accrual.early_run`, rate limits, sign-in limits — with **user ids, never names, emails, codes,
+tokens or IP addresses** (AGENTS.md). In production they are Vercel's runtime logs: Vercel →
+the project → **Logs** (filter by path or message). The scheduled jobs log there too ("Accrual
+completed" or "Accrual skipped: month already accrued"; the prune job's counts).
+
+**Errors and the accrual monitor.** Unexpected server and browser errors go to Sentry, scrubbed of
+emails and tokens, and the daily accrual job checks in to a Sentry cron monitor — see
+[Monitoring](#monitoring). To see it work: as HR, **Home → Monitoring → Send a test error**; an issue
+appears in Sentry within a minute.
+
+**Access.** The Vercel project and the Sentry organisation belong to the owner's accounts; ask the
+owner for access, or for a screen share of **Vercel → Logs** and **Sentry → Issues / Crons**.
+
+**Where to look in the repo.** [`AGENTS.md`](AGENTS.md) (the rules), [`knowledge/HANDOFF.md`](knowledge/HANDOFF.md)
+(the brief), [`docs/traceability.md`](docs/traceability.md) (requirement → task → tests),
+`docs/arch-docs/` (architecture and decisions), [`docs/runbook-production.md`](docs/runbook-production.md)
+(how production was set up), `knowledge/retros/` (what happened in every task).
 
 ## Quick start
 
